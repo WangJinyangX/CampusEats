@@ -67,6 +67,8 @@ cd CampusEats
 
 从[正式版本列表](https://github.com/WangJinyangX/CampusEats/releases)选择已发布标签，固定同版本应用源码、Compose、依赖镜像配方及附件。使用预构建应用镜像时，从同一 Release 复制两个应用镜像各自的完整摘要。已有数据环境请按[升级与恢复](docs/platform-deployment.md)保留原卷。
 
+如果选择账号更名前的历史标签（例如 [v1.2.1](https://github.com/WangJinyangX/CampusEats/releases/tag/v1.2.1)），源码或旧附件中可能仍使用原账号名。请先按该 Release 提供的 SHA-256 原样核验附件，再遵循该版本的更名说明使用新仓库/镜像 owner 和原固定镜像摘要，不自行改写已发布附件或校验值。GitHub 获取、GHCR 拉取或启动命令失败时停止，核对所选版本后再继续。
+
 默认演示使用 `APP_MODE=demo`、`MOCK_PAYMENT_ENABLED=true` 和 `BIND_ADDRESS=127.0.0.1`。配置以 [.env.example](.env.example) 为模板。`MYSQL_ROOT_PASSWORD`、`MYSQL_PASSWORD`、`REDIS_PASSWORD`、`JWT_ADMIN_SECRET`、`DEMO_ADMIN_PASSWORD` 分别使用独立随机值，保存在本机配置中。
 
 首次部署从下表选择一条 Docker 路线。请使用新的 PowerShell 会话，避免宿主同名环境变量覆盖所选环境文件中的 Compose 插值（例如 IMAGE、WEB_PORT、BIND_ADDRESS、APP_MODE、MOCK_PAYMENT_ENABLED、数据库凭据）。明确选择项目名与独立端口，确认配置后再启动；不要输出完整含凭据的 Compose 配置。再次启动沿用原配置与项目名，按[日常启停](docs/operations.md#日常启停与排障)操作。保留已有数据升级时，先按[原部署方式](docs/platform-deployment.md)选择升级流程。
