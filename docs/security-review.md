@@ -18,7 +18,7 @@
 | [#14](https://github.com/WangJinyangX/CampusEats/security/code-scanning/14) · 图片流 | 光栅上传先解码后重编码为 PNG，实际响应为 `image/png` 并带 `nosniff`；不是 HTML 响应上下文 | `ImageResponseBoundaryTest` 验证附加 HTML 被清除及真实响应头 |
 | [#3](https://github.com/WangJinyangX/CampusEats/security/code-scanning/3) · 网络写文件 | 显式 `--fetch` 将接口文档保存到固定契约快照；输出路径不由网络内容选择，CI 比较实际契约 | [契约生成器](../scripts/generate-contracts.mjs)、[CI](../.github/workflows/verify.yml) |
 | [#4](https://github.com/WangJinyangX/CampusEats/security/code-scanning/4) · 测试日志 | 回环 HTTP 下载夹具将请求路线记录到父测试指定文件，供重试上限和 404 行为断言使用 | [下载回归](../scripts/tests/test-tool-download.ps1) |
-| [#2](https://github.com/WangJinyangX/CampusEats/security/code-scanning/2) · 文件到网络 | 隔离性能工具按明确用途读取合成会话；发送前检查 `.local`、元数据、项目、时效、身份、真实健康容器与非日常回环端口 | [性能工具](../scripts/measure-performance.mjs)、[日常维护](operations.md) |
+| [#2](https://github.com/WangJinyangX/CampusEats/security/code-scanning/2) · 文件到网络 | 隔离性能工具按明确用途读取合成会话；发送前检查 `.local`、元数据、项目、时效、身份、真实健康容器与非日常回环端口 | [性能工具](../scripts/performance/measure-performance.mjs)、[日常维护](operations.md) |
 
 两类 JavaScript 数据流规则属于需要审阅用途的发现，参见 CodeQL 的[网络写文件](https://codeql.github.com/codeql-query-help/javascript/js-http-to-file-access/)和[文件数据发网络](https://codeql.github.com/codeql-query-help/javascript/js-file-access-to-http/)说明。确认用途并不等于不存在数据流，也不能报告为代码已修复。
 

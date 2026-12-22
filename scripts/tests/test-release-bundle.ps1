@@ -116,4 +116,17 @@ try {
   Read-VerifiedReleaseBundle -Directory $fixture -ExpectedSourceSha $sha -ExpectedRunId $run -ExpectedManifestSha256 (Get-FileHash $path).Hash | Out-Null
 } catch { $rejected = $true }
 if (!$rejected) { throw 'Substituted Redis identity was accepted.' }
-Write-Host 'Release bundle: V1-V4 source/run, two/three/four-image graphs, dependency identity and archive hashes fail closed; no Docker writes were used.'
+# Verify the current export-only source inventory gate without changing historical schemas.
+$patchRoot = New-SecureDirectory -Path (Join-Path $fixture 'source-patch-fixture')
+$sourceInventory = New-SecureDirectory -Path (Join-Path $patchRoot 'mysql-baseos-patches')
+$id = 'sha256:' + ('a' * 64)
+Write-OperationsJson -Path (Join-Path $sourceInventory 'inventory.json') -Value @{mysqlImageId=$id}
+$sourceArchive = Join-Path $fixture 'source-patch-fixture.tar.gz'
+& tar -czf $sourceArchive -C $patchRoot .
+if ($LASTEXITCODE -ne 0) { throw 'Cannot create source fixture archive.' }
+Assert-MySqlPatchSourceIdentity -Archive $sourceArchive -ExpectedImageId $id
+$rejected = $false
+try { Assert-MySqlPatchSourceIdentity -Archive $sourceArchive -ExpectedImageId ('sha256:' + ('b' * 64)) }
+catch { $rejected = $true }
+if (!$rejected) { throw 'Substituted MySQL patch sources were accepted.' }
+Write-Host 'Release bundle: V1-V4 source/run, two/three/four-image graphs, dependency identity, patch source identity and archive hashes fail closed; no Docker writes were used.'

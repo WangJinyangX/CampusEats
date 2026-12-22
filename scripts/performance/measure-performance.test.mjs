@@ -10,7 +10,7 @@ import {
   acceptedStage,
 } from './measure-performance.mjs';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 test('measurement uses the same dated isolated project allowlist as fixture preparation', () => {
   for (const name of [
@@ -36,7 +36,7 @@ test('daily measurement targets reject before reading credentials or accessing D
     ['http://example.com:28086', 'campuseats-perf'],
     ['http://user:secret@127.0.0.1:28086', 'campuseats-perf'],
   ]) {
-    const result = spawnSync(process.execPath, ['scripts/measure-performance.mjs'], {
+    const result = spawnSync(process.execPath, ['scripts/performance/measure-performance.mjs'], {
       cwd: root,
       encoding: 'utf8',
       timeout: 5000,

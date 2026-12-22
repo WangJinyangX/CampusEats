@@ -162,7 +162,7 @@ class PaymentIntegrationTest {
   @Autowired PaymentService payments;
   @Autowired ChannelRefunds refunds;
   @Autowired PlatformJobs jobs;
-  @Autowired CheckoutService checkouts;
+  @Autowired CheckoutQueryService checkoutsQuery;
   @Autowired MockMvc mvc;
   @Autowired ChannelFinance finance;
   @Autowired com.campuseats.integration.IntegrationReadiness readiness;
@@ -384,7 +384,7 @@ class PaymentIntegrationTest {
     assertEquals(
         intent.id(), payments.create(checkout, "p" + checkout, "NATIVE", 999, "127.0.0.1").id());
     assertEquals(calls, fixture.prepayCount.get());
-    assertEquals("PENDING", checkouts.detail(checkout).get("state"));
+    assertEquals("PENDING", checkoutsQuery.detail(checkout).get("state"));
     assertEquals(0, ledger("PAYMENT"));
     var notice = fixture.notice(fixture.paid(intent.id()), "TRANSACTION.SUCCESS");
     for (int repeat = 0; repeat < 2; repeat++)
@@ -399,7 +399,7 @@ class PaymentIntegrationTest {
           .andExpect(status().isNoContent())
           .andExpect(content().string(""));
     actor("USER", user);
-    assertEquals("PAID", checkouts.detail(checkout).get("state"));
+    assertEquals("PAID", checkoutsQuery.detail(checkout).get("state"));
     assertEquals(2, ledger("PAYMENT"));
     assertEquals(
         1, db.count("SELECT COUNT(*) FROM payment_callback WHERE event_id=?", notice.event()));
@@ -437,7 +437,7 @@ class PaymentIntegrationTest {
                         wrong.body()))
             .code());
     assertEquals(0, ledger("PAYMENT"));
-    assertEquals("PENDING", checkouts.detail(checkout).get("state"));
+    assertEquals("PENDING", checkoutsQuery.detail(checkout).get("state"));
   }
 
   @Test
@@ -470,7 +470,7 @@ class PaymentIntegrationTest {
 
     actor("USER", user);
     assertEquals("SUCCEEDED", payments.status(checkout).state());
-    assertEquals("PAID", checkouts.detail(checkout).get("state"));
+    assertEquals("PAID", checkoutsQuery.detail(checkout).get("state"));
     assertEquals(calls, fixture.prepayCount.get());
     assertEquals(2, ledger("PAYMENT"));
   }
@@ -485,7 +485,7 @@ class PaymentIntegrationTest {
     assertEquals("REVIEW", current.state());
     assertEquals("PAYMENT_CHANNEL_STATE", current.lastError());
     assertTrue(current.action().isEmpty());
-    assertEquals("PENDING", checkouts.detail(checkout).get("state"));
+    assertEquals("PENDING", checkoutsQuery.detail(checkout).get("state"));
     assertEquals(0, ledger("PAYMENT"));
     assertEquals(state, fixture.states.get(intent.id()));
     assertEquals(5, db.count("SELECT attempts FROM payment_intent WHERE id=?", intent.id()));
@@ -500,16 +500,16 @@ class PaymentIntegrationTest {
     assertTrue(payments.status(checkout).action().isEmpty());
     assertEquals(
         true,
-        checkouts.list().stream()
+        checkoutsQuery.list().stream()
             .filter(c -> Db.id(c, "id") == checkout)
             .findFirst()
             .orElseThrow()
             .get("payment_close_requested"));
-    assertEquals("PENDING", checkouts.detail(checkout).get("state"));
+    assertEquals("PENDING", checkoutsQuery.detail(checkout).get("state"));
     assertEquals(1, Db.integer(db.one("SELECT status FROM orders WHERE id=?", order), "status"));
     fixture.failClose.set(false);
     payments.drive(intent.id());
-    assertEquals("CANCELLED", checkouts.detail(checkout).get("state"));
+    assertEquals("CANCELLED", checkoutsQuery.detail(checkout).get("state"));
     assertEquals("CLOSED", payments.status(checkout).state());
     assertEquals(0, ledger("PAYMENT"));
   }
@@ -525,7 +525,7 @@ class PaymentIntegrationTest {
     assertEquals("PENDING", restored.state());
     assertEquals("qrCode", restored.action().get("type"));
     assertEquals(requests + 1, fixture.prepayCount.get());
-    assertEquals("PENDING", checkouts.detail(checkout).get("state"));
+    assertEquals("PENDING", checkoutsQuery.detail(checkout).get("state"));
   }
 
   @Test
@@ -533,7 +533,7 @@ class PaymentIntegrationTest {
     var intent = start();
     fixture.paid(intent.id());
     payments.cancel(checkout, 0);
-    assertEquals("PAID", checkouts.detail(checkout).get("state"));
+    assertEquals("PAID", checkoutsQuery.detail(checkout).get("state"));
     assertEquals(2, ledger("PAYMENT"));
   }
 
@@ -593,7 +593,7 @@ class PaymentIntegrationTest {
     int calls = fixture.prepayCount.get();
     assertEquals("SUCCEEDED", start().state());
     assertEquals(calls, fixture.prepayCount.get());
-    assertEquals("PAID", checkouts.detail(checkout).get("state"));
+    assertEquals("PAID", checkoutsQuery.detail(checkout).get("state"));
   }
 
   @Test
@@ -635,7 +635,7 @@ class PaymentIntegrationTest {
             default -> "qrCode";
           },
           intent.action().get("type"));
-      assertEquals("PENDING", checkouts.detail(checkout).get("state"));
+      assertEquals("PENDING", checkoutsQuery.detail(checkout).get("state"));
     }
   }
 

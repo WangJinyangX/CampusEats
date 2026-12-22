@@ -59,12 +59,12 @@
     <dependency>
       <groupId>com.campuseats</groupId>
       <artifactId>campuseats-common</artifactId>
-      <version>1.1.1</version>
+      <version>${project.version}</version>
     </dependency>
     <dependency>
       <groupId>com.campuseats</groupId>
       <artifactId>campuseats-api</artifactId>
-      <version>1.1.1</version>
+      <version>${project.version}</version>
     </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
@@ -151,12 +151,21 @@
     </dependency>
   </dependencies>
   <build>
+    <finalName>campuseats-server</finalName>
     <resources>
       <resource>
         <directory>src/main/resources</directory>
         <excludes>
-          <exclude>application-dev.yml</exclude>
+          <exclude>application-*.yml</exclude>
+          <exclude>application-*.yaml</exclude>
         </excludes>
+      </resource>
+      <resource>
+        <directory>src/main/resources</directory>
+        <includes>
+          <include>application-docker.yml</include>
+          <include>application-prod.yml</include>
+        </includes>
       </resource>
     </resources>
     <plugins>

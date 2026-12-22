@@ -1,7 +1,7 @@
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /workspace
 ARG MAVEN_MIRROR_URL=https://maven.aliyun.com/repository/public
-COPY deploy/maven-settings.xml /workspace/maven-settings.xml
+COPY campuseats-server/maven-settings.xml /workspace/maven-settings.xml
 COPY pom.xml .
 COPY campuseats-common/pom.xml campuseats-common/pom.xml
 COPY campuseats-api/pom.xml campuseats-api/pom.xml
@@ -13,8 +13,8 @@ RUN --mount=type=cache,target=/root/.m2 \
     mvn -s /workspace/maven-settings.xml -Dmaven.mirror.url=$MAVEN_MIRROR_URL -U -B -ntp \
       -Dmaven.test.skip=true -Dmaven.wagon.http.retryHandler.count=3 package
 RUN cd /workspace/campuseats-server/target && test -s bom.json && \
-    sha256sum campuseats-server-1.1.1.jar bom.json | \
-    sed 's/campuseats-server-1.1.1.jar/app.jar/; s/bom.json/sbom.cdx.json/' > runtime-manifest.sha256
+    sha256sum campuseats-server.jar bom.json | \
+    sed 's/campuseats-server.jar/app.jar/; s/bom.json/sbom.cdx.json/' > runtime-manifest.sha256
 
 FROM eclipse-temurin:21.0.13.1_2-jre-alpine-3.24@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70 AS runtime
 ARG RUNTIME_REFRESH=initial
@@ -32,7 +32,7 @@ RUN test -n "$RUNTIME_REFRESH" && apk del --no-cache fontconfig ttf-dejavu gnupg
     done
 WORKDIR /app
 RUN mkdir -p /app/uploads && chown -R 10001:10001 /app
-COPY --from=build --chown=10001:10001 /workspace/campuseats-server/target/campuseats-server-1.1.1.jar /app/app.jar
+COPY --from=build --chown=10001:10001 /workspace/campuseats-server/target/campuseats-server.jar /app/app.jar
 COPY --from=build --chown=10001:10001 /workspace/campuseats-server/target/bom.json /app/sbom.cdx.json
 COPY --from=build --chown=10001:10001 /workspace/campuseats-server/target/runtime-manifest.sha256 /app/runtime-manifest.sha256
 COPY LICENSE /app/LICENSE

@@ -1,4 +1,4 @@
-import { mergeRecords, type CursorPage } from './platform';
+import { mergeRecords, type CursorPage } from './platform.ts';
 
 export function cursorUrl(path: string, cursor: string | null) {
   const suffix = cursor ? '&cursor=' + encodeURIComponent(cursor) : '';

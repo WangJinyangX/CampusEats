@@ -1,5 +1,13 @@
 name: Verify CampusEats
-on: [push, pull_request]
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  pull_request:
+# A superseded PR run may be canceled; standalone main/tag runs retain their full checks.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
@@ -60,10 +68,14 @@ jobs:
         shell: pwsh
         run: ./scripts/tests/test-tool-download.ps1
       - run: mvn -B -ntp clean verify
+      - name: Verify stable runtime artifact names
+        run: test -s campuseats-server/target/campuseats-server.jar && test -s campuseats-server/target/bom.json
+      - name: Verify shared cursor lifecycle
+        run: node --test frontend/contracts/paged-list.test.mjs
       - run: npm ci --prefix frontend/admin && npm run test:toolchain --prefix frontend/admin && npm run build --prefix frontend/admin
       - run: npm ci --prefix frontend/client --include=optional && npm run test:toolchain --prefix frontend/client && npm run typecheck --prefix frontend/client && npm run build:h5 --prefix frontend/client && npm run build:mp-weixin --prefix frontend/client
       - name: Verify demo images on both development servers
-        run: node --test scripts/demo-images.test.mjs
+        run: node --test scripts/verification/demo-images.test.mjs
       - name: Check generated API types
         run: node scripts/generate-contracts.mjs && git diff --exit-code -- frontend/contracts/openapi.ts
       - name: Dependency audit
@@ -71,10 +83,10 @@ jobs:
           mkdir -p .local
           npm audit --prefix frontend/admin --registry=https://registry.npmjs.org --audit-level=info
           npm audit --prefix frontend/client --registry=https://registry.npmjs.org --json > .local/audit-client.json || true
-          node scripts/check-client-audit.mjs
-          node --test scripts/check-client-audit.test.mjs
+          node scripts/verification/check-client-audit.mjs
+          node --test scripts/verification/check-client-audit.test.mjs
       - name: Verify isolated target and performance fixture boundaries
-        run: node --test scripts/isolated-target.test.mjs scripts/prepare-performance.test.mjs scripts/measure-performance.test.mjs
+        run: node --test scripts/verification/isolated-target.test.mjs scripts/performance/prepare-performance.test.mjs scripts/performance/measure-performance.test.mjs
       - name: Verify matching source inventory and checksum gates
         run: python3 -m unittest discover -s scripts/tests -p test_image_sources.py
       - name: Verify Prometheus alert rules
@@ -141,7 +153,7 @@ jobs:
         run: |
           export ADMIN_PASSWORD="$(sed -n 's/^DEMO_ADMIN_PASSWORD=//p' .env)"
           npm run test --prefix frontend/admin
-          node scripts/check-websocket.mjs
+          node scripts/verification/check-websocket.mjs
       - name: Verify payment exceptions against a dedicated synthetic database
         shell: pwsh
         run: |
@@ -180,12 +192,20 @@ jobs:
           $redis=(& docker inspect --format '{{.Image}}' (& docker compose ps -q redis)) -join ''
           if($LASTEXITCODE -ne 0 -or !$redis){throw 'Cannot resolve the tested Redis image.'}
           ./scripts/scan-images.ps1 -ServerImage campuseats-server:v1 -WebImage campuseats-web:v1 -MySqlImage $mysql -RedisImage $redis -OutputDirectory '.local/security'
+      - name: Verify MySQL patch source packages against the tested image
+        shell: pwsh
+        run: |
+          $mysql=(& docker inspect --format '{{.Image}}' (& docker compose ps -q mysql)) -join ''
+          if($LASTEXITCODE -ne 0 -or !$mysql){throw 'Cannot resolve tested MySQL image.'}
+          python3 scripts/collect-image-sources.py --mysql-patch-image $mysql --output .local/security/mysql-patch-sources
+          if($LASTEXITCODE -ne 0){throw 'MySQL patch source verification failed.'}
       - name: Collect matching application runtime sources and notices
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         env:
           CAMPUS_SOURCE_GITHUB_TOKEN: ${{ github.token }}
         run: |
           python3 scripts/collect-image-sources.py --server campuseats-server:v1 --web campuseats-web:v1 --output .local/runtime-sources
+          cp -a .local/security/mysql-patch-sources .local/runtime-sources/mysql-baseos-patches
           tar -czf .local/runtime-sources.tar.gz -C .local/runtime-sources .
       - name: Export the same tested and scanned application images
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'

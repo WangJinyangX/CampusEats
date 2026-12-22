@@ -10,10 +10,10 @@
 *.iml
 
 # 环境配置文件（含数据库 / Redis / OSS / 微信密钥）
-application-dev.yml
 application-*.yml
-!application-docker.yml
-!application-prod.yml
+application-*.yaml
+!/campuseats-server/src/main/resources/application-docker.yml
+!/campuseats-server/src/main/resources/application-prod.yml
 .env
 .env.*
 !.env.example
@@ -36,4 +36,9 @@ logs/
 **/test-results/
 **/playwright-report/
 .local/
+**/AGENTS.override.md
+**/.workbuddy/
 frontend/client/.env.local
+
+**/__pycache__/
+*.pyc

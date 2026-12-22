@@ -7,7 +7,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $taskRoot = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'secure-files.ps1')
-. (Join-Path $PSScriptRoot 'tool-download.ps1')
+. (Join-Path $PSScriptRoot 'lib/tool-download.ps1')
 $outputRoot = [IO.Path]::GetFullPath($OutputDirectory, $taskRoot)
 [void][IO.Directory]::CreateDirectory($outputRoot)
 $version = '0.76.0'

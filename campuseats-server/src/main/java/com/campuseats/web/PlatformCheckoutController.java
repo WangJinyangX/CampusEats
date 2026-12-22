@@ -26,16 +26,19 @@ public class PlatformCheckoutController {
 
   private final StoreCart cart;
   private final CheckoutService checkout;
+  private final CheckoutQueryService checkoutQuery;
   private final AddressService addresses;
   private final com.campuseats.payment.PaymentService payments;
 
   public PlatformCheckoutController(
       StoreCart cart,
       CheckoutService checkout,
+      CheckoutQueryService checkoutQuery,
       AddressService addresses,
       com.campuseats.payment.PaymentService payments) {
     this.cart = cart;
     this.checkout = checkout;
+    this.checkoutQuery = checkoutQuery;
     this.addresses = addresses;
     this.payments = payments;
   }
@@ -117,19 +120,19 @@ public class PlatformCheckoutController {
   public List<CheckoutResponse> checkouts(
       @RequestParam(required = false) Long beforeId,
       @RequestParam(required = false) Integer limit) {
-    return checkout.list(beforeId, limit).stream()
+    return checkoutQuery.list(beforeId, limit).stream()
         .map(row -> project(CheckoutResponse.class, row))
         .toList();
   }
 
   @GetMapping("/user/checkouts/by-request/{key}")
   public CheckoutResponse checkoutKey(@PathVariable String key) {
-    return project(CheckoutResponse.class, checkout.byKey(key));
+    return project(CheckoutResponse.class, checkoutQuery.byKey(key));
   }
 
   @GetMapping("/user/checkouts/{id}")
   public CheckoutResponse checkout(@PathVariable long id) {
-    return project(CheckoutResponse.class, checkout.detail(id));
+    return project(CheckoutResponse.class, checkoutQuery.detail(id));
   }
 
   @PostMapping("/user/checkouts/{id}/pay")

@@ -10,7 +10,7 @@ services:
     image: ${MYSQL_IMAGE:-campuseats-mysql:v1}
     build:
       context: .
-      dockerfile: deploy/mysql.Dockerfile
+      dockerfile: deploy/docker/mysql.Dockerfile
     restart: unless-stopped
     environment:
       MYSQL_DATABASE: sky_take_out
@@ -35,7 +35,7 @@ services:
     image: ${REDIS_IMAGE:-campuseats-redis:v1}
     build:
       context: .
-      dockerfile: deploy/redis.Dockerfile
+      dockerfile: deploy/docker/redis.Dockerfile
     restart: unless-stopped
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Run scripts/start.ps1}
@@ -55,7 +55,9 @@ services:
   server:
     logging: *bounded-logging
     image: ${SERVER_IMAGE:-campuseats-server:v1}
-    build: .
+    build:
+      context: .
+      dockerfile: campuseats-server/Dockerfile
     restart: unless-stopped
     environment:
       SPRING_PROFILES_ACTIVE: docker,${APP_MODE:-demo}
@@ -95,7 +97,7 @@ services:
     image: ${WEB_IMAGE:-campuseats-web:v1}
     build:
       context: .
-      dockerfile: deploy/web.Dockerfile
+      dockerfile: deploy/docker/web.Dockerfile
     restart: unless-stopped
     ports: ['${BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-18083}:80']
     depends_on:

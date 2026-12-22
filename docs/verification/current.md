@@ -1,5 +1,7 @@
 # 当前版本验证与维护记录
 
+以下按发布版本记载已完成的验收，不代表维护者或读者当前本地运行环境。
+
 全新部署使用同版源码和应用镜像。[最新正式版](https://github.com/WangJinyangX/CampusEats/releases/latest) · [启动与升级](../platform-deployment.md)
 
 ## v1.2.1 · MySQL 安全更新
@@ -15,7 +17,7 @@
 | 源码与构建 | [主线 CI](https://github.com/WangJinyangX/CampusEats/actions/runs/49269440870)和[标签 CI](https://github.com/WangJinyangX/CampusEats/actions/runs/49274219199)各通过 372 项后端测试和 100 项浏览器测试（99 项常规回归、1 项独立渠道对账），双实例与独立恢复验证通过。 |
 | 安全与质量 | [主线安全检查](https://github.com/WangJinyangX/CampusEats/actions/runs/49269440660)和[标签安全检查](https://github.com/WangJinyangX/CampusEats/actions/runs/49274219286)通过。主线四个镜像的系统包与 Java 依赖共五项扫描、两端 npm 审计均未报告漏洞。CodeQL 既有发现见[审阅说明](../security-review.md)。 |
 | 公开镜像 | [镜像推广](https://github.com/WangJinyangX/CampusEats/actions/runs/49278815511)后，按摘要匿名拉取 Server 和 Web，核对源码提交、配置和层顺序。搭配同批 CI 的 MySQL、Redis 在隔离空卷启动，接口冒烟和 9 项浏览器回归通过，包含售后修复。渠道对账专项仅在 CI 专用环境验证。 |
-| 本机日常 | 部署主线 CI 四服务制品，沿用原三个卷、端口和非镜像配置。核对 69 张表的原列及原主键记录、10 个原上传文件和 Redis 持久化状态。健康、冒烟和运维检查通过后恢复停机。 |
+| 该版本已有环境升级验证 | 部署主线 CI 四服务制品，沿用原三个卷、端口和非镜像配置。核对 69 张表的原列及原主键记录、10 个原上传文件和 Redis 持久化状态。健康、冒烟和运维检查通过后恢复停机。 |
 
 镜像摘要和隔离验收范围见 [v1.2.1 Release](https://github.com/WangJinyangX/CampusEats/releases/tag/v1.2.1) 与[验收回执](https://github.com/WangJinyangX/CampusEats/releases/download/v1.2.1/campuseats-v1.2.1-verification.json)。写入式回归使用隔离数据和模拟资金。真实微信支付与身份、腾讯云服务、小程序真机及生产流量仍需单独验收。
 
@@ -32,7 +34,7 @@
 | 源码与构建 | [主线 CI](https://github.com/WangJinyangX/CampusEats/actions/runs/48980068640)和[标签 CI](https://github.com/WangJinyangX/CampusEats/actions/runs/48982396362)各通过 372 项后端测试、100 项浏览器测试（99 项常规回归、1 项独立渠道对账），双实例与独立恢复验证通过。 |
 | 安全与质量 | [主线安全检查](https://github.com/WangJinyangX/CampusEats/actions/runs/48980068612)和[标签安全检查](https://github.com/WangJinyangX/CampusEats/actions/runs/48982396355)通过。发布时主线的四个镜像系统包与 Java 依赖共五项扫描均未发现漏洞。 |
 | 公开镜像 | [镜像推广](https://github.com/WangJinyangX/CampusEats/actions/runs/48985561071)后，按摘要匿名拉取 Server 与 Web，核对配置、层顺序及源码提交。搭配同批 CI 的 MySQL 和 Redis 在独立空卷启动，Flyway V25、接口冒烟和 8 条浏览器用例通过。 |
-| 本机日常 | 使用主线 CI 的四服务制品，沿用三个业务卷、原端口和非镜像配置。核对 69 张表的原字段及主键记录、10 个原上传文件和 Redis 持久化状态。健康、冒烟及运维检查通过后恢复停机。 |
+| 该版本已有环境升级验证 | 使用主线 CI 的四服务制品，沿用三个业务卷、原端口和非镜像配置。核对 69 张表的原字段及主键记录、10 个原上传文件和 Redis 持久化状态。健康、冒烟及运维检查通过后恢复停机。 |
 
 详细证据见 [v1.2.0 Release](https://github.com/WangJinyangX/CampusEats/releases/tag/v1.2.0) 和[验收回执](https://github.com/WangJinyangX/CampusEats/releases/download/v1.2.0/campuseats-v1.2.0-verification.json)。
 
@@ -46,7 +48,7 @@
 | 安全与质量 | 更新 Web 的 Nginx 和 MySQL 镜像的 OpenSSL 后，四个镜像的系统包和 Server 的 Java 依赖扫描均通过。[主线安全 CI](https://github.com/WangJinyangX/CampusEats/actions/runs/48967390238) · [标签安全 CI](https://github.com/WangJinyangX/CampusEats/actions/runs/48969677454) |
 | 公开镜像 | 在 Windows Docker Desktop / WSL2 按 `linux/amd64` 摘要匿名拉取 Server、Web，核对源码提交、配置摘要和有序解压层。与同次主线 CI 的 MySQL、Redis 在隔离空卷启动，四服务健康，Flyway 初始化至 V25，接口冒烟通过。[镜像推广](https://github.com/WangJinyangX/CampusEats/actions/runs/48971960805) · [验收回执](https://github.com/WangJinyangX/CampusEats/releases/download/v1.1.6/campuseats-v1.1.6-verification.json) |
 | 公开镜像业务 | Chromium 通过 5 条隔离用例，覆盖渠道对账、翻页、支付重查与角色权限，以及跨校区合单、配送与自取、模拟退款、评价、优惠券与收藏。使用合成数据和模拟资金。 |
-| 本机日常 | 四服务升级至同批主线 CI 制品，保留原三个业务卷和非镜像配置。复核 69 张表的原字段与主键记录、10 个原上传文件及依赖升级前后的 Redis 状态。独立恢复、冒烟与运维检查通过，验收后四服务恢复停止。 |
+| 该版本已有环境升级验证 | 四服务升级至同批主线 CI 制品，保留原三个业务卷和非镜像配置。复核 69 张表的原字段与主键记录、10 个原上传文件及依赖升级前后的 Redis 状态。独立恢复、冒烟与运维检查通过，验收后四服务恢复停止。 |
 
 微信真实资金与身份、腾讯云服务、小程序真机及生产多实例仍需按[接入指南](../production-readiness.md)单独验收。
 
@@ -60,7 +62,7 @@
 | 安全与质量 | 主线及标签安全 CI 通过。MySQL 镜像更新 GLib、Zstandard 和 RPM 后，四镜像扫描通过。发布时复核的 CodeQL、Dependabot 和秘密扫描未解决项均为 0。[主线安全 CI](https://github.com/WangJinyangX/CampusEats/actions/runs/48574087990) · [标签安全 CI](https://github.com/WangJinyangX/CampusEats/actions/runs/48580397080) |
 | 公开镜像 | 在 Windows Docker Desktop / WSL2 按 `linux/amd64` 摘要匿名拉取 Server、Web，校验配置摘要和有序解压层与主线 CI 一致。使用同批 MySQL、Redis 在隔离空卷启动四服务，Flyway 初始化到 V25，冒烟通过。[镜像推广](https://github.com/WangJinyangX/CampusEats/actions/runs/48692255916) · [验收回执](https://github.com/WangJinyangX/CampusEats/releases/download/v1.1.5/campuseats-v1.1.5-verification.json) |
 | 公开镜像业务 | Chromium 通过两条隔离用例，覆盖支付异常详情、管理员重查与店长权限限制，以及跨校区合单、配送、自取和退款。使用合成业务数据及模拟资金。 |
-| 本机日常 | 2026-12-11 将四服务升级为同次主线 CI 制品，沿用原三个业务卷和非镜像配置，Flyway 继续使用 V25。核对 69 张表的原有字段和主键记录及 10 个上传文件。独立恢复、接口冒烟和运维检查通过，用户端与工作台入口均可访问。复验后四服务恢复停止。 |
+| 该版本已有环境升级验证 | 2026-12-11 将四服务升级为同次主线 CI 制品，沿用原三个业务卷和非镜像配置，Flyway 继续使用 V25。核对 69 张表的原有字段和主键记录及 10 个上传文件。独立恢复、接口冒烟和运维检查通过，用户端与工作台入口均可访问。复验后四服务恢复停止。 |
 
 ### 发布前专项验证
 
@@ -77,7 +79,7 @@
 | 源码与构建 | 361 项后端测试、96 项浏览器测试、接口契约、双实例、独立恢复和四镜像扫描通过。[master CI](https://github.com/WangJinyangX/CampusEats/actions/runs/47612562822) · [Tag CI](https://github.com/WangJinyangX/CampusEats/actions/runs/47614933466) |
 | 安全与质量 | master、Tag 安全检查通过。2026-12-06 复核 CodeQL、Dependabot 和秘密扫描的未解决告警均为 0。[master 安全检查](https://github.com/WangJinyangX/CampusEats/actions/runs/47612562847) · [Tag 安全检查](https://github.com/WangJinyangX/CampusEats/actions/runs/47614933444) |
 | 公开镜像 | Server、Web 按 `linux/amd64` 摘要匿名拉取，配置摘要和解压层与同次 CI 制品一致。全新隔离数据卷完成初始化、冒烟及两条浏览器旅程，覆盖 H5 地址、跨校区合单、模拟支付与退款、配送和履约超时跟进。[镜像推广](https://github.com/WangJinyangX/CampusEats/actions/runs/47615305932) · [验证附件](https://github.com/WangJinyangX/CampusEats/releases/download/v1.1.4/campuseats-v1.1.4-verification.json) |
-| 本机日常 | 四服务换为同次 CI 制品，沿用原 MySQL、Redis 和上传卷及非镜像配置。复核 69 张原表与 10 个上传文件。冷启动通过冒烟、运营检查和平台管理员、用户的只读浏览器复验，随后四服务恢复停止。 |
+| 该版本已有环境升级验证 | 四服务换为同次 CI 制品，沿用原 MySQL、Redis 和上传卷及非镜像配置。复核 69 张原表与 10 个上传文件。冷启动通过冒烟、运营检查和平台管理员、用户的只读浏览器复验，随后四服务恢复停止。 |
 
 ## v1.1.3 · 镜像与依赖安全更新
 
@@ -109,7 +111,7 @@
 | 源码与构建 | 应用 CI 通过 361 项后端测试、96 项浏览器测试，失败和跳过均为 0。管理端、H5、微信小程序构建，实时接口契约、双实例和独立恢复检查通过。[master CI](https://github.com/WangJinyangX/CampusEats/actions/runs/45537243332) · [Tag CI](https://github.com/WangJinyangX/CampusEats/actions/runs/45540183153)。 |
 | 安全与质量 | CodeQL 工作流和四镜像扫描通过。发布时三类未解决告警均为 0，原有 9 条已审阅发现继续保留。[安全质量 CI](https://github.com/WangJinyangX/CampusEats/actions/runs/45537243322) · [审阅说明](../security-review.md)。 |
 | 公开镜像 | Java、Web 以不可变摘要匿名拉取，配置摘要和解压层顺序与 CI 制品一致。用空测试卷启动四服务后通过 8 项浏览器检查，其中包含取餐码重置、刷新和核销、跨店配送、退款及异常提示。测试使用合成数据和模拟资金。[镜像推广](https://github.com/WangJinyangX/CampusEats/actions/runs/45540432832) · [验证附件](https://github.com/WangJinyangX/CampusEats/releases/download/v1.1.1/campuseats-v1.1.1-verification.json)。 |
-| 本机日常 | 使用同次 CI 制品更新，Flyway 继续使用 V25。沿用三个业务卷，核对 69 张历史表字段和主键记录以及 10 个上传文件。四服务通过健康及界面入口检查，随后恢复停止。 |
+| 该版本已有环境升级验证 | 使用同次 CI 制品更新，Flyway 继续使用 V25。沿用三个业务卷，核对 69 张历史表字段和主键记录以及 10 个上传文件。四服务通过健康及界面入口检查，随后恢复停止。 |
 
 ## v1.1.0 · 学生点餐体验与 V25 迁移
 
@@ -120,7 +122,7 @@
 | 源码与构建 | 应用 master CI 通过 361 项后端、95 项浏览器测试，失败、错误和跳过均为 0。包含实时 OpenAPI 对照、双实例、独立恢复及管理端、H5、微信小程序构建。[master CI](https://github.com/WangJinyangX/CampusEats/actions/runs/44992691241) · [Tag CI](https://github.com/WangJinyangX/CampusEats/actions/runs/44994813010)。 |
 | 安全与质量 | 四镜像扫描通过，保留报告和 SBOM。CodeQL、Dependabot、秘密扫描未解决项均为 0，原始 CodeQL 保留 9 条已有审阅记录。[安全质量 CI](https://github.com/WangJinyangX/CampusEats/actions/runs/44992691277) · [审阅说明](../security-review.md)。 |
 | 公开镜像 | Java、Web 按不可变摘要匿名拉取，配置与解压层顺序匹配 CI 制品。隔离四服务通过逐店重报价、配送、自取、分次退款和跨角色访问验证，金额为模拟。[推广记录](https://github.com/WangJinyangX/CampusEats/actions/runs/44995503138)。 |
-| 本机日常 | 保留 MySQL、Redis、上传三卷，Flyway 由 V24 升至 V25。69 张原表的字段和主键、10 个上传文件及非镜像配置核对通过，Redis 非过期持久键前后均为 0。四服务通过健康与只读访问检查，验收后恢复停止。 |
+| 该版本已有环境升级验证 | 保留 MySQL、Redis、上传三卷，Flyway 由 V24 升至 V25。69 张原表的字段和主键、10 个上传文件及非镜像配置核对通过，Redis 非过期持久键前后均为 0。四服务通过健康与只读访问检查，验收后恢复停止。 |
 
 镜像首次部署和已有数据升级见[部署与恢复](../platform-deployment.md)。外部真实支付、腾讯云、小程序真机及生产负载另行验收。
 
@@ -214,7 +216,7 @@ v1.0.4 的两张合成订单截图见[当时的 README 快照](https://github.co
 
 ## 源码、CI 与运行实例
 
-上述提交是 2026-11-06 的业务验收基线。后续整理统一了新增页面、脚本和配置的排版，并将订单页的支付状态名称映射移入脚本区。实际部署随后采用对应的成功 CI 制品，当前日常版本见本页顶部。
+上述提交是 2026-11-06 的业务验收基线。后续整理统一了新增页面、脚本和配置的排版，并将订单页的支付状态名称映射移入脚本区。实际部署随后采用对应的成功 CI 制品，各版本记录见本页对应发布章节。
 
 - 使用 `git rev-parse HEAD`、`git status --short` 和 `git ls-remote origin refs/heads/master` 核对本地与远端。
 - [Verify CampusEats](https://github.com/WangJinyangX/CampusEats/actions/workflows/verify.yml) 保存各提交的完整自动验证结果。
@@ -227,7 +229,7 @@ v1.0.4 的两张合成订单截图见[当时的 README 快照](https://github.co
 
 以下为 **2026-11-06 的历史收尾**，当前版本见顶部记录。日常四个容器在当时健康验收后停止，三个业务卷和上传文件保留。当时清理 24 个测试容器、18 个测试卷、6 个旧网络和 13 个旧镜像。78 项过时文件及临时备份共 4,001,984,923 字节移入 Windows 回收站并核验。
 
-当时完整数据备份、离线镜像包与自动备份保持停用，`LATEST.json` / `LATEST.txt` 为 `DISABLED_BY_USER` 标记，未保留可用恢复集。后续临时人工恢复资料另按相应维护回执核对，详细约定见[本机保留策略](../platform-deployment.md#本机保留策略)。
+历史验收记录本身不是可用恢复负载。部署者应按需要建立并独立验证恢复材料，详细约定见[恢复材料保留规则](../platform-deployment.md#恢复材料保留规则)。
 
 ## 后续外部接入
 

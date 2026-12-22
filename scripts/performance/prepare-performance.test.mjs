@@ -4,12 +4,12 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 function rejected(options, message) {
   const result = spawnSync(
     process.execPath,
     [
-      'scripts/prepare-performance.mjs',
+      'scripts/performance/prepare-performance.mjs',
       '--project',
       options.project || 'campuseats-improvement-acceptance',
       '--config',

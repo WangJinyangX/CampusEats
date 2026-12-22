@@ -60,7 +60,7 @@ try {
   }
   $configuration += "`nCLUSTER_A_PORT=$NodeAPort`nCLUSTER_B_PORT=$NodeBPort`n"
   Write-SecureTextFile -Path $configurationPath -Content $configuration
-  $compose = @('compose', '--env-file', $configurationPath, '-p', $ProjectName, '-f', 'compose.yaml', '-f', 'compose.cluster-test.yaml')
+  $compose = @('compose', '--env-file', $configurationPath, '-p', $ProjectName, '-f', 'compose.yaml', '-f', 'deploy/compose/compose.cluster-test.yaml')
   & docker @compose config --quiet
   if ($LASTEXITCODE -ne 0) { throw 'Cluster Compose configuration is invalid.' }
   $previousEnvironment = @{}
@@ -84,7 +84,7 @@ try {
       Start-Sleep -Seconds 2
     } while ([DateTimeOffset]::UtcNow -lt $deadline)
     if (!$ready) { throw 'Both cluster nodes did not become ready; inspect isolated container logs.' }
-    $result = (& node ./scripts/check-multi-instance.mjs) -join "`n"
+    $result = (& node ./scripts/verification/check-multi-instance.mjs) -join "`n"
     if ($LASTEXITCODE -ne 0) { throw 'Cross-node verification failed.' }
     $parsed = $result | ConvertFrom-Json
     Write-SecureTextFile -Path (Join-Path $directory 'result.json') -Content ($parsed | ConvertTo-Json -Depth 8)

@@ -69,6 +69,7 @@ public class CheckoutService {
   private final Json json;
   private final Clock clock;
   private final PlatformScope scope;
+  private final CheckoutQueryService queries;
   private final PlatformOrderEvents orderEvents;
   private final StoreCart carts;
   private final StoreCatalog catalog;
@@ -85,6 +86,7 @@ public class CheckoutService {
       Json json,
       Clock clock,
       PlatformScope scope,
+      CheckoutQueryService queries,
       PlatformOrderEvents orderEvents,
       StoreCart carts,
       StoreCatalog catalog,
@@ -99,6 +101,7 @@ public class CheckoutService {
     this.json = json;
     this.clock = clock;
     this.scope = scope;
+    this.queries = queries;
     this.orderEvents = orderEvents;
     this.carts = carts;
     this.catalog = catalog;
@@ -365,7 +368,7 @@ public class CheckoutService {
     if (old != null) {
       require(
           requestHash.equals(old.get("request_hash")), 409, "IDEMPOTENCY_CONFLICT", "同一请求键不能更换内容");
-      return detail(Db.id(old, "id"));
+      return queries.detail(Db.id(old, "id"));
     }
     LocalDateTime at = now();
     Quote q = prepare(user, input, at);
@@ -463,73 +466,19 @@ public class CheckoutService {
       orderEvents.append(order, "ORDER_SUBMIT");
       scope.audit("ORDER_SUBMIT", order, p.storeId, "创建店铺子订单");
     }
-    return detail(checkout);
-  }
-
-  public List<Map<String, Object>> list() {
-    return list(null);
-  }
-
-  public List<Map<String, Object>> list(Long beforeId) {
-    return list(beforeId, null);
-  }
-
-  public List<Map<String, Object>> list(Long beforeId, Integer limit) {
-    int pageLimit = ListLimit.resolve(limit);
-    require(beforeId == null || beforeId > 0, 400, "INVALID_CURSOR", "分页游标须为正整数");
-    var args = new ArrayList<Object>();
-    args.add(Actor.user().id());
-    if (beforeId != null) args.add(beforeId);
-    args.add(pageLimit);
-    return db.rows(
-        "SELECT c.id,c.state,c.total_cents,c.paid_at,c.created_at,c.expires_at,c.version,p.state"
-            + " payment_state,p.close_requested payment_close_requested FROM checkout c LEFT JOIN"
-            + " payment_intent p ON p.checkout_id=c.id WHERE c.user_id=?"
-            + (beforeId == null ? "" : " AND c.id<?")
-            + " ORDER BY c.id DESC LIMIT ?",
-        args.toArray());
-  }
-
-  public Map<String, Object> byKey(String key) {
-    var c =
-        db.one("SELECT id FROM checkout WHERE user_id=? AND request_id=?", Actor.user().id(), key);
-    require(c != null, 404, "NOT_FOUND", "结算单不存在");
-    return detail(Db.id(c, "id"));
-  }
-
-  public Map<String, Object> detail(long id) {
-    var c =
-        db.one(
-            "SELECT c.*,p.state payment_state,p.close_requested payment_close_requested FROM"
-                + " checkout c LEFT JOIN payment_intent p ON p.checkout_id=c.id WHERE c.id=? AND"
-                + " c.user_id=?",
-            id,
-            Actor.user().id());
-    require(c != null, 404, "NOT_FOUND", "结算单不存在");
-    c.remove("request_hash");
-    var orders =
-        db.rows(
-            "SELECT o.*,s.name store_name FROM orders o JOIN store s ON s.id=o.store_id WHERE"
-                + " o.checkout_id=? ORDER BY o.store_id",
-            id);
-    for (var order : orders) {
-      order.remove("pickup_hash");
-      order.remove("request_hash");
-    }
-    c.put("orders", orders);
-    return c;
+    return queries.detail(checkout);
   }
 
   @Transactional
   public Map<String, Object> pay(long id, long version) {
     require(!paymentProvider.equals("wechat"), 404, "NOT_FOUND", "生产环境请使用支付意图接口");
     var c = lockUser(id);
-    if (c.get("state").equals("PAID")) return detail(id);
+    if (c.get("state").equals("PAID")) return queries.detail(id);
     require(c.get("state").equals("PENDING"), 409, "CHECKOUT_STATE", "结算单不能支付");
     require(Db.id(c, "version") == version, 409, "VERSION_CONFLICT", "结算单已变化");
     if (!now().isBefore(Db.time(c.get("expires_at")))) {
       cancelLocked(c);
-      return detail(id);
+      return queries.detail(id);
     }
     String paymentRef =
         Db.id(c, "total_cents") > 0
@@ -542,7 +491,7 @@ public class CheckoutService {
       refs.put(Db.id(order, "id"), paymentRef + "-" + order.get("id"));
     recordPaid(id, refs);
     scope.audit("CHECKOUT_PAY", id, null, "整批模拟支付成功");
-    return detail(id);
+    return queries.detail(id);
   }
 
   @Transactional

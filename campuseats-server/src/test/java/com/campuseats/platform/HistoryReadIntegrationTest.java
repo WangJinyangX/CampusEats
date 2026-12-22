@@ -55,7 +55,7 @@ class HistoryReadIntegrationTest {
   @Autowired Db db;
   @Autowired DiscoveryService discovery;
   @Autowired AuditHistory audit;
-  @Autowired FulfillmentService fulfillment;
+  @Autowired FulfillmentQueryService fulfillmentQuery;
   long campus, store, otherStore;
   final Actor platform = new Actor(1, "ADMIN", "PLATFORM_ADMIN", "", false);
   final LocalDate day = LocalDate.of(2026, 10, 26);
@@ -207,9 +207,9 @@ class HistoryReadIntegrationTest {
         "INSERT INTO order_detail(order_id,name,number,amount) VALUES(?,'分页快照',1,10)",
         ids.getLast());
     act(new Actor(user, "USER", "USER", "", false));
-    var first = fulfillment.orders(null, null, 2);
-    var second = fulfillment.orders(null, Db.id(first.getLast(), "id"), 2);
-    var third = fulfillment.orders(null, Db.id(second.getLast(), "id"), 2);
+    var first = fulfillmentQuery.orders(null, null, 2);
+    var second = fulfillmentQuery.orders(null, Db.id(first.getLast(), "id"), 2);
+    var third = fulfillmentQuery.orders(null, Db.id(second.getLast(), "id"), 2);
     var expected = new ArrayList<>(ids);
     Collections.reverse(expected);
     var actual = new ArrayList<Long>();
@@ -226,24 +226,24 @@ class HistoryReadIntegrationTest {
       }
     }
     assertEquals(expected, actual);
-    assertTrue(fulfillment.orders(null, Db.id(third.getLast(), "id"), 2).isEmpty());
+    assertTrue(fulfillmentQuery.orders(null, Db.id(third.getLast(), "id"), 2).isEmpty());
     assertEquals(
         "分页快照", ((Map<?, ?>) ((List<?>) first.getFirst().get("details")).getFirst()).get("name"));
     act(new Actor(99, "ADMIN", "SHOP_MANAGER", "", false, store, campus));
-    var merchantFirst = fulfillment.orders(store, null, 1);
-    var merchantSecond = fulfillment.orders(store, Db.id(merchantFirst.getFirst(), "id"), 1);
+    var merchantFirst = fulfillmentQuery.orders(store, null, 1);
+    var merchantSecond = fulfillmentQuery.orders(store, Db.id(merchantFirst.getFirst(), "id"), 1);
     assertEquals(ids.get(3).longValue(), Db.id(merchantFirst.getFirst(), "id"));
     assertEquals(ids.getFirst().longValue(), Db.id(merchantSecond.getFirst(), "id"));
     assertFalse(merchantFirst.getFirst().containsKey("pickup_code"));
     assertEquals(
         "FORBIDDEN",
-        assertThrows(BusinessException.class, () -> fulfillment.orders(remoteStore, null, 2))
+        assertThrows(BusinessException.class, () -> fulfillmentQuery.orders(remoteStore, null, 2))
             .code());
     act(platform);
-    var remotePage = fulfillment.orders(remoteStore, null, 2);
+    var remotePage = fulfillmentQuery.orders(remoteStore, null, 2);
     assertEquals(
         List.of(foreign, ids.get(5)), remotePage.stream().map(row -> Db.id(row, "id")).toList());
-    var remoteOlder = fulfillment.orders(remoteStore, Db.id(remotePage.getLast(), "id"), 2);
+    var remoteOlder = fulfillmentQuery.orders(remoteStore, Db.id(remotePage.getLast(), "id"), 2);
     assertEquals(List.of(ids.get(2)), remoteOlder.stream().map(row -> Db.id(row, "id")).toList());
   }
 

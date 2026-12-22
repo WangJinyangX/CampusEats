@@ -19,6 +19,7 @@ public class PlatformManagementController {
   private final MarketingService marketing;
   private final DiscoveryService discovery;
   private final PlatformJobs jobs;
+  private final JobHistoryQueryService history;
   private final AuditHistory auditHistory;
 
   public PlatformManagementController(
@@ -27,26 +28,28 @@ public class PlatformManagementController {
       MarketingService marketing,
       DiscoveryService discovery,
       PlatformJobs jobs,
+      JobHistoryQueryService history,
       AuditHistory auditHistory) {
     this.directory = directory;
     this.scope = scope;
     this.marketing = marketing;
     this.discovery = discovery;
     this.jobs = jobs;
+    this.history = history;
     this.auditHistory = auditHistory;
   }
 
   @GetMapping("/platform/events")
   public Object events(
       @org.springdoc.core.annotations.ParameterObject @ModelAttribute HistoryQuery query) {
-    return jobs.events(null, query);
+    return history.events(null, query);
   }
 
   @GetMapping("/merchant/stores/{storeId}/events")
   public Object storeEvents(
       @PathVariable long storeId,
       @org.springdoc.core.annotations.ParameterObject @ModelAttribute HistoryQuery query) {
-    return jobs.events(storeId, query);
+    return history.events(storeId, query);
   }
 
   @PostMapping("/merchant/events/{id}/retry")

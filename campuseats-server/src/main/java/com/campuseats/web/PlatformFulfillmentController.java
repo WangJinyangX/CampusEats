@@ -15,10 +15,13 @@ import org.springframework.web.bind.annotation.*;
 public class PlatformFulfillmentController {
   private final DirectoryService directory;
   private final FulfillmentService fulfillment;
+  private final FulfillmentQueryService fulfillmentQuery;
 
-  public PlatformFulfillmentController(DirectoryService directory, FulfillmentService fulfillment) {
+  public PlatformFulfillmentController(
+      DirectoryService directory, FulfillmentService fulfillment, FulfillmentQueryService fulfillmentQuery) {
     this.directory = directory;
     this.fulfillment = fulfillment;
+    this.fulfillmentQuery = fulfillmentQuery;
   }
 
   @PostMapping("/user/orders/{id}/reminder")
@@ -35,7 +38,7 @@ public class PlatformFulfillmentController {
   public List<PlatformViews.OrderResponse> userOrders(
       @RequestParam(required = false) Long beforeId,
       @RequestParam(required = false) Integer limit) {
-    return PlatformViewFactory.orders(fulfillment.orders(null, beforeId, limit));
+    return PlatformViewFactory.orders(fulfillmentQuery.orders(null, beforeId, limit));
   }
 
   @GetMapping("/merchant/stores/{storeId}/orders")
@@ -43,32 +46,32 @@ public class PlatformFulfillmentController {
       @PathVariable long storeId,
       @RequestParam(required = false) Long beforeId,
       @RequestParam(required = false) Integer limit) {
-    return PlatformViewFactory.merchantOrders(fulfillment.orders(storeId, beforeId, limit));
+    return PlatformViewFactory.merchantOrders(fulfillmentQuery.orders(storeId, beforeId, limit));
   }
 
   @GetMapping("/courier/orders")
   public List<PlatformViews.CourierOrderResponse> courierOrders(
       @RequestParam(required = false) Long beforeId,
       @RequestParam(required = false) Integer limit) {
-    return PlatformViewFactory.courierOrders(fulfillment.orders(null, beforeId, limit));
+    return PlatformViewFactory.courierOrders(fulfillmentQuery.orders(null, beforeId, limit));
   }
 
   @GetMapping(value = "/merchant/orders/{id}")
   @io.swagger.v3.oas.annotations.Operation(operationId = "order")
   public PlatformViews.MerchantOrderResponse order(@PathVariable long id) {
-    return PlatformViewFactory.merchantOrder(fulfillment.detail(id));
+    return PlatformViewFactory.merchantOrder(fulfillmentQuery.detail(id));
   }
 
   @GetMapping(value = "/courier/orders/{id}")
   @io.swagger.v3.oas.annotations.Operation(operationId = "order_1")
   public PlatformViews.CourierOrderResponse courierOrder(@PathVariable long id) {
-    return PlatformViewFactory.courierOrder(fulfillment.detail(id));
+    return PlatformViewFactory.courierOrder(fulfillmentQuery.detail(id));
   }
 
   @GetMapping(value = "/user/orders/{id}")
   @io.swagger.v3.oas.annotations.Operation(operationId = "order_2")
   public PlatformViews.OrderResponse userOrder(@PathVariable long id) {
-    return PlatformViewFactory.order(fulfillment.detail(id));
+    return PlatformViewFactory.order(fulfillmentQuery.detail(id));
   }
 
   @PostMapping(value = "/user/orders/{id}/actions/{action}")
@@ -128,7 +131,7 @@ public class PlatformFulfillmentController {
 
   @GetMapping("/courier/pool")
   public Object pool() {
-    return fulfillment.pool();
+    return fulfillmentQuery.pool();
   }
 
   @PostMapping("/courier/tasks/{id}/claim")

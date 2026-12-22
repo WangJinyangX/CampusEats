@@ -43,11 +43,11 @@ sudo chmod 0640 .local/production/integrations.yml \
 
 生产模板统一使用 `WECHAT_MP_APPID` / `WECHAT_MP_SECRET` 映射公众号 OAuth 与 JSAPI 的同一应用；小程序使用独立 `WECHAT_APPID` / `WECHAT_SECRET`。外部业务通知默认关闭，验证码短信独立启用。配置至少一个审核通过的业务模板与对应字段映射后，再设置 `EXTERNAL_NOTIFICATIONS_ENABLED=true` 并验收真实发送；模板中的两个示例字段仅适用于实际审核字段完全相同的模板。
 
-先执行只读检查：
+以下命令均从仓库根目录运行；生产场景定义位于 `deploy/compose/compose.production.yaml`，必须明确指定 `--project-directory .` 以保持环境文件、配置路径、挂载和项目根目录一致。先执行只读检查：
 
 ```powershell
 pwsh -NoProfile -File ./scripts/production-preflight.ps1 -EnvFile .env.production
-docker compose --env-file .env.production -f compose.production.yaml config --quiet
+docker compose --project-directory . --env-file .env.production -f deploy/compose/compose.production.yaml config --quiet
 ```
 
 先在隔离环境验证迁移和恢复。在两台应用都未运行的维护窗口，只在第一台 CVM 使用迁移账户执行一次迁移；关闭任务且不启动 Web。`prod` 默认关闭 Flyway，避免滚动发布时多个节点同时修改 schema。
@@ -55,8 +55,8 @@ docker compose --env-file .env.production -f compose.production.yaml config --qu
 ```powershell
 $env:MIGRATIONS_ENABLED='true'
 $env:TASKS_ENABLED='false'
-docker compose --env-file .env.production -f compose.production.yaml up -d server
-docker compose --env-file .env.production -f compose.production.yaml logs --tail 100 server
+docker compose --project-directory . --env-file .env.production -f deploy/compose/compose.production.yaml up -d server
+docker compose --project-directory . --env-file .env.production -f deploy/compose/compose.production.yaml logs --tail 100 server
 ```
 
 确认迁移成功和 readiness 正常后，使用普通业务数据库账户恢复配置。将 `MIGRATIONS_ENABLED` 恢复 `false`、`TASKS_ENABLED` 恢复 `true`，重新创建第一台 server，再启动 Web；随后按相同制品和普通账户启动第二台。
@@ -64,8 +64,8 @@ docker compose --env-file .env.production -f compose.production.yaml logs --tail
 ```powershell
 $env:MIGRATIONS_ENABLED='false'
 $env:TASKS_ENABLED='true'
-docker compose --env-file .env.production -f compose.production.yaml up -d server web
-docker compose --env-file .env.production -f compose.production.yaml ps
+docker compose --project-directory . --env-file .env.production -f deploy/compose/compose.production.yaml up -d server web
+docker compose --project-directory . --env-file .env.production -f deploy/compose/compose.production.yaml ps
 ```
 
 生产仅启用 `prod`，启动检查拒绝混用 `demo`、`trial`、`docker`。生产使用独立初始化的新库，历史 `MOCK` 交易保留模拟归属。
@@ -89,7 +89,7 @@ Flyway V1 只创建表，不插入员工账号。演示账号由仅在 `demo` pr
 监控机的 `PRODUCTION_SECRETS_DIRECTORY` 指向仅存放 `grafana-admin-password` 的独立目录，不复制应用密钥目录。生成强随机密码后，按选定 Grafana 镜像的实际 UID/GID 授予该目录遍历权和密码文件只读权限，可先通过 `docker run --rm --network none --entrypoint id <Grafana镜像摘要>` 核对身份；不要直接套用 Java 容器的 10001 权限。文件路径在容器中保持 `/run/secrets/grafana-admin-password`，不把密码放在命令行或日志。完成这些配置后启动：
 
 ```powershell
-docker compose --env-file .env.production -f compose.production.yaml --profile monitoring up -d prometheus alertmanager grafana
+docker compose --project-directory . --env-file .env.production -f deploy/compose/compose.production.yaml --profile monitoring up -d prometheus alertmanager grafana
 ```
 
 通过 SSH 隧道访问监控机本机 Grafana 13000、Prometheus 19091、Alertmanager 19093。若选择监控与应用同机运行，也须单独解决 Grafana 身份对其密码文件的读取权限，不向 Grafana 授予支付私钥读取权限。生产 Java 的 9090 只提供健康和 Prometheus，其他管理请求拒绝；不将这个监听映射到公网地址。
@@ -102,7 +102,7 @@ docker compose --env-file .env.production -f compose.production.yaml --profile m
 
 ## 备份、PITR 与对象恢复
 
-生产 MySQL 开启托管自动备份与 binlog/PITR，保留期按业务要求配置；COS 使用不可变对象标识并启用版本保留，禁止生命周期规则提前删除仍可能被恢复数据库引用的对象。恢复验收同时核对数据库备份与 COS 对象版本。云端备份策略独立于[本机保留策略](platform-deployment.md#本机保留策略)，这些配置不会注册 Windows 或 Linux 定时任务。
+生产 MySQL 开启托管自动备份与 binlog/PITR，保留期按业务要求配置；COS 使用不可变对象标识并启用版本保留，禁止生命周期规则提前删除仍可能被恢复数据库引用的对象。恢复验收同时核对数据库备份与 COS 对象版本。云端备份策略独立于[恢复材料保留规则](platform-deployment.md#恢复材料保留规则)，这些配置不会注册 Windows 或 Linux 定时任务。
 
 恢复演练使用新的托管数据库实例和隔离的对象命名域，不覆盖在线库、不使用在线商户进行写入测试。选择数据库恢复时点，读取该时点文件元数据，对每个对象核对可读性、大小、摘要和私有权限。检查订单、退款、优惠、库存约束及账务差异，并关闭所有定时交易任务和外部通知。恢复出的支付状态须以微信查单与渠道账单重新核对后才能接回生产。
 

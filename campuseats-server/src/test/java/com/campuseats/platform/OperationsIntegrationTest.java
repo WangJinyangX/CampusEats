@@ -89,6 +89,7 @@ class OperationsIntegrationTest {
   @org.springframework.test.context.bean.override.mockito.MockitoSpyBean Db db;
   @Autowired OperationsService operations;
   @Autowired FulfillmentService fulfillment;
+  @Autowired FulfillmentQueryService fulfillmentQuery;
   @Autowired PlatformOrderEvents orderEvents;
   @Autowired PlatformJobs jobs;
   @Autowired InboxService inbox;
@@ -170,7 +171,7 @@ class OperationsIntegrationTest {
         db.insert("INSERT INTO campus_building(campus_id,name) VALUES(?,'原楼栋')", campus);
     directory.building(campus, building, new com.campuseats.api.Commands.Building("新楼栋", true));
     act(rider());
-    assertEquals("原楼栋", fulfillment.pool().getFirst().get("building_name"));
+    assertEquals("原楼栋", fulfillmentQuery.pool().getFirst().get("building_name"));
   }
 
   @Test
@@ -351,19 +352,19 @@ class OperationsIntegrationTest {
             "SELECT COUNT(*) FROM order_exception WHERE order_id=? AND state<>'RESOLVED'", order));
     act(rider());
     assertEquals(
-        404, assertThrows(BusinessException.class, () -> fulfillment.detail(order)).status());
+        404, assertThrows(BusinessException.class, () -> fulfillmentQuery.detail(order)).status());
   }
 
   @Test
   void courierTerminalProjectionOmitsPrivateAndFinancialData() {
     db.update("UPDATE orders SET courier_id=?,status=4 WHERE id=?", courier, order);
     act(rider());
-    var active = fulfillment.detail(order);
+    var active = fulfillmentQuery.detail(order);
     assertEquals("13800000000", active.get("phone"));
     assertFalse(active.containsKey("paid_cents"));
     assertFalse(active.containsKey("aftersales"));
     db.update("UPDATE orders SET status=5 WHERE id=?", order);
-    var done = fulfillment.detail(order);
+    var done = fulfillmentQuery.detail(order);
     for (var field : List.of("phone", "address", "room", "consignee", "refunds"))
       assertFalse(done.containsKey(field));
     assertDoesNotThrow(() -> com.campuseats.web.PlatformViewFactory.courierOrder(done));

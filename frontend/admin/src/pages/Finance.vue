@@ -5,7 +5,7 @@ import { notifyError } from '../api';
 import { selectedStore } from '../context';
 import { useSession } from '../stores/session';
 import { localDate } from '../dates';
-import { cents, type CursorPage } from '../../../contracts/platform';
+import { cents, mergeRecords, type CursorPage } from '../../../contracts/platform';
 import type { components } from '../../../contracts/openapi';
 type Ledger = components['schemas']['FinanceLedgerLine'];
 type Preview = components['schemas']['FinancePreview'];
@@ -47,11 +47,6 @@ const canGenerate = computed(() =>
     businessDate.value < localDate(),
   ),
 );
-function merge<T extends { id: string }>(old: T[], fresh: T[]) {
-  const byId = new Map(old.map((row) => [row.id, row]));
-  for (const row of fresh) byId.set(row.id, row);
-  return [...byId.values()];
-}
 async function load() {
   if (!selectedStore.value || busy.value) return;
   const current = ++sequence,
@@ -95,13 +90,13 @@ async function more(kind: 'ledger' | 'settlements') {
     if (kind === 'ledger') {
       const page = await request<CursorPage<Ledger>>(prefix() + '/ledger/page?' + query);
       if (!live || current !== sequence || token !== session.session?.token) return;
-      ledger.value = merge(ledger.value, page.records);
+      ledger.value = mergeRecords(ledger.value, page.records, row => row.id);
       ledgerCursor.value = page.nextCursor;
       ledgerMore.value = page.hasMore;
     } else {
       const page = await request<CursorPage<Settlement>>(prefix() + '/settlements/page?' + query);
       if (!live || current !== sequence || token !== session.session?.token) return;
-      statements.value = merge(statements.value, page.records);
+      statements.value = mergeRecords(statements.value, page.records, row => row.id);
       statementCursor.value = page.nextCursor;
       statementMore.value = page.hasMore;
     }
@@ -121,7 +116,7 @@ async function generate() {
       businessDate: businessDate.value,
     });
     if (!live || current !== sequence) return;
-    statements.value = merge([saved], statements.value);
+    statements.value = mergeRecords([saved], statements.value, row => row.id);
   } catch (e) {
     if (live && current === sequence) notifyError(e);
   } finally {
@@ -155,7 +150,7 @@ async function show(statement: Settlement, reset = true) {
     );
     if (!live || current !== sequence) return;
     detail.value = statement;
-    entries.value = reset ? page.records : merge(entries.value, page.records);
+    entries.value = reset ? page.records : mergeRecords(entries.value, page.records, row => row.id);
     entryCursor.value = page.nextCursor;
     entryMore.value = page.hasMore;
   } catch (e) {

@@ -68,6 +68,68 @@ def download(url):
             time.sleep(2)
 
 
+# The dependency image is built from the pinned Oracle Linux BaseOS/MySQL base;
+# bind the new patch SRPMs to actual installed packages before accepting evidence.
+ORACLE_MYSQL_PATCHES = (
+    ("glibc", "2.34-290.0.1.el9_9.3", ("glibc", "glibc-common", "glibc-minimal-langpack"),
+     "1cb2b9b12797c50453e181556d7aad216f94f1aefcd1ba203e64ec10131aae6f", "ELSA-2026-115930"),
+    ("libxml2", "2.9.13-18.el9_9.2", ("libxml2",),
+     "1b958b251c6b690dae46f5018565469fde6a667642cfa74f11c0b8f793e55c8e", "ELSA-2026-117416"),
+    ("gnutls", "3.8.10-10.el9_9", ("gnutls",),
+     "5f530aa150e9f4f22b526e5f26f27b42c72794015a5456507e37a2b0fe56b856", "ELSA-2026-119875"),
+)
+ORACLE_SOURCE_BASE = "https://yum.oracle.com/repo/OracleLinux/OL9/baseos/latest/x86_64/getPackageSource/"
+
+
+DOCKERFILE_PATHS = {
+    "server": "campuseats-server/Dockerfile",
+    "web": "deploy/docker/web.Dockerfile",
+    "mysql": "deploy/docker/mysql.Dockerfile",
+    "redis": "deploy/docker/redis.Dockerfile",
+}
+
+
+def dockerfile_evidence(service):
+    relative = DOCKERFILE_PATHS[service]
+    content = (Path(__file__).resolve().parents[1] / relative).read_bytes()
+    return {"path": relative, "sha256": hashlib.sha256(content).hexdigest()}
+
+def verify_mysql_patch_sources(image, output):
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", image):
+        raise ValueError("Expected the tested MySQL image ID")
+    output = output.resolve()
+    output.mkdir(parents=True)
+    inventory = []
+    command = ["docker", "run", "--rm", "--pull", "never", "--network", "none",
+               "--mount", f"type=bind,source={output},target=/sources,readonly",
+               "--entrypoint", "rpm", image]
+    for name, version, packages, checksum, advisory in ORACLE_MYSQL_PATCHES:
+        filename = f"{name}-{version}.src.rpm"
+        expected = {f"{package}|{version}|{filename}" for package in packages}
+        installed = subprocess.check_output(command + [
+            "-q", "--qf", "%{NAME}|%{VERSION}-%{RELEASE}|%{SOURCERPM}\\n", *packages,
+        ]).decode().splitlines()
+        if len(installed) != len(expected) or set(installed) != expected:
+            raise ValueError(f"MySQL installed RPM source identity differs: {name}")
+        url = ORACLE_SOURCE_BASE + filename
+        source = download(url)
+        if hashlib.sha256(source).hexdigest() != checksum:
+            raise ValueError(f"MySQL source SHA-256 mismatch: {filename}")
+        (output / filename).write_bytes(source)
+        path = "/sources/" + filename
+        signature = subprocess.check_output(command + ["--checksig", "--verbose", path]).decode()
+        if not re.search(r"(?im)^\s*[^:\r\n]*signature[^:\r\n]*:\s*OK\s*$", signature):
+            raise ValueError(f"MySQL source RPM does not have a verified signature: {filename}")
+        header = subprocess.check_output(command + [
+            "-qp", "--qf", "%{NAME}|%{VERSION}-%{RELEASE}|%{SOURCEPACKAGE}", path,
+        ]).decode().strip()
+        if header != f"{name}|{version}|1":
+            raise ValueError(f"MySQL source RPM header differs: {filename}")
+        inventory.append({"source": filename, "url": url, "sha256": checksum, "advisory": advisory,
+                          "installed": sorted(installed), "signatureVerified": True})
+    (output / "inventory.json").write_text(json.dumps({"mysqlImageId": image, "dockerfile": dockerfile_evidence("mysql"), "sources": inventory}, indent=2) + "\n", encoding="utf-8")
+
+
 def run(image, *command):
     return subprocess.check_output([
         "docker", "run", "--rm", "--network", "none", "--entrypoint", command[0],
@@ -214,9 +276,10 @@ def collect(server, web, output):
     components = {(c.get("group"), c["name"], c["version"]): c for c in sbom["components"]}
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(java_component, components.values()))
-    (output / "inventory.json").write_text(json.dumps({"images": inventory, "aports": results, "temurinAsset": asset["browser_download_url"]}, indent=2))
+    (output / "inventory.json").write_text(json.dumps({"images": inventory, "buildRecipes": {service: dockerfile_evidence(service) for service in DOCKERFILE_PATHS}, "aports": results, "temurinAsset": asset["browser_download_url"]}, indent=2))
     (output / "README.txt").write_text(
         "Corresponding runtime sources and build recipes for the exact images in inventory.json.\n"
+        "The CI dependency patch sources and verified MySQL image identity are in mysql-baseos-patches/inventory.json.\n"
         "Alpine recipes, patches and checksum-verified distfiles are grouped by installed aports commit.\n"
         "Use Alpine abuild with the recorded architecture and recipe. Temurin sources include upstream legal notices;\n"
         "see the source tree's build instructions. Java sources/POMs retain upstream licenses.\n"
@@ -228,9 +291,17 @@ def collect(server, web, output):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--server", required=True)
-    parser.add_argument("--web", required=True)
+    parser.add_argument("--server")
+    parser.add_argument("--web")
+    parser.add_argument("--mysql-patch-image")
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
-    collect(args.server, args.web, args.output)
+    if args.mysql_patch_image:
+        if args.server or args.web:
+            parser.error("Choose either --mysql-patch-image or both application images")
+        verify_mysql_patch_sources(args.mysql_patch_image, args.output)
+    elif args.server and args.web:
+        collect(args.server, args.web, args.output)
+    else:
+        parser.error("Specify --mysql-patch-image or both --server and --web")
     print(f"Matching runtime sources collected: {args.output}")

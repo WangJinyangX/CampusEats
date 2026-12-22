@@ -1,6 +1,6 @@
 # 多校区版本部署与恢复
 
-首次部署选 [GHCR 镜像](#ghcr-start)或[本地源码构建](#source-start)，使用同一正式版本的 Compose、Dockerfile、配置示例和安全配置工具。启动路线见[项目首页](../README.md)，前端开发和微信小程序配置见[开发指南](development.md)。
+首次部署选 [GHCR 镜像](#ghcr-start)或[本地源码构建](#source-start)，使用同一正式版本的 Compose、Dockerfile、配置示例和安全配置工具。启动路线见[项目首页](../README.md)，前端开发和微信小程序配置见[开发指南](development.md)。 本文的命令适用于采用本文部署目录的版本；若选择布局不同的历史标签，使用该标签内的 README、部署文档和对应 Release 附件。
 
 已有环境按原部署方式选择 [GHCR 演示升级](#ghcr-演示升级)、[源码环境升级](#源码环境升级)或 [CI 制品升级](#已采用-ci-制品的日常环境)。只需重新启动原容器时，按[日常启停](operations.md#日常启停与排障)操作。
 
@@ -8,13 +8,16 @@
 
 ## 从 GHCR 首次部署
 
-这一路线用于全新独立演示。从同一个版本取得源码和 Java、Web 的镜像摘要。确认端口 `28104` 与 Compose 项目名 `campuseats-ghcr-demo` 可用，再在项目根目录的 PowerShell 7 中生成配置。[源码克隆命令](../README.md#配置) · [v1.2.1 Release](https://github.com/WangJinyangX/CampusEats/releases/tag/v1.2.1)
+这一路线用于全新独立演示。从同一个版本取得源码和 Java、Web 的镜像摘要。确认端口 `28104` 与 Compose 项目名 `campuseats-ghcr-demo` 可用，再在项目根目录的 PowerShell 7 中生成配置。[源码克隆命令](../README.md#配置) · [正式版本列表](https://github.com/WangJinyangX/CampusEats/releases)
 
 ```powershell
 . ./scripts/secure-files.ps1
 $demoDirectory = New-SecureDirectory -Path (Join-Path $PWD '.local/ghcr-demo')
 $demoEnvironment = Join-Path $demoDirectory 'demo.env'
 if (Test-Path -LiteralPath $demoEnvironment) { throw '配置已存在；保留原凭据，直接使用原配置启动。' }
+$releaseVersion = git describe --tags --exact-match HEAD
+if ($LASTEXITCODE -ne 0 -or $releaseVersion -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw '请取得所选正式版本的源码标签。' }
+Write-Host "请在该版本 Release 中复制两个应用镜像摘要：$releaseVersion"
 $serverDigest = Read-Host 'Java 镜像摘要（sha256:…）'
 $webDigest = Read-Host 'Web 镜像摘要（sha256:…）'
 if ($serverDigest -cnotmatch '^sha256:[0-9a-f]{64}$' -or $webDigest -cnotmatch '^sha256:[0-9a-f]{64}$') { throw '请填写 Release 列出的完整摘要。' }
@@ -25,8 +28,8 @@ foreach ($purpose in @('root-password','app-password','redis-password','admin-si
 }
 $demoConfiguration = $demoConfiguration.Replace('WEB_PORT=18083', 'WEB_PORT=28104')
 $demoConfiguration = $demoConfiguration.Replace('http://localhost:18083,http://127.0.0.1:18083', 'http://localhost:28104,http://127.0.0.1:28104')
-$demoConfiguration = $demoConfiguration.Replace('MYSQL_IMAGE=campuseats-mysql:v1', 'MYSQL_IMAGE=campuseats-mysql:v1.2.1-local-demo')
-$demoConfiguration = $demoConfiguration.Replace('REDIS_IMAGE=campuseats-redis:v1', 'REDIS_IMAGE=campuseats-redis:v1.2.1-local-demo')
+$demoConfiguration = $demoConfiguration.Replace('MYSQL_IMAGE=campuseats-mysql:v1', "MYSQL_IMAGE=campuseats-mysql:${releaseVersion}-local-demo")
+$demoConfiguration = $demoConfiguration.Replace('REDIS_IMAGE=campuseats-redis:v1', "REDIS_IMAGE=campuseats-redis:${releaseVersion}-local-demo")
 $demoConfiguration += "`nSERVER_IMAGE=ghcr.io/wangjinyangx/campuseats-server@$serverDigest`nWEB_IMAGE=ghcr.io/wangjinyangx/campuseats-web@$webDigest`n"
 Write-SecureTextFile -Path $demoEnvironment -Content $demoConfiguration
 $demoConfiguration = $null
@@ -35,7 +38,7 @@ $random = $null
 
 然后执行首页[拉取预构建应用镜像](../README.md#拉取预构建应用镜像)的依赖构建、应用拉取及四服务启动命令。不要对这个镜像环境调用会重新构建应用的 `start.ps1`。MySQL/Redis 的本地镜像标签与默认源码环境分开；它们需要按当前 Dockerfile 下载固定基础镜像与安全补丁，不能用任意同名第三方镜像替代。
 
-Release 提供两个应用镜像的摘要、运行时对应源码、发布清单、验收回执及 SHA-256 校验文件。公开镜像验收使用同一次 CI 制品中的 MySQL 和 Redis。首次演示按标签内的 Dockerfile 构建这两个配套镜像，需访问 Docker Hub、Alpine 和 Oracle 下载源。若改用源码构建，按[源码 Docker 路线](#source-start)使用独立项目 `campuseats-source-demo` 和端口 `28105`。[v1.2.1 验收记录](verification/current.md#v121--mysql-安全更新)
+Release 提供两个应用镜像的摘要、运行时对应源码、发布清单、验收回执及 SHA-256 校验文件。公开镜像验收使用同一次 CI 制品中的 MySQL 和 Redis。首次演示按标签内的 Dockerfile 构建这两个配套镜像，需访问 Docker Hub、Alpine 和 Oracle 下载源。若改用源码构建，按[源码 Docker 路线](#source-start)使用独立项目 `campuseats-source-demo` 和端口 `28105`。[版本验收记录](verification/current.md)
 
 四服务健康后访问 `http://127.0.0.1:28104/` 和 `/admin/`。平台账号为 `admin`，初始口令在受保护配置的 `DEMO_ADMIN_PASSWORD` 中；本路线不生成 `demo-credentials.txt`，不要将环境文件或凭据截图提交。重启继续使用原配置，不重新生成数据库口令。其他 demo 员工的首次密码与改密要求见[演示账号](operations.md#演示账号)。
 
@@ -62,13 +65,13 @@ $sourceConfig = $null
 $random = $null
 ```
 
-此配置使用独立项目名、端口、镜像标签和数据卷，可以与维护者的 `campuseats-v1` 日常部署并存。更换端口时同时更新 `WEB_PORT` 和 `ALLOWED_ORIGINS`。
+此配置使用独立项目名、端口、镜像标签和数据卷，可以与使用默认项目名 `campuseats-v1` 的部署并存。更换端口时同时更新 `WEB_PORT` 和 `ALLOWED_ORIGINS`。
 
 配置完成后，按首页[从源码构建 Docker 镜像](../README.md#从源码构建-docker-镜像)启动四个服务。后续升级继续指定 `campuseats-source-demo` 和原环境文件，见[源码环境升级](#源码环境升级)。
 
 ## GHCR 演示升级
 
-适用于按首页拉取 Server 和 Web、在本地构建 MySQL 和 Redis 的已有演示环境。以下以升级至 v1.2.1 为例。先在独立恢复副本演练，再安排维护窗口。每步确认成功后再继续，失败时保持停写并按[失败与回滚](#失败与回滚)处理。
+适用于按首页拉取 Server 和 Web、在本地构建 MySQL 和 Redis 的已有演示环境。先在[正式版本列表](https://github.com/WangJinyangX/CampusEats/releases)选择一个已发布的目标标签，使源码、配置模板和镜像摘要来自同一版本。先在独立恢复副本演练，再安排维护窗口。每步确认成功后再继续，失败时保持停写并按[失败与回滚](#失败与回滚)处理。
 
 1. 在原版本目录确认项目名、环境文件、端口和三个卷的归属，记录并保留四个旧镜像及原配置。下列命令使用首页默认值，自定义部署替换为原值。先停写，确保备份脚本恢复原服务状态时 Web 和 Java 仍处于停止状态。
 
@@ -80,7 +83,7 @@ $random = $null
    ```
 
 2. 确认本次备份有独立恢复成功标记 `verified.json`，记录原表、上传文件和 Redis 状态。切换到目标标签的 Compose 和构建文件，沿用原配置及项目名。对照新版 `.env.example` 补齐必要项，保留原口令、端口和来源地址。不要重新运行首次配置脚本。
-3. 在原环境文件中将 `SERVER_IMAGE`、`WEB_IMAGE` 的 `@sha256:…` 更新为[目标 Release](https://github.com/WangJinyangX/CampusEats/releases/tag/v1.2.1) 中各自的完整摘要。为依赖指定独立新标签，如 `campuseats-mysql:v1.2.1-local-demo` 和 `campuseats-redis:v1.2.1-local-demo`。保持上面的 `$composeArgs`，在目标版本根目录逐条执行。
+3. 在原环境文件中将 `SERVER_IMAGE`、`WEB_IMAGE` 的 `@sha256:…` 更新为[正式版本列表](https://github.com/WangJinyangX/CampusEats/releases)中所选目标 Release 的各自完整摘要。为依赖指定包含实际目标版本的独立新标签，例如 `campuseats-mysql:<目标标签>-local-demo` 和 `campuseats-redis:<目标标签>-local-demo`（实际使用时将 `<目标标签>` 替换为所选 `vX.Y.Z`）。保持上面的 `$composeArgs`，在目标版本根目录逐条执行。
 
    ```powershell
    docker @composeArgs config --quiet
@@ -104,9 +107,9 @@ $random = $null
    pwsh -NoProfile -File ./scripts/smoke.ps1 -BaseUrl http://127.0.0.1:28104
    ```
 
-## 本机保留策略
+## 恢复材料保留规则
 
-维护者本机使用单实例演示，自动备份停用。升级期间保留已独立验证的恢复集，核对 `.local/backups/LATEST.json` 与 `LATEST.txt` 指向同一套可用材料。若全部恢复集已按确认清单回收，两个指针均标记为 `DISABLED_BY_USER`。恢复到旧版还需匹配的旧数据库、上传文件和镜像，仅有校验记录无法回退。其他部署应自行制定并验证备份策略。
+各部署按自身实际要求制定并独立验证备份策略。升级期间保留已独立验证的恢复集，核对 `.local/backups/LATEST.json` 与 `LATEST.txt` 指向同一套可用材料。若全部恢复集已按确认清单回收，两个指针均标记为 `DISABLED_BY_USER`。恢复到旧版还需匹配的旧数据库、上传文件和镜像，仅有校验记录无法回退。
 
 `release.ps1` 在升级时创建临时备份、独立验证恢复并更新 `LATEST`。失败时保留现场。成功后核对恢复集、当前部署和保留清单，经维护者确认后才回收指定材料或调整指针。脚本不会自动清理。GitHub Release 与 GHCR 镜像由独立的[镜像推广流程](../scripts/README.md)交付。
 
@@ -133,7 +136,7 @@ pwsh -NoProfile -File ./scripts/release.ps1 -BundleDirectory '.local/releases/do
 
 清单格式 V4 包含 Java、Web、MySQL 和 Redis 四个已测试、扫描的镜像，读取器仍支持 V1–V3。MySQL 升级至 8.4.13.1，保留原入口、配置和数据目录，安装经 SHA-256 和 RPM 签名校验的 Oracle Linux BaseOS 更新。Redis 保留官方 7.4.12 二进制和入口，在固定 Alpine 3.24 基础上安装修复后的 zlib 与 OpenSSL 库，持久化格式保持一致。源构建的 `MYSQL_IMAGE`、`REDIS_IMAGE` 默认为 `campuseats-mysql:v1`、`campuseats-redis:v1`。日常部署以已验证制品的内容 ID 为准。
 
-核验 v1.2.1 的数据库补丁时，在目标项目执行 `docker compose exec -T mysql rpm -qf /usr/sbin/mysqld`，预期输出 `mysql-community-server-minimal-8.4.13.1-1.el9.x86_64`。该镜像的 `SELECT VERSION()` 仍显示 `8.4.13`。在数据库中执行 `SHOW VARIABLES LIKE 'version_with_update';` 可读到完整版本 `8.4.13.1`。独立项目须同时指定原 `-p` 和 `--env-file` 参数。
+核验采用 MySQL 8.4.13.1 的版本时，在目标项目执行 `docker compose exec -T mysql rpm -qf /usr/sbin/mysqld`，预期输出 `mysql-community-server-minimal-8.4.13.1-1.el9.x86_64`。该镜像的 `SELECT VERSION()` 仍显示 `8.4.13`。在数据库中执行 `SHOW VARIABLES LIKE 'version_with_update';` 可读到完整版本 `8.4.13.1`。独立项目须同时指定原 `-p` 和 `--env-file` 参数。
 
 已有日常库升级依赖补丁时，先停止Web／Java并独立恢复验证临时备份，保存原表原列及主键记录指纹，同时记录Redis键数量及持久化状态；从同一已验证V4归档导入依赖镜像，停止并只替换MySQL／Redis容器，复用原命名卷，禁止执行 `down -v`。健康、服务版本、原数据指纹及Redis数据核对通过后，再执行应用发布。`release.ps1` 会拒绝与V4制品身份不符的现有依赖容器；依赖升级失败时保持停写并保留临时材料。全新隔离初始化会直接选择制品内的依赖镜像。
 
@@ -206,7 +209,7 @@ docker compose -p campuseats-v1 exec -T redis sh -c 'export REDISCLI_AUTH="$REDI
 
 ## 构建与旧数据库注意事项
 
-后端镜像使用 `MAVEN_MIRROR_URL` 构建参数选择 Maven 源，默认值见根目录 `Dockerfile`，可改为 `https://repo.maven.apache.org/maven2`。直接调用 `docker compose build` 前也应保留旧镜像；`start.ps1` 会先建立 `rollback-时间戳` 标签，构建失败不会停止旧应用。
+后端镜像使用 `MAVEN_MIRROR_URL` 构建参数选择 Maven 源，默认值见 `campuseats-server/Dockerfile`，可改为 `https://repo.maven.apache.org/maven2`。直接调用 `docker compose build` 前也应保留旧镜像；`start.ps1` 会先建立 `rollback-时间戳` 标签，构建失败不会停止旧应用。
 
 无 Flyway 历史的非空数据库不能交给启动脚本自动 baseline。先保留旧镜像、数据库与上传备份，再恢复到独立克隆。可用 `scripts/migration-preflight.ps1 -ProjectName <克隆项目名>` 检查重复订单号、用户标识和孤立归属，并人工对照 `V1__legacy_schema.sql`；脚本检查上述重复标识和归属；完整 schema 对照与冲突处理由维护者完成。
 
