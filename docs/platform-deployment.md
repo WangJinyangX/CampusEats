@@ -209,7 +209,7 @@ docker compose -p campuseats-v1 exec -T redis sh -c 'export REDISCLI_AUTH="$REDI
 
 ## 构建与旧数据库注意事项
 
-后端镜像使用 `MAVEN_MIRROR_URL` 构建参数选择 Maven 源，默认值见根目录 `Dockerfile`，可改为 `https://repo.maven.apache.org/maven2`。直接调用 `docker compose build` 前也应保留旧镜像；`start.ps1` 会先建立 `rollback-时间戳` 标签，构建失败不会停止旧应用。
+后端镜像使用 `MAVEN_MIRROR_URL` 构建参数选择 Maven 源，默认值见 `campuseats-server/Dockerfile`，可改为 `https://repo.maven.apache.org/maven2`。直接调用 `docker compose build` 前也应保留旧镜像；`start.ps1` 会先建立 `rollback-时间戳` 标签，构建失败不会停止旧应用。
 
 无 Flyway 历史的非空数据库不能交给启动脚本自动 baseline。先保留旧镜像、数据库与上传备份，再恢复到独立克隆。可用 `scripts/migration-preflight.ps1 -ProjectName <克隆项目名>` 检查重复订单号、用户标识和孤立归属，并人工对照 `V1__legacy_schema.sql`；脚本检查上述重复标识和归属；完整 schema 对照与冲突处理由维护者完成。
 

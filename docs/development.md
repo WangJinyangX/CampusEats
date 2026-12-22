@@ -226,7 +226,7 @@ H5 默认使用同源 API。默认演示使用模拟支付；生产使用独立�
 
 ## 本机文件与验证范围
 
-Maven 打包后服务模块的可运行 JAR 固定为 `campuseats-server/target/campuseats-server.jar`，Docker 使用同一制品名称，版本信息仍以 Maven 元数据与正式 Release 为准。共享分页状态可独立运行 `node --test frontend/contracts/paged-list.test.mjs` 验证异步请求、游标及生命周期。根目录保留 Maven、Docker、Git 和编辑器需要默认发现的入口配置；部署文件与运维配置模板集中在 `deploy/`，应用配置及前端构建配置留在所属模块，见[部署配置导航](../deploy/README.md)。不将所有配置搬入统一目录后再为每个工具补路径。
+Maven 打包后服务模块的可运行 JAR 固定为 `campuseats-server/target/campuseats-server.jar`，Docker 使用同一制品名称，版本信息仍以 Maven 元数据与正式 Release 为准。共享分页状态可独立运行 `node --test frontend/contracts/paged-list.test.mjs` 验证异步请求、游标及生命周期。根目录仅保留默认 `compose.yaml` 作为容器入口；Maven、Git 和编辑器的默认配置仍在根目录。后端 Dockerfile 和专属 Maven 构建配置位于 `campuseats-server/`，共享 Web 与基础镜像构建配置位于 `deploy/docker/`，生产和集群场景位于 `deploy/compose/`。容器构建统一使用仓库根目录 context，应用配置及前端构建配置留在所属模块，见[部署配置导航](../deploy/README.md)。不将所有配置搬入统一目录后再为每个工具补路径。
 
 `target/`、`node_modules/`、`dist/` 和浏览器报告由工具生成，受 Git 忽略。[当前版本记录](verification/current.md)按应用提交和 CI 运行记录区分验收结果。自动备份与恢复集状态、临时材料回收及配置、工具、业务数据保留规则统一见[本机保留策略](platform-deployment.md#本机保留策略)。
 

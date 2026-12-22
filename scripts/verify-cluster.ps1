@@ -60,7 +60,7 @@ try {
   }
   $configuration += "`nCLUSTER_A_PORT=$NodeAPort`nCLUSTER_B_PORT=$NodeBPort`n"
   Write-SecureTextFile -Path $configurationPath -Content $configuration
-  $compose = @('compose', '--env-file', $configurationPath, '-p', $ProjectName, '-f', 'compose.yaml', '-f', 'compose.cluster-test.yaml')
+  $compose = @('compose', '--env-file', $configurationPath, '-p', $ProjectName, '-f', 'compose.yaml', '-f', 'deploy/compose/compose.cluster-test.yaml')
   & docker @compose config --quiet
   if ($LASTEXITCODE -ne 0) { throw 'Cluster Compose configuration is invalid.' }
   $previousEnvironment = @{}

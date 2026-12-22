@@ -81,6 +81,19 @@ ORACLE_MYSQL_PATCHES = (
 ORACLE_SOURCE_BASE = "https://yum.oracle.com/repo/OracleLinux/OL9/baseos/latest/x86_64/getPackageSource/"
 
 
+DOCKERFILE_PATHS = {
+    "server": "campuseats-server/Dockerfile",
+    "web": "deploy/docker/web.Dockerfile",
+    "mysql": "deploy/docker/mysql.Dockerfile",
+    "redis": "deploy/docker/redis.Dockerfile",
+}
+
+
+def dockerfile_evidence(service):
+    relative = DOCKERFILE_PATHS[service]
+    content = (Path(__file__).resolve().parents[1] / relative).read_bytes()
+    return {"path": relative, "sha256": hashlib.sha256(content).hexdigest()}
+
 def verify_mysql_patch_sources(image, output):
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", image):
         raise ValueError("Expected the tested MySQL image ID")
@@ -114,7 +127,7 @@ def verify_mysql_patch_sources(image, output):
             raise ValueError(f"MySQL source RPM header differs: {filename}")
         inventory.append({"source": filename, "url": url, "sha256": checksum, "advisory": advisory,
                           "installed": sorted(installed), "signatureVerified": True})
-    (output / "inventory.json").write_text(json.dumps({"mysqlImageId": image, "sources": inventory}, indent=2) + "\n", encoding="utf-8")
+    (output / "inventory.json").write_text(json.dumps({"mysqlImageId": image, "dockerfile": dockerfile_evidence("mysql"), "sources": inventory}, indent=2) + "\n", encoding="utf-8")
 
 
 def run(image, *command):
@@ -263,9 +276,10 @@ def collect(server, web, output):
     components = {(c.get("group"), c["name"], c["version"]): c for c in sbom["components"]}
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(java_component, components.values()))
-    (output / "inventory.json").write_text(json.dumps({"images": inventory, "aports": results, "temurinAsset": asset["browser_download_url"]}, indent=2))
+    (output / "inventory.json").write_text(json.dumps({"images": inventory, "buildRecipes": {service: dockerfile_evidence(service) for service in DOCKERFILE_PATHS}, "aports": results, "temurinAsset": asset["browser_download_url"]}, indent=2))
     (output / "README.txt").write_text(
         "Corresponding runtime sources and build recipes for the exact images in inventory.json.\n"
+        "The CI dependency patch sources and verified MySQL image identity are in mysql-baseos-patches/inventory.json.\n"
         "Alpine recipes, patches and checksum-verified distfiles are grouped by installed aports commit.\n"
         "Use Alpine abuild with the recorded architecture and recipe. Temurin sources include upstream legal notices;\n"
         "see the source tree's build instructions. Java sources/POMs retain upstream licenses.\n"

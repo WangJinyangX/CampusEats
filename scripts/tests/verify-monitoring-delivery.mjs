@@ -43,10 +43,10 @@ if (process.argv[2] === '--fixture') {
   const suffix = 'campuseats-monitor-test-' + randomUUID().slice(0, 8);
   const directory = resolve('.local/stability-closeout', suffix);
   const rules = resolve('deploy/production/monitoring/alerts.yml');
-  const production = readFileSync('compose.production.yaml', 'utf8');
+  const production = readFileSync('deploy/compose/compose.production.yaml', 'utf8');
   const prom = /\$\{PROMETHEUS_IMAGE:-([^}]+)\}/.exec(production)[1];
   const alertmanager = /\$\{ALERTMANAGER_IMAGE:-([^}]+)\}/.exec(production)[1];
-  const node = /^FROM (node:[^ ]+) AS build/.exec(readFileSync('deploy/web.Dockerfile', 'utf8'))[1];
+  const node = /^FROM (node:[^ ]+) AS build/.exec(readFileSync('deploy/docker/web.Dockerfile', 'utf8'))[1];
   const containers = [];
   const docker = (...args) =>
     execFileSync('docker', args, { encoding: 'utf8', timeout: 180_000 }).trim();

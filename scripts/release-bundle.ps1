@@ -12,6 +12,16 @@ function Get-ReleaseMigrationHash {
   return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($utf8.GetBytes($text)))
 }
 
+# Only current CI export calls this check. Historical bundle schemas remain unchanged.
+function Assert-MySqlPatchSourceIdentity {
+  param([Parameter(Mandatory)][string]$Archive, [Parameter(Mandatory)][string]$ExpectedImageId)
+  if ($ExpectedImageId -cnotmatch '^sha256:[a-f0-9]{64}$') { throw 'Expected the scanned MySQL runtime image identity.' }
+  $inventoryText = (& tar -xOf $Archive './mysql-baseos-patches/inventory.json') -join "`n"
+  if ($LASTEXITCODE -ne 0 -or !$inventoryText) { throw 'MySQL patch source inventory unavailable in archive.' }
+  $inventory = $inventoryText | ConvertFrom-Json
+  if ($inventory.mysqlImageId -cne $ExpectedImageId) { throw 'MySQL patch source inventory differs from the tested/exported runtime image.' }
+}
+
 function Read-VerifiedReleaseBundle {
   param([Parameter(Mandatory)][string]$Directory, [Parameter(Mandatory)][string]$ExpectedSourceSha, [Parameter(Mandatory)][string]$ExpectedRunId, [Parameter(Mandatory)][string]$ExpectedManifestSha256)
   if ($ExpectedSourceSha -notmatch '^[a-f0-9]{40}$' -or $ExpectedRunId -notmatch '^[0-9]+$' -or $ExpectedManifestSha256 -notmatch '^[a-fA-F0-9]{64}$') {

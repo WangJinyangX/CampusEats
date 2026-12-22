@@ -31,7 +31,7 @@ LABEL org.opencontainers.image.source="https://github.com/WangJinyangX/CampusEat
 LABEL org.opencontainers.image.licenses="MIT"
 COPY --from=build /workspace/frontend/admin/dist /usr/share/nginx/html/admin
 COPY --from=build /workspace/frontend/client/dist/build/h5 /usr/share/nginx/html/app
-COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
-COPY deploy/proxy-headers.conf /etc/nginx/campus-proxy-headers.conf
+COPY deploy/docker/nginx.conf /etc/nginx/conf.d/default.conf
+COPY deploy/docker/proxy-headers.conf /etc/nginx/campus-proxy-headers.conf
 COPY deploy/dish.svg /usr/share/nginx/html/demo-images/dish.svg
 COPY LICENSE /usr/share/nginx/html/LICENSE

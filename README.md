@@ -107,7 +107,7 @@ $composeArgs = @('compose', '--env-file', '.env', '-p', 'campuseats-source-demo'
 $revision = git rev-parse HEAD
 docker @composeArgs build --pull mysql redis
 docker @composeArgs build --pull --build-arg "SOURCE_REVISION=$revision" server
-docker buildx build --load --pull --build-arg "SOURCE_REVISION=$revision" -f deploy/web.Dockerfile -t campuseats-web:source-demo .
+docker buildx build --load --pull --build-arg "SOURCE_REVISION=$revision" -f deploy/docker/web.Dockerfile -t campuseats-web:source-demo .
 docker @composeArgs up -d --no-build --wait --wait-timeout 300
 ```
 

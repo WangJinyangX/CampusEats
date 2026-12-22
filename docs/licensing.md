@@ -28,7 +28,7 @@ Redis 7.4.12 使用 RSALv2 / SSPLv1 双许可，不能视为项目 MIT 的一部
 
 对 CI 制品内 MySQL 的新 Oracle Linux BaseOS 更新（glibc、libxml2、gnutls），CI 还会读取实际已安装 RPM 的来源、下载对应的官方源 RPM，核验 SHA-256、RPM 签名与源包身份，保存核验清单及源文件。该步骤只在 CI 执行，普通源码部署不会下载大体积源包。MySQL 仍不作为 GHCR 应用镜像发布。
 
-这些材料归档为 `runtime-sources.tar.gz`，随 CI 制品保存并由 release-manifest 绑定摘要；发布 GHCR 前须将同一归档附在相应 GitHub Release，供接收者获取对应源码、补丁、构建说明及原始许可。项目的应用源码和镜像 Dockerfile 使用同一 Release 标签。归档内 `inventory.json` 记录实际包与来源，许可证仍分别适用；MIT 的 OCI 标签仅描述项目自有应用，不重新许可基础组件。LGPL 库保持动态链接，使用者可以替换它们。
+这些材料归档为 `runtime-sources.tar.gz`，随 CI 制品保存并由 release-manifest 绑定摘要；发布 GHCR 前须将同一归档附在相应 GitHub Release，供接收者获取对应源码、补丁、构建说明及原始许可。项目的应用源码和镜像 Dockerfile 使用同一 Release 标签。归档内 `inventory.json` 记录实际包、来源与本次源码中各服务构建文件的相对路径及 SHA-256，许可证仍分别适用；MIT 的 OCI 标签仅描述项目自有应用，不重新许可基础组件。LGPL 库保持动态链接，使用者可以替换它们。
 
 ## 维护要求
 

@@ -18,21 +18,29 @@ try {
     [void][IO.Directory]::CreateDirectory((Split-Path $path -Parent))
     [IO.File]::WriteAllText($path, 'Synthetic context fixture; contains no credentials.')
   }
-  [IO.File]::WriteAllText((Join-Path $fixture 'Dockerfile'), "FROM scratch`nCOPY . /`n")
-  $archive = Join-Path $fixture 'context.tar'
-  # The archive lives outside its own build context.
+  $dockerfiles = @('campuseats-server/Dockerfile', 'deploy/docker/web.Dockerfile')
+  foreach ($dockerfile in $dockerfiles) {
+    $path = Join-Path $fixture $dockerfile
+    [void][IO.Directory]::CreateDirectory((Split-Path $path -Parent))
+    [IO.File]::WriteAllText($path, "FROM scratch`nCOPY . /`n")
+  }
+  # The archives live outside their own build context. Both relocated recipes
+  # use the root ignore file, not their enclosing directory as a context.
   $context = Join-Path $fixture 'input'
   New-Item -ItemType Directory -Path $context | Out-Null
   Get-ChildItem -LiteralPath $fixture -Force | Where-Object Name -NE 'input' | Move-Item -Destination $context
-  & docker build --network=none --progress=plain --output "type=tar,dest=$archive" $context
-  if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the real Docker build context.' }
-  $entries = @(& tar -tf $archive | ForEach-Object { $_ -replace '^\./', '' })
-  if ($LASTEXITCODE -ne 0) { throw 'Cannot read context archive.' }
-  foreach ($relative in $excluded) {
-    if ($entries -contains $relative) { throw "Private or generated path entered build context: $relative" }
-  }
-  foreach ($relative in $included) {
-    if ($entries -notcontains $relative) { throw "Required source/example missing from build context: $relative" }
+  foreach ($dockerfile in $dockerfiles) {
+    $archive = Join-Path $fixture (($dockerfile -replace '/', '-') + '.tar')
+    & docker build --file (Join-Path $context $dockerfile) --network=none --progress=plain --output "type=tar,dest=$archive" $context
+    if ($LASTEXITCODE -ne 0) { throw "Cannot inspect the real Docker build context: $dockerfile" }
+    $entries = @(& tar -tf $archive | ForEach-Object { $_ -replace '^\./', '' })
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot read context archive.' }
+    foreach ($relative in $excluded) {
+      if ($entries -contains $relative) { throw "Private or generated path entered build context: $relative" }
+    }
+    foreach ($relative in $included) {
+      if ($entries -notcontains $relative) { throw "Required source/example missing from build context: $relative" }
+    }
   }
   Write-Host 'Real Docker context excludes root/nested secrets, uploads, IDE files and build output; source, licenses and examples remain.'
 } finally {

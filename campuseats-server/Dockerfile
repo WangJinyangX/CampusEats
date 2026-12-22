@@ -1,7 +1,7 @@
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /workspace
 ARG MAVEN_MIRROR_URL=https://maven.aliyun.com/repository/public
-COPY deploy/maven-settings.xml /workspace/maven-settings.xml
+COPY campuseats-server/maven-settings.xml /workspace/maven-settings.xml
 COPY pom.xml .
 COPY campuseats-common/pom.xml campuseats-common/pom.xml
 COPY campuseats-api/pom.xml campuseats-api/pom.xml

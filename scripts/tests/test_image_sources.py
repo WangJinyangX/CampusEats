@@ -20,6 +20,21 @@ class SourceCollectionTest(unittest.TestCase):
         root.mkdir(exist_ok=True)
         self.output = Path(tempfile.mkdtemp(prefix="image-sources-test-", dir=root))
 
+    def test_current_dockerfile_inventory_binds_all_service_recipe_paths(self):
+        root = Path(__file__).parents[2]
+        expected = {
+            "server": "campuseats-server/Dockerfile",
+            "web": "deploy/docker/web.Dockerfile",
+            "mysql": "deploy/docker/mysql.Dockerfile",
+            "redis": "deploy/docker/redis.Dockerfile",
+        }
+        self.assertEqual(collector.DOCKERFILE_PATHS, expected)
+        compose = (root / "compose.yaml").read_text(encoding="utf-8")
+        for service, path in expected.items():
+            evidence = collector.dockerfile_evidence(service)
+            self.assertIn("dockerfile: " + path, compose)
+            self.assertEqual(evidence, {"path": path, "sha256": hashlib.sha256((root / path).read_bytes()).hexdigest()})
+
     def test_mysql_patch_source_binds_installed_packages_and_signed_header(self):
         source = b"fixture source RPM bytes"
         checksum = hashlib.sha256(source).hexdigest()
@@ -36,6 +51,7 @@ class SourceCollectionTest(unittest.TestCase):
         self.assertEqual((output / "fixture-1-2.src.rpm").read_bytes(), source)
         report = json.loads((output / "inventory.json").read_text(encoding="utf-8"))
         self.assertEqual(report["mysqlImageId"], image)
+        self.assertEqual(report["dockerfile"], collector.dockerfile_evidence("mysql"))
         self.assertTrue(report["sources"][0]["signatureVerified"])
         self.assertEqual(report["sources"][0]["sha256"], checksum)
         self.assertEqual(report["sources"][0]["installed"], sorted(installed.decode().splitlines()))

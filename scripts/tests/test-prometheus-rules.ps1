@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
-$compose = Get-Content -LiteralPath (Join-Path $root 'compose.production.yaml') -Raw
+$compose = Get-Content -LiteralPath (Join-Path $root 'deploy/compose/compose.production.yaml') -Raw
 $image = [regex]::Match($compose, '\$\{PROMETHEUS_IMAGE:-([^}]+)\}').Groups[1].Value
 if ($image -notmatch '@sha256:[a-f0-9]{64}$') { throw 'Production Prometheus image must be pinned.' }
 $rules = Join-Path $root 'deploy/production/monitoring'

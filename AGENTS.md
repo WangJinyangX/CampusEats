@@ -7,7 +7,7 @@ CampusEats is a multi-campus, multi-store ordering application. It supports join
 - Java 21 / Maven: `campuseats-common` (shared utilities), `campuseats-api` (commands), `campuseats-server` (Spring Boot, MySQL, Redis).
 - `frontend/admin`: Vue 3 staff applications; `frontend/client`: uni-app H5 and WeChat mini-program. Both consume `frontend/contracts`.
 - Follow [development](docs/development.md), [architecture](docs/platform-architecture.md), and [contributing](CONTRIBUTING.md).
-- Root `compose.yaml` is the source deployment entry; production and cluster-test overlays are intentionally distinct. Read [deployment](docs/platform-deployment.md) and [operations](docs/operations.md) before touching runtime resources.
+- Root `compose.yaml` is the source deployment entry; production and cluster-test scenarios live in `deploy/compose/`. Service-specific backend build files follow `campuseats-server/`; shared Web and dependency image recipes live in `deploy/docker/`. All image builds use the repository root context. Read [deployment](docs/platform-deployment.md) and [operations](docs/operations.md) before touching runtime resources.
 - Never use real user, payment, or notification data in tests. Use isolated synthetic fixtures and documented simulation. Keep authorization, tenant/store scope, transactional inventory, payment/refund idempotency, and fulfillment state boundaries.
 
 ## Checks
