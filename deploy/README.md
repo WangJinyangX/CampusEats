@@ -5,7 +5,7 @@
 | 文件                               | 用途                                                                                                                                                                    |
 | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `docker/web.Dockerfile`                   | 构建工作台、用户H5与Nginx镜像                                                                                                                                           |
-| `docker/mysql.Dockerfile`                 | 固定 MySQL 8.4.13.1，安装经 SHA-256、RPM 签名和依赖预检的 Oracle Linux BaseOS 更新（包括 glibc、libxml2、gnutls）；对应源包由 CI 核验 |
+| `docker/mysql.Dockerfile`                 | 固定 MySQL 8.4.13.1，安装经 SHA-256、RPM 签名和依赖预检的 Oracle Linux BaseOS 更新（包括 glibc、libxml2、gnutls、sqlite-libs）；对应源包由 CI 核验 |
 | `docker/redis.Dockerfile`                 | 保留官方 Redis 7.4.12 二进制、入口及许可，在固定 Alpine 3.24 基础镜像上安装修复后的 zlib 与 OpenSSL 库 |
 | `docker/nginx.conf`、`docker/proxy-headers.conf` | 页面路由、API代理与可信代理头                                                                                                                                           |
 | [后端专属 Maven 构建配置](../campuseats-server/maven-settings.xml)               | 后端源码镜像的Maven镜像源配置                                                                                                                                           |
