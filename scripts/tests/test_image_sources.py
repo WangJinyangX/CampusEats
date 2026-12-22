@@ -20,6 +20,58 @@ class SourceCollectionTest(unittest.TestCase):
         root.mkdir(exist_ok=True)
         self.output = Path(tempfile.mkdtemp(prefix="image-sources-test-", dir=root))
 
+    def test_mysql_patch_source_binds_installed_packages_and_signed_header(self):
+        source = b"fixture source RPM bytes"
+        checksum = hashlib.sha256(source).hexdigest()
+        patches = (("fixture", "1-2", ("fixture", "fixture-common"), checksum, "ELSA-test"),)
+        image = "sha256:" + "a" * 64
+        output = self.output / "mysql"
+        installed = b"fixture|1-2|fixture-1-2.src.rpm\nfixture-common|1-2|fixture-1-2.src.rpm\n"
+        signed = b"    Header V4 RSA/SHA256 Signature, key ID abcdef01: OK\n"
+        with patch.object(collector, "ORACLE_MYSQL_PATCHES", patches):
+            with patch.object(collector, "download", return_value=source) as fetch:
+                with patch.object(collector.subprocess, "check_output",
+                                  side_effect=[installed, signed, b"fixture|1-2|1"]) as run:
+                    collector.verify_mysql_patch_sources(image, output)
+        self.assertEqual((output / "fixture-1-2.src.rpm").read_bytes(), source)
+        report = json.loads((output / "inventory.json").read_text(encoding="utf-8"))
+        self.assertEqual(report["mysqlImageId"], image)
+        self.assertTrue(report["sources"][0]["signatureVerified"])
+        self.assertEqual(report["sources"][0]["sha256"], checksum)
+        self.assertEqual(report["sources"][0]["installed"], sorted(installed.decode().splitlines()))
+        fetch.assert_called_once_with(collector.ORACLE_SOURCE_BASE + "fixture-1-2.src.rpm")
+        for call in run.call_args_list:
+            self.assertIn("--pull", call.args[0])
+            self.assertIn("never", call.args[0])
+            self.assertIn("none", call.args[0])
+            self.assertIn(image, call.args[0])
+
+    def test_mysql_patch_source_rejects_unverified_identity(self):
+        source = b"fixture source RPM bytes"
+        patches = (("fixture", "1-2", ("fixture",), hashlib.sha256(source).hexdigest(), "ELSA-test"),)
+        image = "sha256:" + "a" * 64
+        installed = b"fixture|1-2|fixture-1-2.src.rpm\n"
+        signed = b"    Header V4 RSA/SHA256 Signature, key ID abcdef01: OK\n"
+        with patch.object(collector, "ORACLE_MYSQL_PATCHES", patches):
+            cases = (
+                ("image", "fixture:latest", [installed], source, "image ID"),
+                ("installed", image, [b"fixture|1-1|fixture-1-1.src.rpm"], source, "installed RPM"),
+                ("corrupt", image, [installed], b"unexpected bytes", "SHA-256 mismatch"),
+                ("unsigned", image, [installed, b"Header SHA256 digest: OK"], source, "verified signature"),
+                ("header", image, [installed, signed, b"fixture|1-1|1"], source, "header differs"),
+            )
+            for suffix, reference, responses, payload, expected_error in cases:
+                output = self.output / suffix
+                with self.subTest(suffix=suffix):
+                    with patch.object(collector, "download", return_value=payload) as fetch:
+                        with patch.object(collector.subprocess, "check_output", side_effect=responses):
+                            with self.assertRaisesRegex(ValueError, expected_error):
+                                collector.verify_mysql_patch_sources(reference, output)
+                    self.assertFalse((output / "inventory.json").exists())
+                    if suffix in ("image", "installed"):
+                        fetch.assert_not_called()
+
+
     def fetch(self, recipe, source=b"source with original copyright"):
         def boundary(url):
             if "/contents/" in url:

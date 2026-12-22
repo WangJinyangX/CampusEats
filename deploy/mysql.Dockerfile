@@ -8,9 +8,16 @@ ADD --checksum=sha256:0ad7732acc9c5d38250b79bcbcf3550a6a9f922238894673d92dbc1a2d
 ADD --checksum=sha256:31c2c1d86a4ac901f3be9b1b97d51d639b9854af0d9c6eb7b111a98ceafd2cde https://yum.oracle.com/repo/OracleLinux/OL9/baseos/latest/x86_64/getPackage/rpm-libs-4.16.1.3-45.el9_9.x86_64.rpm /runtime-rpms/rpm-libs-4.16.1.3-45.el9_9.x86_64.rpm
 ADD --checksum=sha256:b03b465e102b068b95c59be1972aad94290a84d962412bce86b4cec170a655f7 https://yum.oracle.com/repo/OracleLinux/OL9/baseos/latest/x86_64/getPackage/zstd-1.5.5-1.el9_9.1.x86_64.rpm /runtime-rpms/zstd-1.5.5-1.el9_9.1.x86_64.rpm
 
+ADD --checksum=sha256:9fddc5529d418e538674105bd2033984ef13f4dbd176476788c5b70e05b60867 https://yum.oracle.com/repo/OracleLinux/OL9/baseos/latest/x86_64/getPackage/glibc-2.34-290.0.1.el9_9.3.x86_64.rpm /runtime-rpms/glibc-2.34-290.0.1.el9_9.3.x86_64.rpm
+ADD --checksum=sha256:24a81f1809e71587c83763984644b00630c76e1662d21931a89e6f8cb2151688 https://yum.oracle.com/repo/OracleLinux/OL9/baseos/latest/x86_64/getPackage/glibc-common-2.34-290.0.1.el9_9.3.x86_64.rpm /runtime-rpms/glibc-common-2.34-290.0.1.el9_9.3.x86_64.rpm
+ADD --checksum=sha256:994054559a4e9aba29993a4bb4e303ce97ddbdebb2d01d1a0f5ae61fdbed779a https://yum.oracle.com/repo/OracleLinux/OL9/baseos/latest/x86_64/getPackage/glibc-minimal-langpack-2.34-290.0.1.el9_9.3.x86_64.rpm /runtime-rpms/glibc-minimal-langpack-2.34-290.0.1.el9_9.3.x86_64.rpm
+ADD --checksum=sha256:cd9273b28e6019e7e326e51e9c38417fce764e7123075952aa8a37a95eafdb42 https://yum.oracle.com/repo/OracleLinux/OL9/baseos/latest/x86_64/getPackage/libxml2-2.9.13-18.el9_9.2.x86_64.rpm /runtime-rpms/libxml2-2.9.13-18.el9_9.2.x86_64.rpm
+ADD --checksum=sha256:5579ae3da5b244281b45bdadae34e90a15c37d62cd511f18f8947d7e9428e2e2 https://yum.oracle.com/repo/OracleLinux/OL9/baseos/latest/x86_64/getPackage/gnutls-3.8.10-10.el9_9.x86_64.rpm /runtime-rpms/gnutls-3.8.10-10.el9_9.x86_64.rpm
+
 FROM mysql:8.4.13.1@sha256:32e5836cf9530d670b55a27114f647c7d6bca27efacb87b47f83b41e7362c378
 ARG SOURCE_REVISION=unknown
 LABEL org.opencontainers.image.revision=$SOURCE_REVISION
 # Upgrade the fixed BaseOS packages together to preserve their cross-package dependencies.
-RUN --mount=from=runtime-rpms,source=/runtime-rpms,target=/runtime-rpms,ro rpm --checksig /runtime-rpms/*.rpm \
+RUN --mount=from=runtime-rpms,source=/runtime-rpms,target=/runtime-rpms,ro rpm --checksig --verbose /runtime-rpms/*.rpm \
+    && rpm -Uvh --test /runtime-rpms/*.rpm \
     && rpm -Uvh /runtime-rpms/*.rpm
