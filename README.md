@@ -8,7 +8,7 @@ CampusEats 面向校园点餐与食堂店铺管理：学生可以跨店选餐、
 
 它解决的是多店重复下单、优惠与费用难以核对、履约和售后分散的问题。当前定位为个人开发、学习和本机演示，默认监听回环地址，付款与退款使用模拟渠道。微信、腾讯云和多实例适配已有代码，真实商户、云端生产和小程序真机仍需单独验收。
 
-**版本说明：** v1.2.1 将 MySQL 升级至 8.4.13.1，并修复订单刷新期间售后按钮可点击却无响应的问题。首次部署请选择正式发布页上的一个确切版本，不混用其他版本的源码、镜像或附件。两端前端包与小程序版本为 1.2.0，Java 构建元数据沿用 1.1.1，数据库为 Flyway V25。[最新正式版](https://github.com/WangJinyangX/CampusEats/releases/latest) · [变更记录](CHANGELOG.md#v121--mysql-安全更新)
+**版本说明：** 首次部署请从正式发布页选择一个确切应用版本，不混用其他版本的源码、镜像或附件。应用版本以 Git 标签和同一 Release 的制品摘要为准；两端私有前端包与小程序版本为 1.2.0，Java 内部构建元数据沿用 1.1.1，数据库迁移为 Flyway V25。[最新正式版](https://github.com/WangJinyangX/CampusEats/releases/latest) · [变更记录](CHANGELOG.md) · [版本验收记录](docs/verification/current.md)
 
 ## 可以完成什么
 
@@ -45,7 +45,7 @@ flowchart LR
 
 ## 前置条件
 
-安装 Git、PowerShell 7、Docker 和 Compose，启动 Linux 容器引擎。镜像平台为 `linux/amd64`，本地演示使用 Windows Docker Desktop / WSL2，完整应用验证运行于 Ubuntu 24.04，另有 Windows 脚本检查。两条 Docker 路线都无需在宿主安装 Java、Maven 或 Node.js。[验证记录](docs/verification/current.md#v121--mysql-安全更新)
+安装 Git、PowerShell 7、Docker 和 Compose，启动 Linux 容器引擎。镜像平台为 `linux/amd64`，本地演示使用 Windows Docker Desktop / WSL2，完整应用验证运行于 Ubuntu 24.04，另有 Windows 脚本检查。两条 Docker 路线都无需在宿主安装 Java、Maven 或 Node.js。[验证记录](docs/verification/current.md)
 
 | 路线 | 宿主依赖与入口 |
 | --- | --- |
@@ -228,7 +228,7 @@ npm run build:mp-weixin --prefix frontend/client
 
 CI、浏览器凭据与隔离测试步骤见[贡献指南](CONTRIBUTING.md)。本轮没有生产容量认证，历史合成负载测量只适用于当时版本、环境和方法。
 
-MySQL、Redis 和上传分别持久化到 Compose 的 `mysql-data`、`redis-data`、`uploads` 命名卷。v1.2.1 使用 Flyway **V25**。升级前备份数据库、上传与配置并独立验证恢复，随后沿用原卷。[备份、升级与恢复](docs/platform-deployment.md) · [日常排障](docs/operations.md)
+MySQL、Redis 和上传分别持久化到 Compose 的 `mysql-data`、`redis-data`、`uploads` 命名卷。当前源码使用 Flyway **V25**，升级时以所选正式 Release 的迁移清单为准。升级前备份数据库、上传与配置并独立验证恢复，随后沿用原卷。[备份、升级与恢复](docs/platform-deployment.md) · [日常排障](docs/operations.md)
 
 ## 版本、参与与许可
 
