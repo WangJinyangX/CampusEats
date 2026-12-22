@@ -9,6 +9,8 @@
 **/.env.*
 !**/.env.example
 **/.local
+**/AGENTS.override.md
+**/.workbuddy
 legacy
 *.log
 **/application-dev.yml
@@ -17,3 +19,6 @@ legacy
 /mp-weixin
 /deploy/admin
 /deploy/uploads
+
+**/__pycache__/
+*.pyc

@@ -36,4 +36,9 @@ logs/
 **/test-results/
 **/playwright-report/
 .local/
+**/AGENTS.override.md
+**/.workbuddy/
 frontend/client/.env.local
+
+**/__pycache__/
+*.pyc

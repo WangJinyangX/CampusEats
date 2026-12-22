@@ -61,7 +61,7 @@ Java 包名为 `com.campuseats`，应用入口为 `CampusEatsApplication`。模�
 | 时限和异常   | `PlatformScope.event → FulfillmentStages` 保存阶段快照；`OperationsJobs → OperationsService` 有界扫描、确认跟进与人员交接；历史异常保留发生时快照 |
 | 持久消息     | 同事务的 `BusinessMessages` 生成接收账号消息，`InboxService` 每次检查当前权限；配送消息有履约白名单，WebSocket不承担必达确认                      |
 | 模拟账务     | `CheckoutService / PlatformJobs → LedgerService` 成功落账；`FinanceService` 读取期初、冻结已结束日并对账，后续退款不改旧账单                      |
-| 集合分页     | `CollectionPages / CursorPages / DiscoveryCursor`；签名范围绑定身份与筛选，前端两端 `paged-list.ts` 隔离旧账号、旧筛选响应                        |
+| 集合分页     | `CollectionPages / CursorPages / DiscoveryCursor`；签名范围绑定身份与筛选，共享 `frontend/contracts/paged-list.ts` 统一维护游标、加载状态与旧账号/旧筛选响应隔离；两端 `src/paged-list.ts` 仅适配各自请求与生命周期                        |
 
 管理端对应页面包括 `Users.vue`、`ServiceOperations.vue`、`Inbox.vue`、`Finance.vue`。订单的用户、商家和配送响应分开；配送完成、取消或改派后的字段与访问权限由服务端投影控制，验证时覆盖这三种状态。抢单楼栋使用下单快照，楼栋改名后不回查新名称覆盖它。
 
@@ -226,7 +226,7 @@ H5 默认使用同源 API。默认演示使用模拟支付；生产使用独立�
 
 ## 本机文件与验证范围
 
-根目录保留 Maven、Docker、Git 和编辑器需要默认发现的入口配置；部署文件与运维配置模板集中在 `deploy/`，应用配置及前端构建配置留在所属模块，见[部署配置导航](../deploy/README.md)。不将所有配置搬入统一目录后再为每个工具补路径。
+Maven 打包后服务模块的可运行 JAR 固定为 `campuseats-server/target/campuseats-server.jar`，Docker 使用同一制品名称，版本信息仍以 Maven 元数据与正式 Release 为准。共享分页状态可独立运行 `node --test frontend/contracts/paged-list.test.mjs` 验证异步请求、游标及生命周期。根目录保留 Maven、Docker、Git 和编辑器需要默认发现的入口配置；部署文件与运维配置模板集中在 `deploy/`，应用配置及前端构建配置留在所属模块，见[部署配置导航](../deploy/README.md)。不将所有配置搬入统一目录后再为每个工具补路径。
 
 `target/`、`node_modules/`、`dist/` 和浏览器报告由工具生成，受 Git 忽略。[当前版本记录](verification/current.md)按应用提交和 CI 运行记录区分验收结果。自动备份与恢复集状态、临时材料回收及配置、工具、业务数据保留规则统一见[本机保留策略](platform-deployment.md#本机保留策略)。
 
