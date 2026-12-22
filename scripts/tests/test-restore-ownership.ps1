@@ -87,7 +87,8 @@ function global:docker {
   throw 'Unexpected recovery Docker request.'
 }
 try {
-  & (Join-Path $scriptsDir 'restore-check.ps1') -BackupDirectory (Join-Path $fixture 'first')
+  $nativeFixture = 'const args=process.argv.slice(1);if(args[0]!=="exec"||args[1]!=="-i"||args[2]!=="a".repeat(64))process.exit(3);let chunks=[];process.stdin.on("data",x=>chunks.push(x));process.stdin.on("end",()=>{if(Buffer.concat(chunks).toString("utf8")!=="fixture SQL")process.exit(4)})'
+  & (Join-Path $scriptsDir 'restore-check.ps1') -BackupDirectory (Join-Path $fixture 'first') -NativeDockerExecutable 'node' -NativeDockerPrefixArguments @('-e', $nativeFixture, '--')
   if ($global:restoreOwnershipNames.Count -ne 2 -or $global:restoreOwnershipNames[0] -ceq $global:restoreOwnershipNames[1] -or !$global:restoreOwnershipSecondFailed -or $global:restoreOwnershipRemoved.Count -ne 1) {
     throw 'Recovery context isolation was not proven.'
   }
