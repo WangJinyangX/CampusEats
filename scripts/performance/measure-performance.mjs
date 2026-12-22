@@ -1,6 +1,6 @@
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { open, realpath, writeFile, mkdir } from 'node:fs/promises';
 import { resolve, relative, dirname, extname, basename } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHmac, timingSafeEqual } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
@@ -82,6 +82,44 @@ function localFile(path) {
     throw new Error('Measurement files must stay in .local');
   return absolute;
 }
+// Only freshly prepared, project-owned fixture documents may supply performance identities.
+export async function readFixtureJson(file, privateRoot = resolve(root, '.local')) {
+  const expected = resolve(file), protectedRoot = resolve(privateRoot);
+  const canonicalRoot = await realpath(protectedRoot);
+  const canonical = await realpath(expected);
+  const inside = relative(canonicalRoot, canonical);
+  if (canonicalRoot !== protectedRoot || canonical !== expected || !inside ||
+      inside.startsWith('..') || /^[A-Za-z]:/.test(inside) || extname(canonical) !== '.json')
+    throw new Error('Expected a protected fixture JSON file');
+  const handle = await open(canonical, 'r');
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile() || stat.size < 2 || stat.size > 512 * 1024)
+      throw new Error('Invalid fixture document');
+    return JSON.parse(await handle.readFile('utf8'));
+  } finally {
+    await handle.close();
+  }
+}
+export function verifiedFixtureToken(token, type, id, signingKey, now = Math.floor(Date.now() / 1000)) {
+  if (typeof token !== 'string' || token.length > 4096 ||
+      !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/.test(token) ||
+      typeof id !== 'string' || !/^[1-9]\d{0,18}$/.test(id) ||
+      typeof signingKey !== 'string' || signingKey.length < 32)
+    throw new Error('Invalid prepared fixture identity');
+  const [header, payload, signature] = token.split('.');
+  const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+  const algorithm = JSON.parse(Buffer.from(header, 'base64url').toString('utf8'));
+  const actual = Buffer.from(signature, 'base64url');
+  const expected = createHmac('sha256', signingKey).update(`${header}.${payload}`).digest();
+  if (algorithm?.alg !== 'HS256' || claims?.iss !== 'campuseats' || claims?.sub !== `${type}:${id}` ||
+      typeof claims.jti !== 'string' || !/^[a-f0-9-]{36}$/i.test(claims.jti) ||
+      !Number.isSafeInteger(claims.iat) || !Number.isSafeInteger(claims.exp) ||
+      claims.iat > now + 60 || claims.exp <= now || claims.exp - claims.iat !== 7200 ||
+      actual.length !== expected.length || !timingSafeEqual(actual, expected))
+    throw new Error('Invalid prepared fixture identity');
+  return token;
+}
 function docker(args, input) {
   return new Promise((resolveCommand, reject) => {
     const child = execFile(
@@ -139,8 +177,8 @@ export async function main() {
       dirname(sessionsFile),
       basename(sessionsFile, extension) + '.metadata.json',
     );
-    const [sessions, metadata] = await Promise.all(
-      [sessionsFile, metadataFile].map(async (file) => JSON.parse(await readFile(file, 'utf8'))),
+    let [sessions, metadata] = await Promise.all(
+      [sessionsFile, metadataFile].map((file) => readFixtureJson(file)),
     );
     if (
       metadata.baseUrl !== base.origin ||
@@ -154,10 +192,10 @@ export async function main() {
     if (
       !fixture ||
       ['campusId', 'storeId', 'productId'].some(
-        (key) => !/^[1-9]\d*$/.test(String(fixture[key])),
+        (key) => typeof fixture[key] !== 'string' || !/^[1-9]\d{0,18}$/.test(fixture[key]),
       ) ||
-      fixture.stores < 205 ||
-      fixture.products < 1000
+      (!Number.isSafeInteger(fixture.stores) || fixture.stores < 205) ||
+      (!Number.isSafeInteger(fixture.products) || fixture.products < 1000)
     )
       throw new Error('A prepared large discovery fixture is required');
     const levels = (process.env.PERF_CONCURRENCY || '1,5,10,30').split(',').map(Number);
@@ -169,9 +207,9 @@ export async function main() {
       throw new Error('PERF_CONCURRENCY requires distinct levels in 1..30');
     if (
       !Array.isArray(sessions) ||
-      sessions.length < 30 ||
+      sessions.length !== 30 ||
       sessions.some(
-        (s) => !/^[1-9]\d*$/.test(s.id) || typeof s.token !== 'string' || s.token.length > 4096,
+        (s) => typeof s?.id !== 'string' || !/^[1-9]\d{0,18}$/.test(s.id) || typeof s.token !== 'string' || s.token.length > 4096,
       ) ||
       new Set(sessions.map((s) => s.id)).size !== sessions.length ||
       new Set(sessions.map((s) => s.token)).size !== sessions.length ||
@@ -189,7 +227,7 @@ export async function main() {
     if (
       lunch &&
       sessions.some(
-        (user) => !/^[1-9]\d*$/.test(user.staffId) || typeof user.staffToken !== 'string',
+        (user) => typeof user.staffId !== 'string' || !/^[1-9]\d{0,18}$/.test(user.staffId) || typeof user.staffToken !== 'string',
       )
     )
       throw new Error('Lunch scenario requires the prepared store staff identities');
@@ -297,6 +335,33 @@ export async function main() {
         restartCount: c.RestartCount,
         health: c.State.Health?.Status,
       }));
+    const server = containers.find((c) => c.Config.Labels['com.docker.compose.service'] === 'server');
+    if (!server.Config.Env.includes('SPRING_PROFILES_ACTIVE=docker,demo') ||
+        !server.Config.Env.includes('CAMPUS_MOCK_PAYMENT_ENABLED=true'))
+      throw new Error('Performance requires an isolated simulated-money demo');
+    for (const [service, destination, volumeKey] of [
+      ['mysql', '/var/lib/mysql', 'mysql-data'], ['redis', '/data', 'redis-data'],
+      ['server', '/app/uploads', 'uploads'],
+    ]) {
+      const container = containers.find((c) => c.Config.Labels['com.docker.compose.service'] === service);
+      const mount = container.Mounts.find((m) => m.Destination === destination);
+      if (mount?.Type !== 'volume' || mount.Name !== `${project}_${volumeKey}`)
+        throw new Error('Isolated volume ownership mismatch');
+      const [volume] = JSON.parse(await docker(['volume', 'inspect', mount.Name]));
+      if (volume.Labels?.['com.docker.compose.project'] !== project ||
+          volume.Labels?.['com.docker.compose.volume'] !== volumeKey)
+        throw new Error('Isolated volume ownership mismatch');
+    }
+    // Verify existing prepared fixture tokens against the isolated server before any HTTP request.
+    const signingKey = server.Config.Env.find((entry) => entry.startsWith('JWT_ADMIN_SECRET='))?.slice('JWT_ADMIN_SECRET='.length);
+    sessions = sessions.map((session) => ({
+      id: session.id,
+      token: verifiedFixtureToken(session.token, 'USER', session.id, signingKey),
+      ...(lunch ? {
+        staffId: session.staffId,
+        staffToken: verifiedFixtureToken(session.staffToken, 'ADMIN', session.staffId, signingKey),
+      } : {}),
+    }));
     report.containersBefore = containerState(containers);
     const sample = () => {
       if (sampleRunning) return sampleRunning;
@@ -417,8 +482,12 @@ export async function main() {
       inFlight++;
       if (current) current.peakInFlightRequests = Math.max(current.peakInFlightRequests, inFlight);
       try {
-        const response = await fetch(base.origin + '/api/v1' + path, {
+        const target = new URL('/api/v1' + path, `http://127.0.0.1:${base.port}`);
+        if (target.origin !== `http://127.0.0.1:${base.port}` || !target.pathname.startsWith('/api/v1/'))
+          throw new Error('Invalid isolated API route');
+        const response = await fetch(target, {
           method,
+          redirect: 'error',
           headers: {
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
             ...(data ? { 'Content-Type': 'application/json' } : {}),

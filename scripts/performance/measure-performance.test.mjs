@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { createHmac } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -8,6 +11,8 @@ import {
   percentile,
   stageSummary,
   acceptedStage,
+  readFixtureJson,
+  verifiedFixtureToken,
 } from './measure-performance.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -117,4 +122,38 @@ test('acceptance fails closed for empty traffic, errors, slow reads and incomple
     acceptedStage({ ...good, operations: { 'finance.reconcile': { httpP95Ms: 1001 } } }),
     false,
   );
+});
+
+
+test('fixture input uses bounded protected JSON documents', async () => {
+  const dir = await mkdtemp(resolve(tmpdir(), 'campuseats-measure-fixture-'));
+  try {
+    const privateRoot = resolve(dir, 'private');
+    await mkdir(privateRoot);
+    const good = resolve(privateRoot, 'synthetic.json');
+    const other = resolve(dir, 'synthetic.json');
+    const oversized = resolve(privateRoot, 'large.json');
+    await writeFile(good, '{"fixture":true}');
+    await writeFile(other, '{"fixture":true}');
+    await writeFile(oversized, ' '.repeat(513 * 1024));
+    assert.deepEqual(await readFixtureJson(good, privateRoot), { fixture: true });
+    await assert.rejects(readFixtureJson(other, privateRoot));
+    await assert.rejects(readFixtureJson(oversized, privateRoot));
+    await assert.rejects(readFixtureJson(privateRoot, privateRoot));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('prepared identity verification is bound to the isolated test key, subject and lifetime', () => {
+  const key = 'synthetic-only-fixture-key-never-used-by-a-service';
+  const now = 123000;
+  const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const body = `${encode({ alg: 'HS256' })}.${encode({ iss: 'campuseats', sub: 'USER:1', jti: 'e5f6a6d0-4100-4800-8800-5f6a7b8c9d10', iat: now, exp: now + 7200 })}`;
+  const token = `${body}.${createHmac('sha256', key).update(body).digest('base64url')}`;
+  assert.equal(verifiedFixtureToken(token, 'USER', '1', key, now), token);
+  assert.throws(() => verifiedFixtureToken(token, 'ADMIN', '1', key, now));
+  assert.throws(() => verifiedFixtureToken(token, 'USER', '2', key, now));
+  assert.throws(() => verifiedFixtureToken(token, 'USER', '1', key + 'fixture', now));
+  assert.throws(() => verifiedFixtureToken(token, 'USER', '1', key, now + 7200));
 });

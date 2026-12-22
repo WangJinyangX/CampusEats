@@ -186,6 +186,8 @@ pwsh -NoProfile -File ./scripts/scan-images.ps1 `
 
 只在已有独立项目、数据卷、镜像标签与loopback端口的环境执行。下面假设隔离项目为 `campuseats-perf`、端口为28086、配置文件为 `.local/perf.env`；先按[独立验收说明](platform-deployment.md#独立验收)创建独立数据库、Redis 和上传卷。
 
+性能测量仅使用本项目受保护 `.local/` 中由当前隔离场景准备的会话与配套 metadata JSON。测量入口核对文件、模拟资金配置、实际项目数据卷及会话身份后才请求固定回环服务，不跟随重定向；不提供真实账户凭据或任意文件作为性能数据。
+
 ```powershell
 node ./scripts/performance/prepare-performance.mjs --project campuseats-perf `
   --config .local/perf.env --base-url http://127.0.0.1:28086 `
