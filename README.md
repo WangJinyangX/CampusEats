@@ -63,9 +63,11 @@ if ($releaseVersion -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw '请选择�
 git clone --depth 1 --branch $releaseVersion https://github.com/WangJinyangX/CampusEats.git
 if ($LASTEXITCODE -ne 0) { throw '无法取得所选版本源码。' }
 cd CampusEats
+$layout = @('compose.yaml', 'campuseats-server/Dockerfile', 'deploy/docker/mysql.Dockerfile', 'deploy/docker/redis.Dockerfile', 'deploy/docker/web.Dockerfile')
+if (@($layout | Where-Object { !(Test-Path -LiteralPath $_ -PathType Leaf) }).Count) { throw '所选版本不适用本页的部署目录，请阅读已克隆标签内的 README 和部署文档。' }
 ```
 
-从[正式版本列表](https://github.com/WangJinyangX/CampusEats/releases)选择已发布标签，固定同版本应用源码、Compose、依赖镜像配方及附件。使用预构建应用镜像时，从同一 Release 复制两个应用镜像各自的完整摘要。已有数据环境请按[升级与恢复](docs/platform-deployment.md)保留原卷。
+从[正式版本列表](https://github.com/WangJinyangX/CampusEats/releases)选择已发布标签，固定同版本应用源码、Compose、依赖镜像配方及附件。以下启动命令仅适用于采用本页部署目录的正式版本。若选择目录布局不同的历史标签，克隆后请直接阅读该标签自己的 `README.md` 与部署文档，采用该标签的 Release 附件，不套用本页后续命令。使用预构建应用镜像时，从同一 Release 复制两个应用镜像各自的完整摘要。已有数据环境请按[升级与恢复](docs/platform-deployment.md)保留原卷。
 
 如果选择账号更名前的历史标签（例如 [v1.2.1](https://github.com/WangJinyangX/CampusEats/releases/tag/v1.2.1)），源码或旧附件中可能仍使用原账号名。请先按该 Release 提供的 SHA-256 原样核验附件，再遵循该版本的更名说明使用新仓库/镜像 owner 和原固定镜像摘要，不自行改写已发布附件或校验值。GitHub 获取、GHCR 拉取或启动命令失败时停止，核对所选版本后再继续。
 

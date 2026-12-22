@@ -1,6 +1,6 @@
 # 多校区版本部署与恢复
 
-首次部署选 [GHCR 镜像](#ghcr-start)或[本地源码构建](#source-start)，使用同一正式版本的 Compose、Dockerfile、配置示例和安全配置工具。启动路线见[项目首页](../README.md)，前端开发和微信小程序配置见[开发指南](development.md)。
+首次部署选 [GHCR 镜像](#ghcr-start)或[本地源码构建](#source-start)，使用同一正式版本的 Compose、Dockerfile、配置示例和安全配置工具。启动路线见[项目首页](../README.md)，前端开发和微信小程序配置见[开发指南](development.md)。 本文的命令适用于采用本文部署目录的版本；若选择布局不同的历史标签，使用该标签内的 README、部署文档和对应 Release 附件。
 
 已有环境按原部署方式选择 [GHCR 演示升级](#ghcr-演示升级)、[源码环境升级](#源码环境升级)或 [CI 制品升级](#已采用-ci-制品的日常环境)。只需重新启动原容器时，按[日常启停](operations.md#日常启停与排障)操作。
 
