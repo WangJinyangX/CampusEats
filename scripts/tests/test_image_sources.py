@@ -1,6 +1,7 @@
 import hashlib
 import importlib.util
 import json
+import re
 import http.client
 import urllib.error
 from pathlib import Path
@@ -34,6 +35,19 @@ class SourceCollectionTest(unittest.TestCase):
             evidence = collector.dockerfile_evidence(service)
             self.assertIn("dockerfile: " + path, compose)
             self.assertEqual(evidence, {"path": path, "sha256": hashlib.sha256((root / path).read_bytes()).hexdigest()})
+
+    def test_oracle_source_inventory_has_exact_corresponding_binary_recipe(self):
+        root = Path(__file__).parents[2]
+        recipe = (root / collector.DOCKERFILE_PATHS["mysql"]).read_text(encoding="utf-8")
+        for name, version, packages, checksum, advisory in collector.ORACLE_MYSQL_PATCHES:
+            self.assertRegex(checksum, r"^[0-9a-f]{64}$")
+            self.assertRegex(advisory, r"^ELSA-[0-9]{4}-[0-9]+$")
+            for package in packages:
+                filename = f"{package}-{version}.x86_64.rpm"
+                url = "https://yum.oracle.com/repo/OracleLinux/OL9/baseos/latest/x86_64/getPackage/" + filename
+                matching = [line for line in recipe.splitlines() if url in line]
+                self.assertEqual(len(matching), 1, filename)
+                self.assertRegex(matching[0], r"^ADD --checksum=sha256:[0-9a-f]{64} " + re.escape(url) + r" /runtime-rpms/" + re.escape(filename) + r"$")
 
     def test_mysql_patch_source_binds_installed_packages_and_signed_header(self):
         source = b"fixture source RPM bytes"
