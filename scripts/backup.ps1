@@ -11,6 +11,7 @@ if (-not $backupRoot.StartsWith($localRoot + [IO.Path]::DirectorySeparatorChar))
 }
 . (Join-Path $PSScriptRoot 'operations-lock.ps1')
 . (Join-Path $PSScriptRoot 'secure-files.ps1')
+. (Join-Path $PSScriptRoot 'lib/native-file-transfer.ps1')
 $operationLease = Enter-OperationsLock -Root $taskRoot -ProjectName $ProjectName -Token $OperationToken
 Push-Location $taskRoot
 try {
@@ -30,9 +31,10 @@ try {
   $allCounts | Set-Content -LiteralPath (Join-Path $backupRoot 'all-table-counts.txt') -Encoding utf8
   $checksums = $checksumSql | docker compose --env-file $EnvFile -p $ProjectName exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u campus sky_take_out -N'
   if ($LASTEXITCODE -ne 0) { throw 'Source checksums failed.' }
-  $sql = docker compose --env-file $EnvFile -p $ProjectName exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysqldump --default-character-set=utf8mb4 --single-transaction --routines --triggers --no-tablespaces --set-gtid-purged=OFF -u campus sky_take_out'
-  if ($LASTEXITCODE -ne 0) { throw 'Database dump failed.' }
-  [IO.File]::WriteAllLines((Join-Path $backupRoot 'database.sql'), $sql, [Text.UTF8Encoding]::new($false))
+  $dumpPath = Join-Path $backupRoot 'database.sql'
+  Write-SecureTextFile -Path $dumpPath -Content ''
+  Invoke-NativeFileTransfer -OutputFile $dumpPath -Arguments @('compose', '--env-file', $EnvFile, '-p', $ProjectName, 'exec', '-T', 'mysql', 'sh', '-c', 'MYSQL_PWD="$MYSQL_PASSWORD" mysqldump --default-character-set=utf8mb4 --single-transaction --routines --triggers --no-tablespaces --set-gtid-purged=OFF -u campus sky_take_out')
+  if ((Get-Item -LiteralPath $dumpPath).Length -eq 0) { throw 'Database dump was empty.' }
   $after = $countSql | docker compose --env-file $EnvFile -p $ProjectName exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u campus sky_take_out -N'
   if ($LASTEXITCODE -ne 0 -or ($before -join ',') -ne ($after -join ',')) {
     throw 'Backup row counts changed during capture; retry in a quiet window.'

@@ -1,7 +1,8 @@
-param([Parameter(Mandatory = $true)][string]$BackupDirectory, [string]$MySqlImage = 'mysql:8.4')
+param([Parameter(Mandatory = $true)][string]$BackupDirectory, [string]$MySqlImage = 'mysql:8.4', [string]$NativeDockerExecutable = 'docker', [string[]]$NativeDockerPrefixArguments = @())
 $ErrorActionPreference = 'Stop'
 $taskRoot = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'secure-files.ps1')
+. (Join-Path $PSScriptRoot 'lib/native-file-transfer.ps1')
 $backupRoot = [IO.Path]::GetFullPath($BackupDirectory)
 if (-not $backupRoot.StartsWith([IO.Path]::GetFullPath((Join-Path $taskRoot '.local')) + [IO.Path]::DirectorySeparatorChar)) {
   throw 'Expected local protected backup.'
@@ -42,8 +43,7 @@ try {
     Start-Sleep -Seconds 2
   }
   if (-not $ready) { throw 'Restore database did not start' }
-  Get-Content -LiteralPath (Join-Path $backupRoot 'database.sql') | docker exec -i $createdContainerId sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -u root sky_take_out'
-  if ($LASTEXITCODE -ne 0) { throw 'Restore import failed' }
+  Invoke-NativeFileTransfer -InputFile (Join-Path $backupRoot 'database.sql') -Executable $NativeDockerExecutable -Arguments (@($NativeDockerPrefixArguments) + @('exec', '-i', $createdContainerId, 'sh', '-c', 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --default-character-set=utf8mb4 -u root sky_take_out'))
   $result = docker exec $createdContainerId sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -u root sky_take_out -Nse "SELECT COUNT(*) orders FROM orders; SELECT COUNT(*) details FROM order_detail; SELECT COUNT(*) users FROM user; SELECT COUNT(*) FROM refund_task; SELECT COUNT(*) FROM outbox_event; SELECT COUNT(*) FROM daily_quota; SELECT COUNT(*) FROM orders o LEFT JOIN user u ON u.id=o.user_id WHERE u.id IS NULL; SELECT COUNT(*) FROM daily_quota WHERE total<reserved+consumed OR reserved<0 OR consumed<0; SELECT COUNT(*) FROM order_detail d LEFT JOIN orders o ON o.id=d.order_id WHERE o.id IS NULL;"'
   if ($LASTEXITCODE -ne 0) { throw 'Restore checks failed' }
   $expected = @(Get-Content -LiteralPath (Join-Path $backupRoot 'source-counts.txt'))
