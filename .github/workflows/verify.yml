@@ -75,7 +75,7 @@ jobs:
       - run: npm ci --prefix frontend/admin && npm run test:toolchain --prefix frontend/admin && npm run build --prefix frontend/admin
       - run: npm ci --prefix frontend/client --include=optional && npm run test:toolchain --prefix frontend/client && npm run typecheck --prefix frontend/client && npm run build:h5 --prefix frontend/client && npm run build:mp-weixin --prefix frontend/client
       - name: Verify demo images on both development servers
-        run: node --test scripts/demo-images.test.mjs
+        run: node --test scripts/verification/demo-images.test.mjs
       - name: Check generated API types
         run: node scripts/generate-contracts.mjs && git diff --exit-code -- frontend/contracts/openapi.ts
       - name: Dependency audit
@@ -83,10 +83,10 @@ jobs:
           mkdir -p .local
           npm audit --prefix frontend/admin --registry=https://registry.npmjs.org --audit-level=info
           npm audit --prefix frontend/client --registry=https://registry.npmjs.org --json > .local/audit-client.json || true
-          node scripts/check-client-audit.mjs
-          node --test scripts/check-client-audit.test.mjs
+          node scripts/verification/check-client-audit.mjs
+          node --test scripts/verification/check-client-audit.test.mjs
       - name: Verify isolated target and performance fixture boundaries
-        run: node --test scripts/isolated-target.test.mjs scripts/prepare-performance.test.mjs scripts/measure-performance.test.mjs
+        run: node --test scripts/verification/isolated-target.test.mjs scripts/performance/prepare-performance.test.mjs scripts/performance/measure-performance.test.mjs
       - name: Verify matching source inventory and checksum gates
         run: python3 -m unittest discover -s scripts/tests -p test_image_sources.py
       - name: Verify Prometheus alert rules
@@ -153,7 +153,7 @@ jobs:
         run: |
           export ADMIN_PASSWORD="$(sed -n 's/^DEMO_ADMIN_PASSWORD=//p' .env)"
           npm run test --prefix frontend/admin
-          node scripts/check-websocket.mjs
+          node scripts/verification/check-websocket.mjs
       - name: Verify payment exceptions against a dedicated synthetic database
         shell: pwsh
         run: |

@@ -5,7 +5,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const project = process.env.CLUSTER_PROJECT || '';
 const configPath = path.resolve(root, process.env.CLUSTER_CONFIG || '');
 const a = new URL(process.env.CLUSTER_NODE_A || '');

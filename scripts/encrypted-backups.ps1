@@ -1,5 +1,5 @@
 . (Join-Path $PSScriptRoot 'secure-files.ps1')
-. (Join-Path $PSScriptRoot 'tool-download.ps1')
+. (Join-Path $PSScriptRoot 'lib/tool-download.ps1')
 
 function Get-PinnedAge {
   param([string]$ToolRoot = (Join-Path (Split-Path $PSScriptRoot -Parent) '.local/tools/age'))

@@ -107,9 +107,9 @@ $random = $null
    pwsh -NoProfile -File ./scripts/smoke.ps1 -BaseUrl http://127.0.0.1:28104
    ```
 
-## 本机保留策略
+## 恢复材料保留规则
 
-维护者本机使用单实例演示，自动备份停用。升级期间保留已独立验证的恢复集，核对 `.local/backups/LATEST.json` 与 `LATEST.txt` 指向同一套可用材料。若全部恢复集已按确认清单回收，两个指针均标记为 `DISABLED_BY_USER`。恢复到旧版还需匹配的旧数据库、上传文件和镜像，仅有校验记录无法回退。其他部署应自行制定并验证备份策略。
+各部署按自身实际要求制定并独立验证备份策略。升级期间保留已独立验证的恢复集，核对 `.local/backups/LATEST.json` 与 `LATEST.txt` 指向同一套可用材料。若全部恢复集已按确认清单回收，两个指针均标记为 `DISABLED_BY_USER`。恢复到旧版还需匹配的旧数据库、上传文件和镜像，仅有校验记录无法回退。
 
 `release.ps1` 在升级时创建临时备份、独立验证恢复并更新 `LATEST`。失败时保留现场。成功后核对恢复集、当前部署和保留清单，经维护者确认后才回收指定材料或调整指针。脚本不会自动清理。GitHub Release 与 GHCR 镜像由独立的[镜像推广流程](../scripts/README.md)交付。
 

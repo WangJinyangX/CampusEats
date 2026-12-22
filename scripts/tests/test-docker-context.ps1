@@ -10,9 +10,13 @@ try {
   $excluded = @('.env', '.env.local', '.local/private.txt', '.idea/dataSources.xml', '.git/config',
     'AGENTS.override.md', '.workbuddy/notes.txt', 'campuseats-server/AGENTS.override.md',
     'campuseats-server/.local/uploads/private.txt', 'campuseats-server/.env', 'campuseats-server/.env.test',
+    'application-production-local.yml', 'campuseats-server/src/main/resources/application-local.yml',
+    'campuseats-server/src/main/resources/application-private.yaml', 'other/application-prod.yml',
     'campuseats-server/target/app.jar', 'frontend/admin/node_modules/package/index.js',
     'frontend/client/dist/app.js', 'deploy/uploads/private.txt', 'deploy/admin/index.html')
-  $included = @('README.md', 'AGENTS.md', 'LICENSE', '.env.example', 'campuseats-server/.env.example', 'campuseats-server/src/main/example.java')
+  $included = @('README.md', 'AGENTS.md', 'LICENSE', '.env.example', 'campuseats-server/.env.example', 'campuseats-server/src/main/example.java',
+    'campuseats-server/src/main/resources/application.yml', 'campuseats-server/src/main/resources/application-docker.yml',
+    'campuseats-server/src/main/resources/application-prod.yml')
   foreach ($relative in @($excluded) + @($included)) {
     $path = Join-Path $fixture $relative
     [void][IO.Directory]::CreateDirectory((Split-Path $path -Parent))

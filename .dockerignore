@@ -13,7 +13,10 @@
 **/.workbuddy
 legacy
 *.log
-**/application-dev.yml
+**/application-*.yml
+**/application-*.yaml
+!campuseats-server/src/main/resources/application-docker.yml
+!campuseats-server/src/main/resources/application-prod.yml
 **/test-results
 **/playwright-report
 /mp-weixin

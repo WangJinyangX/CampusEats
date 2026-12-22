@@ -102,3 +102,9 @@ test('current error is surfaced and can be retried without resetting prior resul
   requests[2].resolve(page([{ id: '2' }]));
   assert.equal(await retry, true);
 });
+
+test('merging history pages preserves first position and replaces duplicate values', async () => {
+  const { mergeRecords } = await import('./platform.ts');
+  const rows = mergeRecords([{ id: 'a', amount: 1 }, { id: 'b', amount: 2 }], [{ id: 'a', amount: 3 }, { id: 'c', amount: 4 }], row => row.id);
+  assert.deepEqual(rows, [{ id: 'a', amount: 3 }, { id: 'b', amount: 2 }, { id: 'c', amount: 4 }]);
+});

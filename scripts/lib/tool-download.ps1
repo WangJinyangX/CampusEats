@@ -1,4 +1,4 @@
-. (Join-Path $PSScriptRoot 'secure-files.ps1')
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'secure-files.ps1')
 
 function Receive-PinnedToolArchive {
   param([Parameter(Mandatory)][uri]$Uri, [Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$ExpectedSha256)
@@ -7,7 +7,7 @@ function Receive-PinnedToolArchive {
     if ((Get-FileHash -LiteralPath $Path).Hash -ine $ExpectedSha256) { throw 'Pinned tool archive checksum mismatch.' }
     return
   }
-  $temporaryRoot = New-SecureDirectory -Path (Join-Path (Split-Path $PSScriptRoot -Parent) '.local/tool-downloads')
+  $temporaryRoot = New-SecureDirectory -Path (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) '.local/tool-downloads')
   $temporary = Join-Path $temporaryRoot ([guid]::NewGuid().ToString('N') + '.partial')
   try {
     for ($attempt = 1; $attempt -le 3; $attempt++) {

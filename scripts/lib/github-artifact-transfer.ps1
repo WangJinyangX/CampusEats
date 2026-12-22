@@ -1,4 +1,4 @@
-. (Join-Path $PSScriptRoot 'secure-files.ps1')
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'secure-files.ps1')
 
 function Assert-GitHubArtifactStorageUri($Uri) {
   if ($Uri -isnot [uri] -or !$Uri.IsAbsoluteUri -or $Uri.Scheme -cne 'https' -or !$Uri.Host -or $Uri.UserInfo -or $Uri.Fragment) {

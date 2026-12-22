@@ -102,10 +102,13 @@ class PlatformIntegrationTest {
   @Autowired AuthService auth;
   @Autowired StoreCart cart;
   @Autowired CheckoutService checkout;
+  @Autowired CheckoutQueryService checkoutQuery;
   @Autowired MarketingService marketing;
   @Autowired FulfillmentService fulfillment;
+  @Autowired FulfillmentQueryService fulfillmentQuery;
   @Autowired AftersaleService aftersale;
   @Autowired PlatformJobs jobs;
+  @Autowired JobHistoryQueryService jobHistory;
   @Autowired DirectoryService directory;
   @Autowired StoreCatalog catalog;
   @Autowired DiscoveryService discovery;
@@ -552,15 +555,15 @@ class PlatformIntegrationTest {
     Actor courier = staff("courier1");
     fulfillment.action(order, "assign", new PlatformCommands.Action(3, null, courier.id(), null));
     act(courier);
-    assertEquals(1, fulfillment.orders(null).size());
-    assertEquals(order, Db.id(fulfillment.detail(order), "id"));
+    assertEquals(1, fulfillmentQuery.orders(null).size());
+    assertEquals(order, Db.id(fulfillmentQuery.detail(order), "id"));
 
     // A newly issued actor after a scope change must lose both list and detail access.
     Actor transferred = new Actor(courier.id(), "ADMIN", "DELIVERER", "", false, null, 2L);
     act(transferred);
-    assertTrue(fulfillment.orders(null).isEmpty());
-    assertThrows(BusinessException.class, () -> fulfillment.detail(order));
-    assertTrue(fulfillment.pool().isEmpty());
+    assertTrue(fulfillmentQuery.orders(null).isEmpty());
+    assertThrows(BusinessException.class, () -> fulfillmentQuery.detail(order));
+    assertTrue(fulfillmentQuery.pool().isEmpty());
   }
 
   @Test
@@ -1065,10 +1068,10 @@ class PlatformIntegrationTest {
   @Test
   void reviewedOrdersExposeReviewStateAndRejectDuplicateReviews() {
     long id = completed();
-    assertEquals(false, fulfillment.detail(id).get("reviewed"));
+    assertEquals(false, fulfillmentQuery.detail(id).get("reviewed"));
     discovery.review(id, new PlatformCommands.Review(5, "餐品很好"));
-    assertEquals(true, fulfillment.detail(id).get("reviewed"));
-    var orders = fulfillment.orders(null);
+    assertEquals(true, fulfillmentQuery.detail(id).get("reviewed"));
+    var orders = fulfillmentQuery.orders(null);
     assertEquals(
         true,
         orders.stream()
@@ -1112,11 +1115,11 @@ class PlatformIntegrationTest {
     long task = db.count("SELECT id FROM delivery_task WHERE order_id=?", id);
     Actor courier = staff("courier1");
     act(courier);
-    assertEquals(1, fulfillment.pool().size());
+    assertEquals(1, fulfillmentQuery.pool().size());
     act(user(user));
     long first = aftersale.apply(id, new PlatformCommands.Aftersale("CANCEL", "暂不需要", null, null));
     act(courier);
-    assertTrue(fulfillment.pool().isEmpty());
+    assertTrue(fulfillmentQuery.pool().isEmpty());
     assertEquals(
         "CANCELLATION_PENDING",
         assertThrows(BusinessException.class, () -> fulfillment.claim(task, 0)).code());
@@ -1125,7 +1128,7 @@ class PlatformIntegrationTest {
     act(user(user));
     aftersale.withdraw(first, 0);
     act(courier);
-    assertEquals(1, fulfillment.pool().size());
+    assertEquals(1, fulfillmentQuery.pool().size());
     act(user(user));
     long second = aftersale.apply(id, new PlatformCommands.Aftersale("CANCEL", "申请取消", null, null));
     act(platform);
@@ -1133,14 +1136,14 @@ class PlatformIntegrationTest {
     act(user(user));
     aftersale.appeal(second, 1);
     act(courier);
-    assertTrue(fulfillment.pool().isEmpty());
+    assertTrue(fulfillmentQuery.pool().isEmpty());
     assertEquals(
         "CANCELLATION_PENDING",
         assertThrows(BusinessException.class, () -> fulfillment.claim(task, 0)).code());
     act(platform);
     aftersale.decide(second, new PlatformCommands.Decision(2, false, "平台确认继续履约"), true);
     act(courier);
-    assertEquals(1, fulfillment.pool().size());
+    assertEquals(1, fulfillmentQuery.pool().size());
     fulfillment.claim(task, 0);
     assertEquals(courier.id(), db.count("SELECT courier_id FROM orders WHERE id=?", id));
   }
@@ -1182,7 +1185,7 @@ class PlatformIntegrationTest {
     assertEquals(0, Db.id(c, "total_cents"));
     gateway.failNextPayments(1);
     checkout.pay(Db.id(c, "id"), 0);
-    assertEquals("PAID", checkout.detail(Db.id(c, "id")).get("state"));
+    assertEquals("PAID", checkoutQuery.detail(Db.id(c, "id")).get("state"));
   }
 
   @Test
@@ -1217,7 +1220,7 @@ class PlatformIntegrationTest {
   void sameCampusDeliveryAddressIsRequiredAndHistoricalOrdersRemainVisibleAfterDisable() {
     long id = completed();
     db.update("UPDATE store SET enabled=false WHERE id=1");
-    assertEquals(id, Db.id(fulfillment.detail(id), "id"));
+    assertEquals(id, Db.id(fulfillmentQuery.detail(id), "id"));
     assertThrows(
         BusinessException.class,
         () -> cart.change(1, new PlatformCommands.CartChange(0, "DISH", 2, Map.of(), 1)));
@@ -1329,8 +1332,8 @@ class PlatformIntegrationTest {
   void eventTasksAreScopedAndStoreOwnersCannotRetryOtherStores() {
     long id = paidOrder();
     act(staff("manager1"));
-    assertFalse(jobs.events(1L).isEmpty());
-    assertThrows(BusinessException.class, () -> jobs.events(3L));
+    assertFalse(jobHistory.events(1L).isEmpty());
+    assertThrows(BusinessException.class, () -> jobHistory.events(3L));
     long other = db.count("SELECT MIN(id) FROM outbox_event WHERE store_id=3");
     assertThrows(BusinessException.class, () -> jobs.retryEvent(other));
     assertTrue(
@@ -1382,23 +1385,23 @@ class PlatformIntegrationTest {
     Collections.reverse(orders);
     Collections.reverse(checkouts);
     act(user(user));
-    assertCursorPages(checkouts, checkout::list);
-    assertCursorPages(orders, cursor -> fulfillment.orders(null, cursor));
+    assertCursorPages(checkouts, checkoutQuery::list);
+    assertCursorPages(orders, cursor -> fulfillmentQuery.orders(null, cursor));
     act(staff("manager1"));
-    assertCursorPages(orders, cursor -> fulfillment.orders(1L, cursor));
+    assertCursorPages(orders, cursor -> fulfillmentQuery.orders(1L, cursor));
     act(staff("manager3"));
-    assertTrue(fulfillment.orders(3L, orders.get(99)).isEmpty());
-    assertThrows(BusinessException.class, () -> fulfillment.orders(1L, orders.get(99)));
+    assertTrue(fulfillmentQuery.orders(3L, orders.get(99)).isEmpty());
+    assertThrows(BusinessException.class, () -> fulfillmentQuery.orders(1L, orders.get(99)));
     act(courier);
-    assertCursorPages(orders, cursor -> fulfillment.orders(null, cursor));
+    assertCursorPages(orders, cursor -> fulfillmentQuery.orders(null, cursor));
     act(staff("courier2"));
-    assertTrue(fulfillment.orders(null, orders.get(99)).isEmpty());
+    assertTrue(fulfillmentQuery.orders(null, orders.get(99)).isEmpty());
     long other = requireId(auth.demo(new Commands.DemoLogin(2)).get("id").toString());
     act(user(other));
-    assertTrue(checkout.list(checkouts.get(99)).isEmpty());
-    assertTrue(fulfillment.orders(null, orders.get(99)).isEmpty());
-    assertThrows(BusinessException.class, () -> checkout.list(0L));
-    assertThrows(BusinessException.class, () -> fulfillment.orders(null, -1L));
+    assertTrue(checkoutQuery.list(checkouts.get(99)).isEmpty());
+    assertTrue(fulfillmentQuery.orders(null, orders.get(99)).isEmpty());
+    assertThrows(BusinessException.class, () -> checkoutQuery.list(0L));
+    assertThrows(BusinessException.class, () -> fulfillmentQuery.orders(null, -1L));
   }
 
   @Test
@@ -1583,7 +1586,7 @@ class PlatformIntegrationTest {
         2, db.count("SELECT COUNT(*) FROM order_reservation WHERE business_date='2026-10-15'"));
     assertEquals(0, db.count("SELECT COUNT(*) FROM daily_quota WHERE business_date='2026-10-16'"));
     assertEquals(id, Db.id(checkout.submit(key, request), "id"));
-    assertEquals(id, Db.id(checkout.byKey(key), "id"));
+    assertEquals(id, Db.id(checkoutQuery.byKey(key), "id"));
   }
 
   @Test
@@ -1642,8 +1645,8 @@ class PlatformIntegrationTest {
             + " VALUES('ORDER_REFUNDED',?,'{}','SUCCEEDED',NOW(),NOW(),1)",
         events);
 
-    assertBatchPages("checkout", (before, limit) -> checkout.list(before, limit));
-    assertBatchPages("orders", (before, limit) -> fulfillment.orders(null, before, limit));
+    assertBatchPages("checkout", (before, limit) -> checkoutQuery.list(before, limit));
+    assertBatchPages("orders", (before, limit) -> fulfillmentQuery.orders(null, before, limit));
     assertBatchPages(
         "aftersale",
         (before, limit) ->
@@ -1653,21 +1656,21 @@ class PlatformIntegrationTest {
     assertBatchPages(
         "refund_request",
         (before, limit) ->
-            jobs.refunds(null, new HistoryQuery(before, null, null, null, null, null, limit)));
+            jobHistory.refunds(null, new HistoryQuery(before, null, null, null, null, null, limit)));
     assertBatchPages(
         "outbox_event",
         (before, limit) ->
-            jobs.events(null, new HistoryQuery(before, null, null, null, null, null, limit)));
-    assertEquals(100, fulfillment.orders(1L).size());
-    assertEquals(1000, fulfillment.orders(1L, null, 1000).size());
-    assertEquals(1, fulfillment.orders(3L, null, 1000).size());
+            jobHistory.events(null, new HistoryQuery(before, null, null, null, null, null, limit)));
+    assertEquals(100, fulfillmentQuery.orders(1L).size());
+    assertEquals(1000, fulfillmentQuery.orders(1L, null, 1000).size());
+    assertEquals(1, fulfillmentQuery.orders(3L, null, 1000).size());
     assertTrue(
-        fulfillment.orders(3L, null, 1000).stream().allMatch(row -> Db.id(row, "store_id") == 3));
+        fulfillmentQuery.orders(3L, null, 1000).stream().allMatch(row -> Db.id(row, "store_id") == 3));
     assertTrue(
-        jobs.events(3L, new HistoryQuery(null, null, null, null, null, null, 1000)).stream()
+        jobHistory.events(3L, new HistoryQuery(null, null, null, null, null, null, 1000)).stream()
             .allMatch(row -> Db.id(row, "store_id") == 3));
     assertTrue(
-        jobs.refunds(3L, new HistoryQuery(null, null, null, null, null, null, 1000)).isEmpty());
+        jobHistory.refunds(3L, new HistoryQuery(null, null, null, null, null, null, 1000)).isEmpty());
     assertTrue(
         aftersale
             .list(3L, false, new HistoryQuery(null, null, null, null, null, null, 1000))
@@ -1675,21 +1678,21 @@ class PlatformIntegrationTest {
     act(staff("manager1"));
     assertEquals(
         403,
-        assertThrows(BusinessException.class, () -> fulfillment.orders(3L, null, 1000)).status());
+        assertThrows(BusinessException.class, () -> fulfillmentQuery.orders(3L, null, 1000)).status());
     assertEquals(
         403,
         assertThrows(
                 BusinessException.class,
-                () -> jobs.refunds(3L, new HistoryQuery(null, null, null, null, null, null, 1000)))
+                () -> jobHistory.refunds(3L, new HistoryQuery(null, null, null, null, null, null, 1000)))
             .status());
     act(courier);
-    assertEquals(1000, fulfillment.orders(null, null, 1000).size());
+    assertEquals(1000, fulfillmentQuery.orders(null, null, 1000).size());
     act(new Actor(courier.id(), "ADMIN", "DELIVERER", "", false, null, 2L));
-    assertTrue(fulfillment.orders(null, null, 1000).isEmpty());
+    assertTrue(fulfillmentQuery.orders(null, null, 1000).isEmpty());
     var otherUser = auth.demo(new Commands.DemoLogin(2));
     act(user(requireId(otherUser.get("id").toString())));
-    assertTrue(checkout.list(null, 1000).isEmpty());
-    assertTrue(fulfillment.orders(null, null, 1000).isEmpty());
+    assertTrue(checkoutQuery.list(null, 1000).isEmpty());
+    assertTrue(fulfillmentQuery.orders(null, null, 1000).isEmpty());
     assertTrue(
         aftersale
             .list(null, false, new HistoryQuery(null, null, null, null, null, null, 1000))
@@ -1825,15 +1828,15 @@ class PlatformIntegrationTest {
     act(platform);
     assertCursorPages(
         refunds,
-        before -> jobs.refunds(null, new HistoryQuery(before, null, number, null, null, null)));
+        before -> jobHistory.refunds(null, new HistoryQuery(before, null, number, null, null, null)));
     assertCursorPages(
         events,
-        before -> jobs.events(null, new HistoryQuery(before, null, number, null, null, null)));
+        before -> jobHistory.events(null, new HistoryQuery(before, null, number, null, null, null)));
     var failed =
         new HistoryQuery(
             null, "FAILED", number, LocalDate.of(2026, 10, 15), LocalDate.of(2026, 10, 15), null);
-    assertEquals(refunds.getLast(), jobs.refunds(null, failed).getFirst().get("id"));
-    assertEquals(events.getLast(), jobs.events(null, failed).getFirst().get("id"));
+    assertEquals(refunds.getLast(), jobHistory.refunds(null, failed).getFirst().get("id"));
+    assertEquals(events.getLast(), jobHistory.events(null, failed).getFirst().get("id"));
     db.insert(
         "INSERT INTO"
             + " refund_request(order_id,store_id,amount_cents,state,next_attempt_at,created_at)"
@@ -1845,23 +1848,23 @@ class PlatformIntegrationTest {
             + " VALUES('ORDER_REFUNDED',?,'{}','FAILED','2026-10-16 00:00:00','2026-10-16"
             + " 00:00:00',1)",
         order);
-    assertEquals(1, jobs.refunds(null, failed).size());
-    assertEquals(1, jobs.events(null, failed).size());
+    assertEquals(1, jobHistory.refunds(null, failed).size());
+    assertEquals(1, jobHistory.events(null, failed).size());
     db.insert(
         "INSERT INTO"
             + " outbox_event(event_type,aggregate_id,payload,state,next_attempt_at,created_at,store_id)"
             + " VALUES('CACHE_INVALIDATE',?,'{}','FAILED','2026-10-15 00:00:00','2026-10-15"
             + " 00:00:00',1)",
         order);
-    assertEquals(1, jobs.events(null, failed).size());
+    assertEquals(1, jobHistory.events(null, failed).size());
     assertEquals(
         1,
-        jobs.refunds(null, new HistoryQuery(null, null, null, null, null, refunds.getLast()))
+        jobHistory.refunds(null, new HistoryQuery(null, null, null, null, null, refunds.getLast()))
             .size());
-    assertTrue(jobs.refunds(3L, failed).isEmpty());
+    assertTrue(jobHistory.refunds(3L, failed).isEmpty());
     assertTrue(aftersale.list(3L, false, HistoryQuery.EMPTY).isEmpty());
     act(staff("manager1"));
-    assertThrows(BusinessException.class, () -> jobs.refunds(3L, HistoryQuery.EMPTY));
+    assertThrows(BusinessException.class, () -> jobHistory.refunds(3L, HistoryQuery.EMPTY));
     long otherUser = requireId(auth.demo(new Commands.DemoLogin(2)).get("id").toString());
     act(user(otherUser));
     assertTrue(aftersale.list(null, false).isEmpty());

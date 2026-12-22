@@ -15,6 +15,6 @@
 
 根目录仅保留默认容器入口 `compose.yaml`；`pom.xml`、`.env.example` 与 Git／编辑器配置继续使用各工具约定位置。服务器专属 [Dockerfile](../campuseats-server/Dockerfile) 和 Maven 构建配置随服务；共享 Web、MySQL、Redis 构建与 Nginx 模板统一位于 [docker/](docker/)，生产和集群场景位于 [compose/](compose/)。构建 context 始终为仓库根目录；生产场景命令显式使用 `--project-directory .` 来保持配置、挂载与运行项目的根目录。前端 `package.json`、锁文件、Vite／TypeScript配置以及后端应用配置继续留在所属模块，便于工具默认发现和独立构建。
 
-本机 `.env`、运维实际配置和凭据保存在受 Git 忽略的目录。部署与验证材料见[当前版本记录](../docs/verification/current.md)；自动备份与恢复集状态、临时材料回收及配置、工具、业务数据保留规则统一见[本机保留策略](../docs/platform-deployment.md#本机保留策略)。
+本机 `.env`、运维实际配置和凭据保存在受 Git 忽略的目录。部署与验证材料见[当前版本记录](../docs/verification/current.md)；自动备份与恢复集状态、临时材料回收及配置、工具、业务数据保留规则统一见[恢复材料保留规则](../docs/platform-deployment.md#恢复材料保留规则)。
 
 部署步骤见[项目首页](../README.md)，升级保护见[升级与恢复](../docs/platform-deployment.md)，运维模板字段见[日常维护](../docs/operations.md#可配置的一次性运维入口)。

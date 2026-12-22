@@ -58,9 +58,9 @@ class CartReadIntegrationTest {
   @MockitoSpyBean Db db;
   @Autowired StoreCart carts;
   @Autowired AuthService auth;
-  @Autowired FulfillmentService fulfillment;
+  @Autowired FulfillmentQueryService fulfillmentQuery;
   @Autowired DiscoveryPages discovery;
-  @Autowired PlatformJobs jobs;
+  @Autowired JobHistoryQueryService jobHistory;
   @Autowired MockMvc mvc;
   long user, campus, store, dish, meal;
 
@@ -222,19 +222,19 @@ class CartReadIntegrationTest {
         order,
         sale,
         store);
-    var raw = fulfillment.orders(null);
+    var raw = fulfillmentQuery.orders(null);
     assertEquals(
         com.campuseats.web.ApiAdvice.wire(raw),
         com.campuseats.web.ApiAdvice.wire(com.campuseats.web.PlatformViewFactory.orders(raw)));
     assertEquals(
-        com.campuseats.web.ApiAdvice.wire(fulfillment.detail(order)),
+        com.campuseats.web.ApiAdvice.wire(fulfillmentQuery.detail(order)),
         com.campuseats.web.ApiAdvice.wire(
-            com.campuseats.web.PlatformViewFactory.order(fulfillment.detail(order))));
+            com.campuseats.web.PlatformViewFactory.order(fulfillmentQuery.detail(order))));
     SecurityContextHolder.getContext()
         .setAuthentication(
             new UsernamePasswordAuthenticationToken(
                 new Actor(1, "ADMIN", "PLATFORM_ADMIN", "", false), null, List.of()));
-    var refunds = jobs.refunds(null);
+    var refunds = jobHistory.refunds(null);
     assertEquals(
         com.campuseats.web.ApiAdvice.wire(refunds),
         com.campuseats.web.ApiAdvice.wire(com.campuseats.web.PlatformViewFactory.refunds(refunds)));

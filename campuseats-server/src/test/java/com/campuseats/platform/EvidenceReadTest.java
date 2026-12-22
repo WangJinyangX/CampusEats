@@ -250,7 +250,7 @@ class EvidenceReadTest {
   }
 
   private PlatformAftersaleController controller() {
-    return new PlatformAftersaleController(null, service, null);
+    return new PlatformAftersaleController(null, service, null, null);
   }
 
   private static void act(long id, String role) {

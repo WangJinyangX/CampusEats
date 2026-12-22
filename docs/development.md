@@ -181,7 +181,7 @@ npm run dev:h5 --prefix frontend/client
 
 为回归准备独立的 Compose 项目、回环端口、演示凭据和测试卷。隔离环境文件应指定四个待验证镜像和 `WEB_PORT`，并启用后台任务及模拟支付。启动时等待四个服务健康，Playwright 退出后再停止同一个 Compose 项目。测试期间提前停机会同时影响页面导航和已打开页面的接口请求。
 
-Playwright、`node scripts/generate-contracts.mjs --fetch` 和 `node scripts/check-websocket.mjs` 共用登录前检查。显式设置 `BASE_URL`（`http://127.0.0.1:端口` 或 `http://localhost:端口`，端口为 1024—65535 且排除 18083）和 `ADMIN_PASSWORD`。不会自动读取根目录 `.env`。普通检查只校验目标地址和凭据是否符合要求，仍须核对端口实际绑定的项目与数据卷，避免使用代理到日常库的开发服务器。WebSocket 验收还需要将对应地址加入隔离配置的 `ALLOWED_ORIGINS`。仅列出用例（`npm run test --prefix frontend/admin -- --list`）和离线生成类型无需设置这些变量。
+Playwright、`node scripts/generate-contracts.mjs --fetch` 和 `node scripts/verification/check-websocket.mjs` 共用登录前检查。显式设置 `BASE_URL`（`http://127.0.0.1:端口` 或 `http://localhost:端口`，端口为 1024—65535 且排除 18083）和 `ADMIN_PASSWORD`。不会自动读取根目录 `.env`。普通检查只校验目标地址和凭据是否符合要求，仍须核对端口实际绑定的项目与数据卷，避免使用代理到日常库的开发服务器。WebSocket 验收还需要将对应地址加入隔离配置的 `ALLOWED_ORIGINS`。仅列出用例（`npm run test --prefix frontend/admin -- --list`）和离线生成类型无需设置这些变量。
 
 先按本页前端开发步骤安装员工端依赖，然后从仓库根目录安装 Chromium。下面的测试示例使用 v1.2.1 的应用镜像及隔离端口 `18183`。更换镜像或端口时，对应更新 `CANDIDATE_SHA` 的来源与 `BASE_URL`。
 
@@ -224,11 +224,13 @@ try {
 
 H5 默认使用同源 API。默认演示使用模拟支付；生产使用独立微信支付流程，前端只展示服务端确认的结果。微信登录、付款和订阅消息按[接入指南](production-readiness.md)在真机验收。
 
+多校区交易命令由 CheckoutService 维护报价、预占、订单创建与支付状态，读侧 CheckoutQueryService 统一当前用户列表、幂等键和详情投影；履约状态变更由 FulfillmentService 负责，FulfillmentQueryService 负责按角色/校区读取、订单详情及配送池。命令执行后的读回使用同一查询服务及原事务上下文，不另行复制权限或投影逻辑。
+
 ## 本机文件与验证范围
 
 Maven 打包后服务模块的可运行 JAR 固定为 `campuseats-server/target/campuseats-server.jar`，Docker 使用同一制品名称，版本信息仍以 Maven 元数据与正式 Release 为准。共享分页状态可独立运行 `node --test frontend/contracts/paged-list.test.mjs` 验证异步请求、游标及生命周期。根目录仅保留默认 `compose.yaml` 作为容器入口；Maven、Git 和编辑器的默认配置仍在根目录。后端 Dockerfile 和专属 Maven 构建配置位于 `campuseats-server/`，共享 Web 与基础镜像构建配置位于 `deploy/docker/`，生产和集群场景位于 `deploy/compose/`。容器构建统一使用仓库根目录 context，应用配置及前端构建配置留在所属模块，见[部署配置导航](../deploy/README.md)。不将所有配置搬入统一目录后再为每个工具补路径。
 
-`target/`、`node_modules/`、`dist/` 和浏览器报告由工具生成，受 Git 忽略。[当前版本记录](verification/current.md)按应用提交和 CI 运行记录区分验收结果。自动备份与恢复集状态、临时材料回收及配置、工具、业务数据保留规则统一见[本机保留策略](platform-deployment.md#本机保留策略)。
+`target/`、`node_modules/`、`dist/` 和浏览器报告由工具生成，受 Git 忽略。[当前版本记录](verification/current.md)按应用提交和 CI 运行记录区分验收结果。自动备份与恢复集状态、临时材料回收及配置、工具、业务数据保留规则统一见[恢复材料保留规则](platform-deployment.md#恢复材料保留规则)。
 
 本地只验证改动直接影响的模块或流程；提交后以该提交的 GitHub Actions 结论为准。写入测试使用 Testcontainers 或独立 Compose 凭据、端口、镜像及数据卷，不指向日常数据库。修改数据库时，既保留历史迁移的固定目标测试，也在升级测试里按原列比对旧记录，另行核对新阶段、消息和期初记录，将旧字段一致性与新增业务数据分别核对。
 

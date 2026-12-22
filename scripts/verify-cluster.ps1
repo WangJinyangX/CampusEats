@@ -84,7 +84,7 @@ try {
       Start-Sleep -Seconds 2
     } while ([DateTimeOffset]::UtcNow -lt $deadline)
     if (!$ready) { throw 'Both cluster nodes did not become ready; inspect isolated container logs.' }
-    $result = (& node ./scripts/check-multi-instance.mjs) -join "`n"
+    $result = (& node ./scripts/verification/check-multi-instance.mjs) -join "`n"
     if ($LASTEXITCODE -ne 0) { throw 'Cross-node verification failed.' }
     $parsed = $result | ConvertFrom-Json
     Write-SecureTextFile -Path (Join-Path $directory 'result.json') -Content ($parsed | ConvertTo-Json -Depth 8)

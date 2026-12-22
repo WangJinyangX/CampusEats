@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $scriptsDir = Split-Path $PSScriptRoot -Parent
-. (Join-Path $scriptsDir 'github-artifact-transfer.ps1')
+. (Join-Path $scriptsDir 'lib/github-artifact-transfer.ps1')
 $root = Split-Path $scriptsDir -Parent
 $fixture = New-SecureDirectory -Path (Join-Path $root ('.local/artifact-range-test-' + [guid]::NewGuid().ToString('N')))
 
@@ -256,7 +256,7 @@ foreach ($name in @('artifactEndpoint','validateStorageUri','refreshStorage')) {
   if ($matches.Count -ne 1) { throw 'Download callback source assignment is missing or ambiguous.' }
   $actualAssignments[$name] = $matches[0].Right.Extent.Text
 }
-$helperAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $scriptsDir 'github-artifact-transfer.ps1'), [ref]$tokens, [ref]$parseErrors)
+$helperAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $scriptsDir 'lib/github-artifact-transfer.ps1'), [ref]$tokens, [ref]$parseErrors)
 $validatorDefinition = $helperAst.Find({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Assert-GitHubArtifactStorageUri'}, $true).Extent.Text
 if (!('CampusEatsArtifactRedirectHandler' -as [type])) {
   Add-Type -TypeDefinition @'

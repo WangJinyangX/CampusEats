@@ -53,6 +53,7 @@ public class PaymentService {
   private final WechatPaySettings settings;
   private final WechatPayChannel channel;
   private final CheckoutService checkouts;
+  private final CheckoutQueryService checkoutQuery;
   private final UserIdentityService identities;
   private final TransactionTemplate tx;
 
@@ -63,6 +64,7 @@ public class PaymentService {
       WechatPaySettings settings,
       WechatPayChannel channel,
       CheckoutService checkouts,
+      CheckoutQueryService checkoutQuery,
       UserIdentityService identities,
       CursorPages pages,
       PlatformTransactionManager manager) {
@@ -72,6 +74,7 @@ public class PaymentService {
     this.settings = settings;
     this.channel = channel;
     this.checkouts = checkouts;
+    this.checkoutQuery = checkoutQuery;
     this.identities = identities;
     this.pages = pages;
     tx = new TransactionTemplate(manager);
@@ -203,7 +206,7 @@ public class PaymentService {
     checkouts.cancel(id, version);
     var intent = db.one("SELECT * FROM payment_intent WHERE checkout_id=?", id);
     if (intent != null && Db.bool(intent, "close_requested")) drive(intent.get("id").toString());
-    return checkouts.detail(id);
+    return checkoutQuery.detail(id);
   }
 
   public void drive(String id) {

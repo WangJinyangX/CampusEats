@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $scriptsDir = Split-Path $PSScriptRoot -Parent
-. (Join-Path $scriptsDir 'tool-download.ps1')
+. (Join-Path $scriptsDir 'lib/tool-download.ps1')
 $root = Split-Path $scriptsDir -Parent
 $fixture = New-SecureDirectory -Path (Join-Path $root ('.local/tool-download-test-' + [guid]::NewGuid().ToString('N')))
 $ready = Join-Path $fixture 'ready.txt'

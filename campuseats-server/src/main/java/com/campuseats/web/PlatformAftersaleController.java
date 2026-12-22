@@ -18,12 +18,14 @@ public class PlatformAftersaleController {
   private final AftersaleService aftersale;
   private final EvidenceService evidence;
   private final PlatformJobs jobs;
+  private final JobHistoryQueryService history;
 
   public PlatformAftersaleController(
-      AftersaleService aftersale, EvidenceService evidence, PlatformJobs jobs) {
+      AftersaleService aftersale, EvidenceService evidence, PlatformJobs jobs, JobHistoryQueryService history) {
     this.aftersale = aftersale;
     this.evidence = evidence;
     this.jobs = jobs;
+    this.history = history;
   }
 
   @PostMapping("/user/orders/{id}/aftersales")
@@ -99,14 +101,14 @@ public class PlatformAftersaleController {
   @GetMapping("/platform/refunds")
   public List<PlatformViews.RefundResponse> refunds(
       @org.springdoc.core.annotations.ParameterObject @ModelAttribute HistoryQuery query) {
-    return PlatformViewFactory.refunds(jobs.refunds(null, query));
+    return PlatformViewFactory.refunds(history.refunds(null, query));
   }
 
   @GetMapping("/merchant/stores/{storeId}/refunds")
   public List<PlatformViews.RefundResponse> storeRefunds(
       @PathVariable long storeId,
       @org.springdoc.core.annotations.ParameterObject @ModelAttribute HistoryQuery query) {
-    return PlatformViewFactory.refunds(jobs.refunds(storeId, query));
+    return PlatformViewFactory.refunds(history.refunds(storeId, query));
   }
 
   @PostMapping("/merchant/refunds/{id}/retry")

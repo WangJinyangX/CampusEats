@@ -58,7 +58,7 @@ docker @composeArgs start --wait --wait-timeout 300
 
 以下命令以 GHCR 演示为例。**请先按[环境参数表](#日常启停与排障)核对项目和配置**。省略两个参数时脚本默认操作 `campuseats-v1` 和根目录 `.env`，不会继承上面的 `$composeArgs`。
 
-只读检查会查看任务进度、积压、图片、磁盘和最近 48 小时内独立验证的备份。符合时限的临时备份也计入检查。缺少合格备份时返回非零并报告 `No recent independently verified backup`，还需逐项核对其他 `issues`。自动备份与恢复指针的状态见[本机保留策略](platform-deployment.md#本机保留策略)。
+只读检查会查看任务进度、积压、图片、磁盘和最近 48 小时内独立验证的备份。符合时限的临时备份也计入检查。缺少合格备份时返回非零并报告 `No recent independently verified backup`，还需逐项核对其他 `issues`。自动备份与恢复指针的状态见[恢复材料保留规则](platform-deployment.md#恢复材料保留规则)。
 
 ```powershell
 pwsh -NoProfile -File ./scripts/ops-check.ps1 -ProjectName campuseats-ghcr-demo -EnvFile .local/ghcr-demo/demo.env
@@ -187,7 +187,7 @@ pwsh -NoProfile -File ./scripts/scan-images.ps1 `
 只在已有独立项目、数据卷、镜像标签与loopback端口的环境执行。下面假设隔离项目为 `campuseats-perf`、端口为28086、配置文件为 `.local/perf.env`；先按[独立验收说明](platform-deployment.md#独立验收)创建独立数据库、Redis 和上传卷。
 
 ```powershell
-node ./scripts/prepare-performance.mjs --project campuseats-perf `
+node ./scripts/performance/prepare-performance.mjs --project campuseats-perf `
   --config .local/perf.env --base-url http://127.0.0.1:28086 `
   --output .local/perf-sessions.json
 $env:BASE_URL='http://127.0.0.1:28086'
@@ -195,7 +195,7 @@ $env:PERF_PROJECT_NAME='campuseats-perf'
 $env:PERF_USER_TOKENS_FILE='.local/perf-sessions.json'
 $env:ADMIN_PASSWORD=([regex]::Match((Get-Content .local/perf.env -Raw),'(?m)^DEMO_ADMIN_PASSWORD=([^\r\n]+)')).Groups[1].Value
 $env:PERF_OUTPUT='.local/performance/report.json'
-node ./scripts/measure-performance.mjs
+node ./scripts/performance/measure-performance.mjs
 Remove-Item Env:ADMIN_PASSWORD
 ```
 
@@ -214,7 +214,7 @@ JSON报告包含请求量、成功吞吐、HTTP／读取／交易P95、非预期
 先测无合成历史的基线，再对同一夹具递增至5万、20万笔历史订单。下面只展示已有隔离环境中的命令，配置、令牌与输出均须在 `.local`，不得替换为日常项目：
 
 ```powershell
-node ./scripts/prepare-performance.mjs --project campuseats-perf-lunch-20261031 `
+node ./scripts/performance/prepare-performance.mjs --project campuseats-perf-lunch-20261031 `
   --config .local/verification/lunch-capacity-20261031/perf.env `
   --base-url http://127.0.0.1:28096 `
   --output .local/verification/lunch-capacity-20261031/sessions.json --lunch
@@ -224,15 +224,15 @@ $env:PERF_USER_TOKENS_FILE='.local/verification/lunch-capacity-20261031/sessions
 $env:ADMIN_PASSWORD=([regex]::Match((Get-Content .local/verification/lunch-capacity-20261031/perf.env -Raw),'(?m)^DEMO_ADMIN_PASSWORD=([^\r\n]+)')).Groups[1].Value
 $env:PERF_OUTPUT='.local/verification/lunch-capacity-20261031/history-0.json'
 $env:PERF_SCENARIO='lunch'
-node ./scripts/measure-performance.mjs
+node ./scripts/performance/measure-performance.mjs
 # 每次增长前先等待上一轮测量结束；目标依次为50000、200000。
-node ./scripts/prepare-performance.mjs --project campuseats-perf-lunch-20261031 `
+node ./scripts/performance/prepare-performance.mjs --project campuseats-perf-lunch-20261031 `
   --config .local/verification/lunch-capacity-20261031/perf.env `
   --base-url http://127.0.0.1:28096 `
   --output .local/verification/lunch-capacity-20261031/sessions.json `
   --grow-history --history-orders 50000
 $env:PERF_OUTPUT='.local/verification/lunch-capacity-20261031/history-50000.json'
-node ./scripts/measure-performance.mjs
+node ./scripts/performance/measure-performance.mjs
 # 再将增长目标改为200000，完成后用新的history-200000.json输出重复测量。
 Remove-Item Env:ADMIN_PASSWORD,Env:PERF_SCENARIO
 # 结束后仅停止本轮隔离项目，为测试库刷新预留60秒。

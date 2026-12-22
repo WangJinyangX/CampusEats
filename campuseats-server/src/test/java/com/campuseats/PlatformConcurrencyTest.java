@@ -93,6 +93,7 @@ class PlatformConcurrencyTest {
   @Autowired AuthService auth;
   @Autowired StoreCart carts;
   @Autowired CheckoutService checkouts;
+  @Autowired CheckoutQueryService checkoutsQuery;
   @Autowired FulfillmentService fulfillment;
   @Autowired AftersaleService aftersales;
   @Autowired PlatformJobs jobs;
@@ -223,7 +224,7 @@ class PlatformConcurrencyTest {
         finishGateway.countDown();
       }
     }
-    assertEquals("PAID", checkouts.detail(id).get("state"));
+    assertEquals("PAID", checkoutsQuery.detail(id).get("state"));
     assertEquals(
         2,
         db.count(
@@ -238,7 +239,7 @@ class PlatformConcurrencyTest {
     clock.value.set(clock.instant().plus(Duration.ofMinutes(15)));
     checkouts.expire(id);
     assertThrows(BusinessException.class, () -> checkouts.pay(id, 0));
-    assertEquals("CANCELLED", checkouts.detail(id).get("state"));
+    assertEquals("CANCELLED", checkoutsQuery.detail(id).get("state"));
     assertEquals(
         2,
         db.count(

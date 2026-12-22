@@ -15,7 +15,7 @@ DCloud H5 使用自带 Vue fork，编译器固定 3.4.21；Vue 3.5 的 compiler 
 ```powershell
 npm audit --prefix frontend/admin --registry=https://registry.npmjs.org
 npm audit --prefix frontend/client --registry=https://registry.npmjs.org --json > .local/audit-client.json
-node scripts/check-client-audit.mjs
+node scripts/verification/check-client-audit.mjs
 npm run test:toolchain --prefix frontend/admin
 npm run test:toolchain --prefix frontend/client
 ```

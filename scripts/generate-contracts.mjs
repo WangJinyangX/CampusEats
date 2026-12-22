@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import requireIsolatedTarget from './isolated-target.mjs';
+import requireIsolatedTarget from './verification/isolated-target.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const contract = path.join(root, 'frontend/contracts/openapi.json');
 if (process.argv.includes('--fetch')) {

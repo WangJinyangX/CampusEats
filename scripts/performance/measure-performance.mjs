@@ -7,7 +7,7 @@ import { execFile } from 'node:child_process';
 
 // All writes and SQL fixtures belong to the explicitly selected disposable project.
 // Reports never contain sessions, secrets, arbitrary response bodies or transport errors.
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export const percentile = (values) =>
   values.length

@@ -2,7 +2,7 @@ param([Parameter(Mandatory)][string]$RunId, [Parameter(Mandatory)][string]$Sourc
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'release-bundle.ps1')
-. (Join-Path $PSScriptRoot 'github-artifact-transfer.ps1')
+. (Join-Path $PSScriptRoot 'lib/github-artifact-transfer.ps1')
 if ($RunId -notmatch '^[0-9]+$' -or $SourceSha -notmatch '^[a-f0-9]{40}$' -or $ManifestSha256 -notmatch '^[a-fA-F0-9]{64}$') {
   throw 'Exact trusted release identifiers are required.'
 }
