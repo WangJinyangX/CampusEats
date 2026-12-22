@@ -8,13 +8,16 @@
 
 ## 从 GHCR 首次部署
 
-这一路线用于全新独立演示。从同一个版本取得源码和 Java、Web 的镜像摘要。确认端口 `28104` 与 Compose 项目名 `campuseats-ghcr-demo` 可用，再在项目根目录的 PowerShell 7 中生成配置。[源码克隆命令](../README.md#配置) · [v1.2.1 Release](https://github.com/WangJinyangX/CampusEats/releases/tag/v1.2.1)
+这一路线用于全新独立演示。从同一个版本取得源码和 Java、Web 的镜像摘要。确认端口 `28104` 与 Compose 项目名 `campuseats-ghcr-demo` 可用，再在项目根目录的 PowerShell 7 中生成配置。[源码克隆命令](../README.md#配置) · [正式版本列表](https://github.com/WangJinyangX/CampusEats/releases)
 
 ```powershell
 . ./scripts/secure-files.ps1
 $demoDirectory = New-SecureDirectory -Path (Join-Path $PWD '.local/ghcr-demo')
 $demoEnvironment = Join-Path $demoDirectory 'demo.env'
 if (Test-Path -LiteralPath $demoEnvironment) { throw '配置已存在；保留原凭据，直接使用原配置启动。' }
+$releaseVersion = git describe --tags --exact-match HEAD
+if ($LASTEXITCODE -ne 0 -or $releaseVersion -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw '请取得所选正式版本的源码标签。' }
+Write-Host "请在该版本 Release 中复制两个应用镜像摘要：$releaseVersion"
 $serverDigest = Read-Host 'Java 镜像摘要（sha256:…）'
 $webDigest = Read-Host 'Web 镜像摘要（sha256:…）'
 if ($serverDigest -cnotmatch '^sha256:[0-9a-f]{64}$' -or $webDigest -cnotmatch '^sha256:[0-9a-f]{64}$') { throw '请填写 Release 列出的完整摘要。' }
@@ -25,8 +28,8 @@ foreach ($purpose in @('root-password','app-password','redis-password','admin-si
 }
 $demoConfiguration = $demoConfiguration.Replace('WEB_PORT=18083', 'WEB_PORT=28104')
 $demoConfiguration = $demoConfiguration.Replace('http://localhost:18083,http://127.0.0.1:18083', 'http://localhost:28104,http://127.0.0.1:28104')
-$demoConfiguration = $demoConfiguration.Replace('MYSQL_IMAGE=campuseats-mysql:v1', 'MYSQL_IMAGE=campuseats-mysql:v1.2.1-local-demo')
-$demoConfiguration = $demoConfiguration.Replace('REDIS_IMAGE=campuseats-redis:v1', 'REDIS_IMAGE=campuseats-redis:v1.2.1-local-demo')
+$demoConfiguration = $demoConfiguration.Replace('MYSQL_IMAGE=campuseats-mysql:v1', "MYSQL_IMAGE=campuseats-mysql:${releaseVersion}-local-demo")
+$demoConfiguration = $demoConfiguration.Replace('REDIS_IMAGE=campuseats-redis:v1', "REDIS_IMAGE=campuseats-redis:${releaseVersion}-local-demo")
 $demoConfiguration += "`nSERVER_IMAGE=ghcr.io/wangjinyangx/campuseats-server@$serverDigest`nWEB_IMAGE=ghcr.io/wangjinyangx/campuseats-web@$webDigest`n"
 Write-SecureTextFile -Path $demoEnvironment -Content $demoConfiguration
 $demoConfiguration = $null
