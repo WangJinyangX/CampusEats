@@ -15,3 +15,5 @@ The dependency overrides also pin `body-parser` to `1.20.9` for [GHSA-27r3-jxmh-
 Vue I18n and its `core-base`, `message-compiler` and `shared` overrides use `11.4.22`. The toolchain pins this patched release for [GHSA-786j-gfwp-vhm5](https://github.com/advisories/GHSA-786j-gfwp-vhm5) and [GHSA-9qc3-h48f-7h96](https://github.com/advisories/GHSA-9qc3-h48f-7h96). `qs` is pinned to `6.16.1` for [GHSA-6pq8-jhm2-2vcw](https://github.com/advisories/GHSA-6pq8-jhm2-2vcw). Validate the toolchain, types, H5 and WeChat builds, and affected H5 pages when updating these pins.
 
 `fixtures/qr.png` was generated for this repository using qrcode 8.2 and encodes `campuseats-toolchain-compatibility`. It contains no user or service data; the generator is not a project dependency.
+
+The existing postcss-selector-parser override is pinned to 7.1.8 for [GHSA-67xj-gfww-g738](https://github.com/advisories/GHSA-67xj-gfww-g738). Its consumers resolve a single parser; compatibility coverage verifies ordinary CSS Modules local/global scoping, alongside the existing H5 and WeChat build checks. No audit exception is used; the upstream 7.1.8 package remains MIT licensed.

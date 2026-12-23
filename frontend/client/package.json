@@ -61,7 +61,7 @@
     "@intlify/shared": "11.4.22",
     "qs": "6.16.1",
     "esbuild": "0.28.2",
-    "postcss-selector-parser": "7.1.6",
+    "postcss-selector-parser": "7.1.8",
     "chokidar": "4.0.3",
     "jimp": "1.6.1",
     "fast-glob": "$fast-glob"
