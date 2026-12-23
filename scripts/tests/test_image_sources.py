@@ -228,6 +228,74 @@ class SourceCollectionTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "checksum mismatch"):
                 collector.collect_aport(("fixture", "a" * 40), self.output, "v3.24")
 
+    def apk_tools_source_identity(self, digest=collector.APK_TOOLS_3015_SOURCE_SHA512):
+        return ["apk-tools", "5c47f49251ba1169ace7b87cb772edd667668e90", "v3.24",
+                "apk-tools-v3.0.15.tar.gz", digest,
+                'pkgver=3.0.15\npkgrel=0\nsource="https://gitlab.alpinelinux.org/alpine/apk-tools/-/archive/v$pkgver/apk-tools-v$pkgver.tar.gz\n']
+
+    def test_apk_tools_source_keeps_primary_and_uses_exact_declared_upstream_on_404(self):
+        args = self.apk_tools_source_identity()
+        primary = "https://distfiles.alpinelinux.org/distfiles/v3.24/apk-tools-v3.0.15.tar.gz?download=1"
+        upstream = "https://gitlab.alpinelinux.org/alpine/apk-tools/-/archive/v3.0.15/apk-tools-v3.0.15.tar.gz"
+        self.assertEqual(args[4], "e9e386d41107cd06a4e43e5c5506f4b481a13a6fafbd41156c76e642a010bd8ebb"
+                         "50bfe2968261f9daf5dfd9bde9d2805382e422f48e759cbc1cf581b832b429")
+        with patch.object(collector, "download", return_value=b"primary") as fetch:
+            self.assertEqual(collector.download_aport_source(*args), b"primary")
+            fetch.assert_called_once_with(primary)
+        error = urllib.error.HTTPError(primary, 404, "Not found", {}, None)
+        with patch.object(collector, "download", side_effect=[error, b"upstream"]) as fetch:
+            self.assertEqual(collector.download_aport_source(*args), b"upstream")
+            self.assertEqual([call.args[0] for call in fetch.call_args_list], [primary, upstream])
+
+    def test_apk_tools_source_does_not_fallback_for_other_identities_or_errors(self):
+        args = self.apk_tools_source_identity()
+        for index, value in ((0, "other"), (1, "a" * 40), (2, "v3.23"), (3, "other.tar.gz"),
+                             (4, "b" * 128), (5, args[5].replace("3.0.15", "3.0.16")),
+                             (5, args[5].replace("pkgrel=0", "pkgrel=1")),
+                             (5, args[5].replace("gitlab.alpinelinux.org", "example.invalid"))):
+            changed = args.copy()
+            changed[index] = value
+            with self.subTest(index=index, value=value), patch.object(collector, "download", side_effect=urllib.error.HTTPError("fixture", 404, "Not found", {}, None)) as fetch:
+                with self.assertRaises(urllib.error.HTTPError):
+                    collector.download_aport_source(*changed)
+                self.assertEqual(fetch.call_count, 1)
+        for error in (urllib.error.HTTPError("fixture", 429, "Limit", {}, None),
+                      urllib.error.HTTPError("fixture", 403, "Forbidden", {}, None),
+                      RuntimeError("Bounded transfer failed")):
+            with self.subTest(error=type(error).__name__), patch.object(collector, "download", side_effect=error) as fetch:
+                with self.assertRaises(type(error)):
+                    collector.download_aport_source(*args)
+                self.assertEqual(fetch.call_count, 1)
+
+    def test_apk_tools_fallback_payload_still_requires_original_declared_checksum(self):
+        source = b"synthetic corresponding source with original copyright"
+        digest = hashlib.sha512(source).hexdigest()
+        # Substitute only the exact checksum constant for a smaller benign fixture.
+        # The production exact checksum and official destinations are tested above.
+        origin, commit, branch, name, _, recipe = self.apk_tools_source_identity(digest)
+        recipe += f'"\nsha512sums="{digest}  {name}"\n'
+        primary = f"https://distfiles.alpinelinux.org/distfiles/{branch}/{name}?download=1"
+        upstream = "https://gitlab.alpinelinux.org/alpine/apk-tools/-/archive/v3.0.15/apk-tools-v3.0.15.tar.gz"
+        for label, payload, fallback in (("matching", source, True),
+                                         ("wrong-checksum", b"different synthetic source", True),
+                                         ("primary-wrong-checksum", b"different synthetic source", False)):
+            output = self.output / label
+            output.mkdir()
+            responses = [json.dumps([{"name": "APKBUILD", "type": "file", "download_url": "https://raw.githubusercontent.com/fixture/APKBUILD"}]).encode(),
+                         recipe.encode()]
+            if fallback:
+                responses.append(urllib.error.HTTPError(primary, 404, "Not found", {}, None))
+            responses.append(payload)
+            with patch.object(collector, "APK_TOOLS_3015_SOURCE_SHA512", digest), patch.object(collector, "download", side_effect=responses) as fetch:
+                if label == "matching":
+                    self.assertEqual(collector.collect_aport((origin, commit), output, branch)["sourceFiles"], 1)
+                    self.assertEqual((output / "alpine" / f"{origin}-{commit}" / name).read_bytes(), source)
+                else:
+                    with self.assertRaisesRegex(ValueError, "checksum mismatch"):
+                        collector.collect_aport((origin, commit), output, branch)
+                expected_calls = [primary, upstream] if fallback else [primary]
+                self.assertEqual([call.args[0] for call in fetch.call_args_list[2:]], expected_calls)
+
     def test_metadata_only_recipe_has_no_distfiles(self):
         with patch.object(collector, "download", side_effect=self.fetch('pkgname=fixture\npackage() { :; }')):
             result = collector.collect_aport(("fixture", "a" * 40), self.output, "v3.24")
