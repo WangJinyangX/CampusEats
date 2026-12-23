@@ -10,7 +10,7 @@
 
 | 范围 | 本版已完成的验证 |
 | --- | --- |
-| 源码与 CI | [主线 Verify](https://github.com/WangJinyangX/CampusEats/actions/runs/51274160785)、[主线 Security](https://github.com/WangJinyangX/CampusEats/actions/runs/51274160808)、[标签 Verify](https://github.com/WangJinyangX/CampusEats/actions/runs/51291286426) 和 [标签 Security](https://github.com/WangJinyangX/CampusEats/actions/runs/51291286288) 均通过。最终主线验证记录 377 项 Java 测试通过；浏览器旅程、WebSocket、渠道异常、多实例和独立恢复检查通过。 |
+| 源码与 CI | [主线 Verify](https://github.com/WangJinyangX/CampusEats/actions/runs/51274160785)、[主线 Security](https://github.com/WangJinyangX/CampusEats/actions/runs/51274160808)、[标签 Verify](https://github.com/WangJinyangX/CampusEats/actions/runs/51291286426) 和 [标签 Security](https://github.com/WangJinyangX/CampusEats/actions/runs/51291286288) 均通过。发行来源提交的主线验证记录 377 项 Java 测试通过；浏览器旅程、WebSocket、渠道异常、多实例和独立恢复检查通过。 |
 | 安全与交付 | 同次主线 CI 的四镜像系统包及 Java 依赖共五项扫描、客户端依赖审计通过。应用对应源码和完整匹配的许可材料随制品校验；不将扫描通过等同于不存在所有安全风险。 |
 | 公开制品 | [镜像推广](https://github.com/WangJinyangX/CampusEats/actions/runs/51297936068) 从已验证制品发布 Server、Web，没有重新构建。匿名取得正式标签源码、两个完整 Release 附件和两应用镜像，实际核对文件 SHA-256、镜像配置与解压层顺序。完整镜像引用及附件校验值见 [Release](https://github.com/WangJinyangX/CampusEats/releases/tag/v1.2.3)。 |
 | README 全新安装 | Windows Docker Desktop / Linux amd64，按正式标签 README 使用公开应用镜像、独立空卷和按本版配方本地构建的 MySQL/Redis（正常构建复用依赖缓存），四服务健康。MySQL 8.4.13.1、Redis 7.4.12 及本版固定补丁包实际核对通过。宿主规定的冒烟脚本、真实浏览器 3 项（H5 首页、后台登录、工作台导航）、正常合成业务 11 项通过，涵盖权限、跨校区结算、模拟支付、自取核销、部分退款和评价。 |
@@ -19,7 +19,17 @@
 
 本版公开附带 `release-manifest.json` 和 `runtime-sources.tar.gz`，均已完整匿名下载并核对 SHA-256。正式应用镜像的公开传输层压缩表示与 CI 归档可以不同，实际配置和有序解压层指纹已确认一致。日常 Redis 检查针对原环境该次实际数据状态，并不等于任意非空 Redis 实例的迁移证明。
 
+以上为对应版本验收时的历史事实。定稿后旧物理、逻辑迁移恢复副本及对应旧测试和回退资源已经退役，必要验收记录仍保留。上述历史恢复结果不表示当前仍有可用的旧版本恢复点；如需恢复当前数据，请根据现役环境重新建立并独立验证备份。此前逻辑恢复测试使用的是当时的旧 MySQL 依赖镜像，不等同于当前目标依赖镜像的独立恢复验证。该次逻辑恢复的数据计数与校验通过，尾部状态回执异常，依据已完成的数据校验及恢复容器独立退出状态复核了实际恢复结果。
+
 日常数据恢复和更新不等同于开放业务流量。真实付款/退款、微信身份与通知、腾讯云服务、云端生产容量、多实例生产接入和小程序真机仍需单独验收；写入式业务回归使用独立合成数据与模拟渠道。
+
+### 发布后的主线交付维护（未另行发布）
+
+2026-12-23，[#13](https://github.com/WangJinyangX/CampusEats/pull/13) 与 [#14](https://github.com/WangJinyangX/CampusEats/pull/14) 修复后续主线对应源码获取与归档：对不可变配方中的 Alpine `apk-tools` 3.0.15-r0 固定保留[上游原始源码与许可](../../deploy/source-materials/alpine/apk-tools-3.0.15/README.md)，继续校验原 SHA-512，保留其它源文件、补丁和许可证的收集与校验要求。原始材料不进入应用镜像。
+
+主线提交 [`f27937f`](https://github.com/WangJinyangX/CampusEats/commit/f27937f289079d397f9b521e5d5878bfb7827f2b) 的 [Verify](https://github.com/WangJinyangX/CampusEats/actions/runs/51349457539) 和 [Security](https://github.com/WangJinyangX/CampusEats/actions/runs/51349457519) 均通过，共 7 项检查。Maven、前端构建、浏览器流程、独立备份恢复、四服务镜像扫描、对应源码收集（包含该配方的两个源文件）、已测试扫描镜像导出和 CI 制品上传均实际成功。
+
+这仅是发布后的主线交付工具维护结果；不替换 v1.2.3 正式来源提交 `306fd23`、已发布附件或镜像，不代表再次发布、实际日常业务启动或生产流量验证。正式版全新安装、合成业务和已有环境升级仍以上方对应版本的证据为准。
 
 ## v1.2.1 · MySQL 安全更新
 
