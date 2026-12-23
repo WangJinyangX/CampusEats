@@ -79,6 +79,8 @@ ORACLE_MYSQL_PATCHES = (
      "5f530aa150e9f4f22b526e5f26f27b42c72794015a5456507e37a2b0fe56b856", "ELSA-2026-119875"),
     ("sqlite", "3.34.1-13.el9_9", ("sqlite-libs",),
      "b2b16bf46d56ea1f747c0aa3dab2d5731a2554660f25379c1f5c6b4a97904f74", "ELSA-2026-120656"),
+    ("shadow-utils", "4.9-17.el9_9.1", ("shadow-utils",),
+     "a7ba34cb6cd517aacc27bb04f0dbf2d510fd0f8c87d8e3ae0ed8d4d2d656cbad", "ELSA-2026-121299"),
 )
 ORACLE_SOURCE_BASE = "https://yum.oracle.com/repo/OracleLinux/OL9/baseos/latest/x86_64/getPackageSource/"
 

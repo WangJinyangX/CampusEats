@@ -40,6 +40,29 @@ test('all pinned compiler consumers resolve the replacement glob API', () => {
   assert.equal(applyPatches(undefined, true), 0);
 });
 
+test('compiler consumers share selector parser and preserve CSS Modules scope', async () => {
+  const parser = require('postcss-selector-parser');
+  for (const name of [
+    '@dcloudio/uni-cli-shared',
+    '@dcloudio/uni-h5',
+    'postcss-modules-local-by-default',
+    'postcss-modules-scope',
+  ]) {
+    const from = createRequire(require.resolve(name + '/package.json'));
+    assert.equal(from('postcss-selector-parser'), parser);
+  }
+  const postcss = require('postcss');
+  const localByDefault = require('postcss-modules-local-by-default');
+  const scope = require('postcss-modules-scope');
+  const result = await postcss([
+    localByDefault(),
+    scope({ generateScopedName: (name) => 'campus_' + name }),
+  ]).process('.menu-item:global(.active) > .price { color: red; }', { from: 'menu.module.css' });
+  assert.match(result.css, /\.campus_menu-item\.active\s*>\s*\.campus_price\s*\{/);
+  assert.match(result.css, /menu-item:\s*campus_menu-item;/);
+  assert.match(result.css, /price:\s*campus_price;/);
+});
+
 test('glob preserves compiler scans, ignores and literal directory semantics', async (t) => {
   const cwd = fixture(t);
   for (const name of [
