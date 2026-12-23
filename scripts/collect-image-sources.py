@@ -10,10 +10,11 @@ import http.client
 import io
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import subprocess
 import time
+import unicodedata
 import urllib.request
 import urllib.parse
 import urllib.error
@@ -197,6 +198,100 @@ def collect_aport(item, output, branch):
     return {"origin": origin, "commit": commit, "recipeUrl": url, "sourceFiles": len(checksums)}
 
 
+
+# License names may have a component prefix, for example FastDoubleParser-LICENSE
+# and swagger-ui-bundle.js.LICENSE.txt. A similarly named program is not a notice.
+LEGAL_NAME = re.compile(r"(?:^|[._-])(?:license|licence|notice|copying|copyright)(?:$|[._-])", re.I)
+PROGRAM_SUFFIXES = {".class", ".java", ".xsb", ".js", ".ts", ".kt", ".scala", ".groovy", ".py", ".jar", ".zip"}
+
+
+def collect_java_notices(library, directory):
+    destinations = {}
+    files = set()
+    root = directory.resolve()
+    for member in library.infolist():
+        path = PurePosixPath(member.filename)
+        if member.is_dir() or not LEGAL_NAME.search(path.name) or path.suffix.lower() in PROGRAM_SUFFIXES:
+            continue
+        parts = member.filename.split("/")
+        if any(not part or part in (".", "..") or part.endswith((".", " "))
+               or any(char in '<>:"\\|?*' or unicodedata.category(char) == "Cc" for char in part)
+               or re.fullmatch(r"CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[1-9¹²³]", part.split(".")[0].rstrip().upper())
+               for part in parts):
+            raise ValueError("Unsafe Java notice path")
+        raw = library.read(member)
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        if not text.strip() or any(unicodedata.category(char) == "Cc" and char not in "\r\n\t\f" for char in text):
+            continue
+        normalized = tuple(unicodedata.normalize("NFC", part).casefold() for part in parts)
+        for depth in range(1, len(parts) + 1):
+            key = normalized[:depth]
+            spelling = tuple(parts[:depth])
+            if key in destinations and destinations[key] != spelling:
+                raise ValueError("Conflicting Java notice path")
+            destinations[key] = spelling
+        if normalized in files:
+            raise ValueError("Duplicate Java notice path")
+        files.add(normalized)
+        target = root.joinpath(*parts)
+        if target.resolve() != target:
+            raise ValueError("Unexpected Java notice destination")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open("xb") as output:
+            output.write(raw)
+
+
+
+# COS 5.6.283 packages no standalone legal text in its Maven binary/source JARs.
+# The exact official release has a root MIT LICENSE, while specific Java files
+# retain Apache-2.0 notices. Ship both original texts without re-licensing files.
+COS_SDK_VERSION = "5.6.283"
+COS_SDK_COMMIT = "e79235712564681d117d1790323a8a152d08ae21"
+COS_SDK_POM_SHA256 = "e5a7aa2f845a74208369db118a58218b493b8549212d05de5d47a036c555f7b2"
+COS_SDK_SOURCES_SHA256 = "6e0cd72986eafc24125ab3b4265c79e0f62f46f71e21a52ae76b769657f2cd6a"
+COS_SDK_SOURCE_MEMBERS = {
+    "com/qcloud/cos/COSClient.java": "14d2dc2d37b7aa9e709ebfd19e043ebefbbf5501b5719e1ee4897fce908e9057",
+    "com/qcloud/cos/model/ciModel/job/v2/LicenseRecognitionResult.java": "1570b682d5719b1adb1bb87cacf3bcacfef3255627505c0e27490c6cc74ea6f4",
+}
+COS_SDK_LEGAL = (
+    ("LICENSE.cos-sdk", f"https://raw.githubusercontent.com/tencentyun/cos-java-sdk-v5/{COS_SDK_COMMIT}/LICENSE",
+     "33992d01958ef4f7cc2fc12fa06c5c74d8950f43de9dd68aa69d4137c4c96ae8"),
+    ("LICENSE-Apache-2.0.txt", "https://www.apache.org/licenses/LICENSE-2.0.txt",
+     "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"),
+)
+
+
+def collect_cos_sdk_legal(version, pom, sources, directory):
+    if (version != COS_SDK_VERSION or hashlib.sha256(pom).hexdigest() != COS_SDK_POM_SHA256
+            or hashlib.sha256(sources).hexdigest() != COS_SDK_SOURCES_SHA256):
+        raise ValueError("COS SDK version or corresponding source changed; review official legal materials")
+    with zipfile.ZipFile(io.BytesIO(sources)) as archive:
+        if archive.testzip() is not None:
+            raise ValueError("COS SDK source archive CRC mismatch")
+        for name, checksum in COS_SDK_SOURCE_MEMBERS.items():
+            if hashlib.sha256(archive.read(name)).hexdigest() != checksum:
+                raise ValueError("COS SDK source member mismatch")
+    directory.mkdir(parents=True, exist_ok=False)
+    records = []
+    for name, url, checksum in COS_SDK_LEGAL:
+        raw = download(url)
+        if hashlib.sha256(raw).hexdigest() != checksum:
+            raise ValueError("COS SDK legal text checksum mismatch")
+        (directory / name).write_bytes(raw)
+        records.append({"name": name, "url": url, "sha256": checksum, "bytes": len(raw)})
+    (directory / "source-verification.json").write_text(json.dumps({
+        "coordinate": f"com.qcloud:cos_api:{version}",
+        "upstreamTag": "v" + version, "upstreamCommit": COS_SDK_COMMIT,
+        "pomSHA256": COS_SDK_POM_SHA256, "sourceArchiveSHA256": COS_SDK_SOURCES_SHA256,
+        "verifiedUpstreamSourceMembers": COS_SDK_SOURCE_MEMBERS,
+        "materials": records,
+        "scope": "Original MIT root license and Apache-2.0 text for files with explicit upstream notices; preserve the source JAR and each original notice.",
+    }, indent=2), encoding="utf-8")
+
+
 def collect(server, web, output):
     output.mkdir(parents=True, exist_ok=False)
     inventory = {}
@@ -242,14 +337,7 @@ def collect(server, web, output):
                 continue
             directory = output / "java-notices" / Path(member).name
             with zipfile.ZipFile(io.BytesIO(app.read(member))) as library:
-                for notice in library.namelist():
-                    if notice.endswith("/") or not any(word in Path(notice).name.upper() for word in ("LICENSE", "NOTICE", "COPYING", "COPYRIGHT")):
-                        continue
-                    if ".." in Path(notice).parts or notice.startswith("/"):
-                        raise ValueError("Unsafe Java notice path")
-                    target = directory / notice
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    target.write_bytes(library.read(notice))
+                collect_java_notices(library, directory)
     # Include all upstream runtime source jars, POMs and their packaged license/NOTICE files.
     java_output = output / "java"
     java_output.mkdir()
@@ -260,7 +348,8 @@ def collect(server, web, output):
         base = f"https://repo.maven.apache.org/maven2/{group.replace('.', '/')}/{name}/{version}/{name}-{version}"
         directory = java_output / group / name / version
         directory.mkdir(parents=True, exist_ok=True)
-        (directory / f"{name}-{version}.pom").write_bytes(download(base + ".pom"))
+        pom = download(base + ".pom")
+        (directory / f"{name}-{version}.pom").write_bytes(pom)
         # A few metadata-only components have no runtime code/source archive.
         if component.get("type") != "library":
             return
@@ -270,13 +359,17 @@ def collect(server, web, output):
             if error.code != 404:
                 raise
             licenses = json.dumps(component.get("licenses", []))
-            if not licenses or any(x in licenses for x in ("GPL", "MPL", "EPL", "CDDL", "General Public License")):
+            if ((group, name) == ("com.qcloud", "cos_api") or not licenses
+                    or any(x in licenses for x in ("GPL", "MPL", "EPL", "CDDL", "General Public License"))):
                 raise ValueError(f"Required source archive unavailable: {name}") from error
             return
         with zipfile.ZipFile(io.BytesIO(sources)) as archive:
             if not archive.namelist():
                 raise ValueError("Empty Java source archive")
         (directory / f"{name}-{version}-sources.jar").write_bytes(sources)
+        if (group, name) == ("com.qcloud", "cos_api"):
+            collect_cos_sdk_legal(version, pom, sources,
+                                  output / "java-notices" / f"{name}-{version}.jar" / "upstream")
     components = {(c.get("group"), c["name"], c["version"]): c for c in sbom["components"]}
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(java_component, components.values()))
