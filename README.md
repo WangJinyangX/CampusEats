@@ -8,7 +8,7 @@ CampusEats 面向校园点餐与食堂店铺管理：学生可以跨店选餐、
 
 它解决的是多店重复下单、优惠与费用难以核对、履约和售后分散的问题。当前定位为个人开发、学习和本机演示，默认监听回环地址，付款与退款使用模拟渠道。微信、腾讯云和多实例适配已有代码，真实商户、云端生产和小程序真机仍需单独验收。
 
-**版本说明：** 首次部署请从正式发布页选择一个确切应用版本，不混用其他版本的源码、镜像或附件。应用版本以 Git 标签和同一 Release 的制品摘要为准；两端私有前端包与小程序版本为 1.2.0，Java 内部构建元数据沿用 1.1.1，数据库迁移为 Flyway V25。[最新正式版](https://github.com/WangJinyangX/CampusEats/releases/latest) · [变更记录](CHANGELOG.md) · [版本验收记录](docs/verification/current.md)
+**版本说明：** 当前正式版为 [v1.2.3](https://github.com/WangJinyangX/CampusEats/releases/tag/v1.2.3)，已验证公开镜像匿名拉取、README 全新部署和合成业务。首次部署请从正式发布页选择一个确切应用版本，不混用其他版本的源码、镜像或附件。应用版本以 Git 标签和同一 Release 的制品摘要为准；两端私有前端包与小程序版本为 1.2.0，Java 内部构建元数据沿用 1.1.1，数据库迁移为 Flyway V25。[最新正式版](https://github.com/WangJinyangX/CampusEats/releases/latest) · [变更记录](CHANGELOG.md) · [版本验收记录](docs/verification/current.md)
 
 ## 可以完成什么
 
@@ -98,7 +98,7 @@ docker @composeArgs up -d --no-build --wait --wait-timeout 300
 
 公开应用镜像可匿名拉取，部署配置使用完整摘要。MySQL 和 Redis 由 Compose 按同版配方在本地构建，首次构建需访问 Docker Hub、Alpine 和 Oracle 下载源。
 
-[所选正式版本的 Release](https://github.com/WangJinyangX/CampusEats/releases) 提供镜像摘要、运行时对应源码、发布清单、验收回执和 SHA-256 校验文件。GitHub Actions 的 7 天保留期仅适用于临时制品。到期后仍可拉取 GHCR 公开镜像、下载 Release 附件和启动本机已有容器。
+[所选正式版本的 Release](https://github.com/WangJinyangX/CampusEats/releases) 提供应用镜像摘要及本版对应源码、发布清单和校验值；[版本验收记录](docs/verification/current.md) 链接实际发布和验证运行。GitHub Actions 的 7 天保留期仅适用于临时制品。到期后仍可拉取 GHCR 公开镜像、下载 Release 附件和启动本机已有容器。
 
 ### 从源码构建 Docker 镜像
 

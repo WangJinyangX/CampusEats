@@ -4,6 +4,23 @@
 
 全新部署使用同版源码和应用镜像。[最新正式版](https://github.com/WangJinyangX/CampusEats/releases/latest) · [启动与升级](../platform-deployment.md)
 
+## v1.2.3 · 工程迁移与客户端、运行依赖补丁
+
+2026-12-23 发布 [v1.2.3](https://github.com/WangJinyangX/CampusEats/releases/tag/v1.2.3)，标签、发布清单和应用镜像对应提交 [`306fd23`](https://github.com/WangJinyangX/CampusEats/commit/306fd2305d6de954d245ce09215a48ac2be679d7)。Flyway 保持 V25，前端与小程序内部构建版本沿用 1.2.0，Java 内部构建元数据沿用 1.1.1。v1.2.2 为未公开候选，本版包含其工程迁移和后续修复。[变更记录](../../CHANGELOG.md#v123--客户端与运行依赖补丁)
+
+| 范围 | 本版已完成的验证 |
+| --- | --- |
+| 源码与 CI | [主线 Verify](https://github.com/WangJinyangX/CampusEats/actions/runs/51274160785)、[主线 Security](https://github.com/WangJinyangX/CampusEats/actions/runs/51274160808)、[标签 Verify](https://github.com/WangJinyangX/CampusEats/actions/runs/51291286426) 和 [标签 Security](https://github.com/WangJinyangX/CampusEats/actions/runs/51291286288) 均通过。最终主线验证记录 377 项 Java 测试通过；浏览器旅程、WebSocket、渠道异常、多实例和独立恢复检查通过。 |
+| 安全与交付 | 同次主线 CI 的四镜像系统包及 Java 依赖共五项扫描、客户端依赖审计通过。应用对应源码和完整匹配的许可材料随制品校验；不将扫描通过等同于不存在所有安全风险。 |
+| 公开制品 | [镜像推广](https://github.com/WangJinyangX/CampusEats/actions/runs/51297936068) 从已验证制品发布 Server、Web，没有重新构建。匿名取得正式标签源码、两个完整 Release 附件和两应用镜像，实际核对文件 SHA-256、镜像配置与解压层顺序。完整镜像引用及附件校验值见 [Release](https://github.com/WangJinyangX/CampusEats/releases/tag/v1.2.3)。 |
+| README 全新安装 | Windows Docker Desktop / Linux amd64，按正式标签 README 使用公开应用镜像、独立空卷和按本版配方本地构建的 MySQL/Redis（正常构建复用依赖缓存），四服务健康。MySQL 8.4.13.1、Redis 7.4.12 及本版固定补丁包实际核对通过。宿主规定的冒烟脚本、真实浏览器 3 项（H5 首页、后台登录、工作台导航）、正常合成业务 11 项通过，涵盖权限、跨校区结算、模拟支付、自取核销、部分退款和评价。 |
+| 恢复与冷启动 | 正式候选在独立合成环境中通过 69 表完整计数/校验和及非空合成媒体的备份和独立恢复核对；数据库冷启动、Redis 合成标识持久化，以及应用冷启动后的正常合成登录、只读业务复核通过；后台任务仅产生预期的追加记录。 |
+| 已有本机环境 | 在保护原卷、原网络、端口和配置的前提下，完成原数据冷备与独立物理恢复、逻辑备份与隔离恢复。日常 MySQL、Redis 换用同批 CI 的固定镜像，真实启动、正常停止并冷启动复验，69 表、25 项迁移与 Redis 基线一致，原上传文件逐项摘要一致。Server、Web 按公开镜像摘要重新创建并保持未启动，避免原业务的演示初始化与定时任务自动写入。原日常业务没有在本轮实际执行；最终应用业务结论来自上述独立合成环境。 |
+
+本版公开附带 `release-manifest.json` 和 `runtime-sources.tar.gz`，均已完整匿名下载并核对 SHA-256。正式应用镜像的公开传输层压缩表示与 CI 归档可以不同，实际配置和有序解压层指纹已确认一致。日常 Redis 检查针对原环境该次实际数据状态，并不等于任意非空 Redis 实例的迁移证明。
+
+日常数据恢复和更新不等同于开放业务流量。真实付款/退款、微信身份与通知、腾讯云服务、云端生产容量、多实例生产接入和小程序真机仍需单独验收；写入式业务回归使用独立合成数据与模拟渠道。
+
 ## v1.2.1 · MySQL 安全更新
 
 2026-12-14 发布 v1.2.1，标签与公开应用镜像对应提交 [`895e52a`](https://github.com/WangJinyangX/CampusEats/commit/895e52aaf3ea593303454377d16665f03a31c036)。Flyway 保持 V25，前端与小程序构建版本沿用 1.2.0，Java 构建元数据沿用 1.1.1。[变更记录](../../CHANGELOG.md#v121--mysql-安全更新)
