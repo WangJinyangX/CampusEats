@@ -12,6 +12,12 @@ function Invoke-NativeFileTransfer {
   $capture = $PSCmdlet.ParameterSetName -eq 'Capture'
   $start = [Diagnostics.ProcessStartInfo]::new()
   $start.FileName = $Executable
+  # ProcessStartInfo inherits the .NET directory, not PowerShell's Push-Location.
+  $location = Get-Location
+  if ($location.Provider.Name -ne 'FileSystem' -or !(Test-Path -LiteralPath $location.ProviderPath -PathType Container)) {
+    throw 'Native file transfer requires an existing filesystem working directory.'
+  }
+  $start.WorkingDirectory = $location.ProviderPath
   $start.UseShellExecute = $false
   $start.CreateNoWindow = $true
   $start.RedirectStandardInput = $true
