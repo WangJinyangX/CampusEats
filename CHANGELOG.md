@@ -2,9 +2,10 @@
 
 正式版本使用语义化标签，首个版本为 `v1.0.0`；源码提交 SHA 和同次成功 CI 制品用于精确识别构建。实际运行实例以镜像内容摘要、revision 与发布回执为准，验证入口见[当前版本记录](docs/verification/current.md)。
 
-## v1.2.3 · 客户端 CSS 编译依赖补丁
+## v1.2.3 · 客户端与运行依赖补丁
 
 - 将客户端已覆盖的 postcss-selector-parser 更新到 7.1.8，保持 uni-app 工具链版本及依赖审计标准不变；验证 H5、小程序和正常 CSS Modules 作用域转换。
+- Spring Boot 升级至同维护线 4.1.4，使用其更新后的 Jackson 与 Tomcat 依赖管理；同时更新 MySQL 镜像的 Oracle Linux shadow-utils 安全补丁及匹配的已签名源 RPM 记录。
 - 包含 v1.2.2 工程迁移的全部变更。v1.2.2 候选未公开发布；正式交付以通过完整检查的版本及实际镜像摘要为准。
 
 ## v1.2.2 · 工程治理与运行依赖更新

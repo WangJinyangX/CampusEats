@@ -16,6 +16,8 @@ ADD --checksum=sha256:5579ae3da5b244281b45bdadae34e90a15c37d62cd511f18f8947d7e94
 
 ADD --checksum=sha256:46e49c6929cef1aeef2bb18c03b5ff91a942b31b2d244d8b3bf9b273f4e96ef7 https://yum.oracle.com/repo/OracleLinux/OL9/baseos/latest/x86_64/getPackage/sqlite-libs-3.34.1-13.el9_9.x86_64.rpm /runtime-rpms/sqlite-libs-3.34.1-13.el9_9.x86_64.rpm
 
+ADD --checksum=sha256:d84d02ea8fb14cbf44ae2b1d559930388fbae0eb1a152d860084136b90eb9010 https://yum.oracle.com/repo/OracleLinux/OL9/baseos/latest/x86_64/getPackage/shadow-utils-4.9-17.el9_9.1.x86_64.rpm /runtime-rpms/shadow-utils-4.9-17.el9_9.1.x86_64.rpm
+
 FROM mysql:8.4.13.1@sha256:32e5836cf9530d670b55a27114f647c7d6bca27efacb87b47f83b41e7362c378
 ARG SOURCE_REVISION=unknown
 LABEL org.opencontainers.image.revision=$SOURCE_REVISION
