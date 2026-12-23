@@ -38,7 +38,7 @@ $random = $null
 
 然后执行首页[拉取预构建应用镜像](../README.md#拉取预构建应用镜像)的依赖构建、应用拉取及四服务启动命令。不要对这个镜像环境调用会重新构建应用的 `start.ps1`。MySQL/Redis 的本地镜像标签与默认源码环境分开；它们需要按当前 Dockerfile 下载固定基础镜像与安全补丁，不能用任意同名第三方镜像替代。
 
-Release 提供两个应用镜像的摘要、运行时对应源码、发布清单、验收回执及 SHA-256 校验文件。公开镜像验收使用同一次 CI 制品中的 MySQL 和 Redis。首次演示按标签内的 Dockerfile 构建这两个配套镜像，需访问 Docker Hub、Alpine 和 Oracle 下载源。若改用源码构建，按[源码 Docker 路线](#source-start)使用独立项目 `campuseats-source-demo` 和端口 `28105`。[版本验收记录](verification/current.md)
+Release 提供两个应用镜像的摘要、运行时对应源码、发布清单和校验值，具体附件以所选版本为准；验收运行见[版本验收记录](verification/current.md)。公开应用镜像来自同一次已验收 CI 制品。首次演示按标签内的 Dockerfile 构建 MySQL 和 Redis 两个配套镜像，需访问 Docker Hub、Alpine 和 Oracle 下载源；v1.2.3 已按此标准路线完成本机全新部署。若改用源码构建，按[源码 Docker 路线](#source-start)使用独立项目 `campuseats-source-demo` 和端口 `28105`。[版本验收记录](verification/current.md)
 
 四服务健康后访问 `http://127.0.0.1:28104/` 和 `/admin/`。平台账号为 `admin`，初始口令在受保护配置的 `DEMO_ADMIN_PASSWORD` 中；本路线不生成 `demo-credentials.txt`，不要将环境文件或凭据截图提交。重启继续使用原配置，不重新生成数据库口令。其他 demo 员工的首次密码与改密要求见[演示账号](operations.md#演示账号)。
 
@@ -117,7 +117,7 @@ $random = $null
 
 CI 在同一镜像上完成浏览器回归、独立恢复和安全扫描。主线推送触发的验证成功后，[工作流](../.github/workflows/verify.yml)将四服务部署包 `release-<完整提交SHA>` 保留 7 天。下载时指定成功的运行编号、来源 SHA 和 CI 日志中的 `RELEASE_MANIFEST_SHA256`，不选择名称相似的包或失败批次。
 
-到期后无法再从该次 Actions 运行下载完整部署包。已有容器用 `docker compose start --wait --wait-timeout 300` 启动，无需重新下载。GHCR 公开镜像和 Release 附件独立分发。新环境可按[项目首页](../README.md#启动)部署同版应用。升级脚本仍需完整的四服务制品。
+到期后无法再从该次 Actions 运行下载完整部署包。已有容器用 `docker compose start --wait --wait-timeout 300` 启动，无需重新下载。若日常环境已固定 Server/Web 的公开 GHCR 摘要与同版 CI 配套依赖镜像 ID，也沿用该项目和配置启动既有容器，不调用会重新构建应用的 `start.ps1`。启动会恢复该配置的业务任务；需要保护既有数据时保持应用停止，先完成恢复和升级检查。GHCR 公开镜像和 Release 附件独立分发。新环境可按[项目首页](../README.md#启动)部署同版应用。升级脚本仍需完整的四服务制品。
 
 `release.ps1` 的应用发布阶段要求现有 MySQL/Redis 内容身份已匹配该制品。依赖镜像变化时，先按本节后续的原数据指纹、独立恢复和依赖替换流程处理。不能用 `-Initialize` 绕过已有数据库的升级要求。
 
