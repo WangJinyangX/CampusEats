@@ -1,4 +1,7 @@
 import hashlib
+import io
+import zipfile
+import warnings
 import importlib.util
 import json
 import re
@@ -20,6 +23,101 @@ class SourceCollectionTest(unittest.TestCase):
         root = Path(__file__).parents[2] / ".local"
         root.mkdir(exist_ok=True)
         self.output = Path(tempfile.mkdtemp(prefix="image-sources-test-", dir=root))
+
+    def test_java_notices_keep_real_text_without_copying_program_members(self):
+        original = {
+            "META-INF/LICENSE": b"License text\n",
+            "META-INF/NOTICE.txt": b"Original notice\r\n",
+            "META-INF/COPYING": b"Copying terms\n",
+            "META-INF/COPYRIGHT.md": b"Copyright holders\n",
+            "META-INF/FastDoubleParser-LICENSE": b"Dependency notice\n",
+            "META-INF/swagger-ui-bundle.js.LICENSE.txt": b"Bundled dependencies\n",
+            "META-INF/LICENCE": "Licence — author\n".encode("utf-8"),
+        }
+        non_notices = {
+            "org/example/LicenseGuard.class": b"\xca\xfe\xba\xbe",
+            "org/example/NOTICE.class": b"\xca\xfe\xba\xbe",
+            "org/example/Notice.java": b"public class Notice {}",
+            "org/example/SPUserNotice.xsb": b"\x00binary resource",
+            "org/example/NOTICE.js": b"const notice = 1;",
+            "META-INF/LICENSE.txt.binary": b"\x00binary pretending to be legal text",
+            "META-INF/LICENSE.invalid": b"\xff\xfe",
+            "META-INF/NOTICE.empty": b"\n",
+            "META-INF/LICENSE.del": b"text\x7f",
+            "META-INF/NOTICE.c1": "text\u0085".encode("utf-8"),
+        }
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as library:
+            for name, body in (original | non_notices).items():
+                library.writestr(name, body)
+        with zipfile.ZipFile(archive) as library:
+            collector.collect_java_notices(library, self.output)
+            # Source library members themselves are not modified or discarded.
+            self.assertEqual({name: library.read(name) for name in library.namelist()}, original | non_notices)
+        actual = {path.relative_to(self.output).as_posix(): path.read_bytes()
+                  for path in self.output.rglob("*") if path.is_file()}
+        self.assertEqual(actual, original)
+
+    def test_java_notice_destinations_are_unique_and_cross_platform(self):
+        examples = (
+            ("duplicate", ("META-INF/LICENSE", "META-INF/LICENSE"), "Duplicate"),
+            ("case", ("META-INF/NOTICE", "META-INF/notice"), "Conflicting"),
+            ("directory-case", ("META-INF/LICENSE", "meta-inf/NOTICE"), "Conflicting"),
+            ("reserved", ("META-INF/CON/LICENSE",), "Unsafe"),
+            ("unavailable", ("META-INF/NOTICE.txt ",), "Unsafe"),
+        )
+        for label, names, message in examples:
+            with self.subTest(label=label):
+                archive = io.BytesIO()
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", UserWarning)
+                    with zipfile.ZipFile(archive, "w") as library:
+                        for name in names:
+                            library.writestr(name, b"Legal text")
+                with zipfile.ZipFile(archive) as library, self.assertRaisesRegex(ValueError, message):
+                    collector.collect_java_notices(library, self.output / label)
+        target = self.output / "existing"
+        target.mkdir()
+        (target / "LICENSE").write_bytes(b"Original protected text")
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as library:
+            library.writestr("LICENSE", b"New text")
+        with zipfile.ZipFile(archive) as library, self.assertRaises(FileExistsError):
+            collector.collect_java_notices(library, target)
+        self.assertEqual((target / "LICENSE").read_bytes(), b"Original protected text")
+
+    def test_cos_sdk_legal_materials_bind_exact_reviewed_source_and_keep_both_licenses(self):
+        pom = b"fixed POM"
+        source_member = b"// Licensed under the Apache License, Version 2.0"
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as z:
+            z.writestr("example.java", source_member)
+        sources = archive.getvalue()
+        root_license = b"MIT License fixture"
+        apache = b"Apache License fixture"
+        checksum = lambda b: hashlib.sha256(b).hexdigest()
+        pinned = (("LICENSE.cos-sdk", "https://example.invalid/root", checksum(root_license)),
+                  ("LICENSE-Apache-2.0.txt", "https://example.invalid/apache", checksum(apache)))
+        with patch.multiple(collector, COS_SDK_POM_SHA256=checksum(pom),
+                            COS_SDK_SOURCES_SHA256=checksum(sources),
+                            COS_SDK_SOURCE_MEMBERS={"example.java": checksum(source_member)},
+                            COS_SDK_LEGAL=pinned):
+            with patch.object(collector, "download", side_effect=[root_license, apache]) as fetch:
+                target = self.output / "legal"
+                collector.collect_cos_sdk_legal(collector.COS_SDK_VERSION, pom, sources, target)
+                self.assertEqual((target / "LICENSE.cos-sdk").read_bytes(), root_license)
+                self.assertEqual((target / "LICENSE-Apache-2.0.txt").read_bytes(), apache)
+                record = json.loads((target / "source-verification.json").read_text(encoding="utf-8"))
+                self.assertEqual(record["sourceArchiveSHA256"], checksum(sources))
+                self.assertEqual([x["sha256"] for x in record["materials"]], [checksum(root_license), checksum(apache)])
+                self.assertEqual(fetch.call_count, 2)
+            with patch.object(collector, "download") as fetch:
+                with self.assertRaisesRegex(ValueError, "corresponding source changed"):
+                    collector.collect_cos_sdk_legal(collector.COS_SDK_VERSION, pom, b"different", self.output / "bad")
+                fetch.assert_not_called()
+            with patch.object(collector, "download", return_value=b"changed legal text"):
+                with self.assertRaisesRegex(ValueError, "legal text checksum mismatch"):
+                    collector.collect_cos_sdk_legal(collector.COS_SDK_VERSION, pom, sources, self.output / "corrupt")
 
     def test_current_dockerfile_inventory_binds_all_service_recipe_paths(self):
         root = Path(__file__).parents[2]
