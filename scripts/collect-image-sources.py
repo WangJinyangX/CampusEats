@@ -152,34 +152,35 @@ def apk_records(data):
     return records
 
 
-# Alpine's v3.24 cache did not yet contain the source for this exact packaged
-# recipe. The recipe itself declares this original upstream archive. Keep the
-# source choice narrowly bound to the immutable recipe and declared checksum.
+# Keep the exact, original corresponding source available independently of
+# cache availability; it remains separately licensed. The immutable recipe
+# and all other source/patch files still use the original collection path.
 APK_TOOLS_3015_SOURCE_SHA512 = (
     "e9e386d41107cd06a4e43e5c5506f4b481a13a6fafbd41156c76e642a010bd8ebb"
     "50bfe2968261f9daf5dfd9bde9d2805382e422f48e759cbc1cf581b832b429"
 )
-APK_TOOLS_3015_UPSTREAM = (
-    "https://gitlab.alpinelinux.org/alpine/apk-tools/-/archive/v3.0.15/apk-tools-v3.0.15.tar.gz"
-)
+APK_TOOLS_3015_MATERIAL = (Path(__file__).resolve().parents[1] / "deploy" / "source-materials"
+                           / "alpine" / "apk-tools-3.0.15" / "apk-tools-v3.0.15.tar.gz")
 
 
 def download_aport_source(origin, commit, branch, name, expected, apkbuild):
-    try:
+    if (origin, commit, branch, name) != (
+        "apk-tools", "5c47f49251ba1169ace7b87cb772edd667668e90", "v3.24", "apk-tools-v3.0.15.tar.gz",
+    ):
         return download(f"https://distfiles.alpinelinux.org/distfiles/{branch}/{name}?download=1")
-    except urllib.error.HTTPError as error:
-        if (error.code != 404 or origin != "apk-tools" or branch != "v3.24"
-                or commit != "5c47f49251ba1169ace7b87cb772edd667668e90"
-                or name != "apk-tools-v3.0.15.tar.gz" or expected != APK_TOOLS_3015_SOURCE_SHA512
-                or re.findall(r"(?m)^pkgver=(.*)$", apkbuild) != ["3.0.15"]
-                or re.findall(r"(?m)^pkgrel=(.*)$", apkbuild) != ["0"]
-                or 'source="https://gitlab.alpinelinux.org/alpine/apk-tools/-/archive/v$pkgver/apk-tools-v$pkgver.tar.gz'
-                not in apkbuild.splitlines()):
-            raise
-        print("Alpine distfiles returned 404 for the exact apk-tools 3.0.15-r0 source; using its declared upstream archive", flush=True)
-        # The caller still checks the complete returned bytes against the original
-        # immutable APKBUILD SHA-512, exactly as for the primary cache.
-        return download(APK_TOOLS_3015_UPSTREAM)
+    if (expected != APK_TOOLS_3015_SOURCE_SHA512
+            or re.findall(r"(?m)^pkgver=(.*)$", apkbuild) != ["3.0.15"]
+            or re.findall(r"(?m)^pkgrel=(.*)$", apkbuild) != ["0"]
+            or 'source="https://gitlab.alpinelinux.org/alpine/apk-tools/-/archive/v$pkgver/apk-tools-v$pkgver.tar.gz'
+            not in apkbuild.splitlines()):
+        raise ValueError("Exact apk-tools source recipe identity differs")
+    if not APK_TOOLS_3015_MATERIAL.is_file() or APK_TOOLS_3015_MATERIAL.is_symlink():
+        raise ValueError("Exact apk-tools source material missing or not a regular file")
+    source = APK_TOOLS_3015_MATERIAL.read_bytes()
+    if hashlib.sha512(source).hexdigest() != expected:
+        raise ValueError("Exact apk-tools source material checksum mismatch")
+    # The caller independently checks the same original SHA-512 after writing.
+    return source
 
 
 def collect_aport(item, output, branch):
