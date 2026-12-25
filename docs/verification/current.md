@@ -23,6 +23,10 @@
 
 日常数据恢复和更新不等同于开放业务流量。真实付款/退款、微信身份与通知、腾讯云服务、云端生产容量、多实例生产接入和小程序真机仍需单独验收；写入式业务回归使用独立合成数据与模拟渠道。
 
+### 发布后的直接启动复验（2026-12-24）
+
+在原有非生产日常环境中用 Compose 直接启动保留的四服务，两轮均健康并完成 H5 首页、员工端页面及匿名只读接口检查；未授权匿名订单接口按预期拒绝。每轮正常停止后，69 张 MySQL 表的原逻辑行摘要、Flyway V25 与原上传文件摘要保持一致。Redis 的匿名接口限流键依照原 TTL 自然到期，最终恢复原逻辑键空间，持久化状态正常。未使用真实业务数据执行下单、退款或其他写入式回归，未调用真实付款或通知渠道。该复验不代表 MySQL 物理元数据逐字节不变，亦不代表当前容器仍在运行；验收后恢复原停机状态。正式 Server 与 Web 镜像不变，没有重新发布。
+
 ### 发布后的主线交付维护（未另行发布）
 
 2026-12-23，[#13](https://github.com/WangJinyangX/CampusEats/pull/13) 与 [#14](https://github.com/WangJinyangX/CampusEats/pull/14) 修复后续主线对应源码获取与归档：对不可变配方中的 Alpine `apk-tools` 3.0.15-r0 固定保留[上游原始源码与许可](../../deploy/source-materials/alpine/apk-tools-3.0.15/README.md)，继续校验原 SHA-512，保留其它源文件、补丁和许可证的收集与校验要求。原始材料不进入应用镜像。
@@ -30,6 +34,8 @@
 主线提交 [`f27937f`](https://github.com/WangJinyangX/CampusEats/commit/f27937f289079d397f9b521e5d5878bfb7827f2b) 的 [Verify](https://github.com/WangJinyangX/CampusEats/actions/runs/51349457539) 和 [Security](https://github.com/WangJinyangX/CampusEats/actions/runs/51349457519) 均通过，共 7 项检查。Maven、前端构建、浏览器流程、独立备份恢复、四服务镜像扫描、对应源码收集（包含该配方的两个源文件）、已测试扫描镜像导出和 CI 制品上传均实际成功。
 
 这仅是发布后的主线交付工具维护结果；不替换 v1.2.3 正式来源提交 `306fd23`、已发布附件或镜像，不代表再次发布、实际日常业务启动或生产流量验证。正式版全新安装、合成业务和已有环境升级仍以上方对应版本的证据为准。
+
+随后对照 [v1.2.3 原发布构建日志](https://github.com/WangJinyangX/CampusEats/actions/runs/51274160785/job/158386358678)，确认 Maven 构建阶段当时解析到的 Docker 官方镜像索引为 `sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320`；官方 Registry 的对应 Linux/amd64 manifest 为 `sha256:80034909d9a9f0b89d3d2c583f07f3b7650309bc4e6b886ad5b860b9e1bfa439`。现行源码中的后端 Dockerfile 固定这一原构建索引，防止后续浮动标签变化引入不经审查的构建工具链；运行阶段基础镜像和正式 v1.2.3 Release、标签及已发布制品不修改。此项仅证明构建基底身份固定，不声称整个应用构建已实现逐字节可复现。
 
 ## v1.2.1 · MySQL 安全更新
 
@@ -117,7 +123,7 @@
 | 源码与构建 | 361 项后端、96 项浏览器测试、双实例、独立恢复和四镜像扫描通过。[master CI](https://github.com/WangJinyangX/CampusEats/actions/runs/46819254929) · [Tag CI](https://github.com/WangJinyangX/CampusEats/actions/runs/46823745767) |
 | 安全与质量 | master 和 Tag 安全检查通过。2026-12-02 复核 CodeQL、Dependabot 和秘密扫描的未解决告警均为 0，保留既有审阅处置。两个公开摘要与日常 MySQL、Redis 内容摘要使用 Trivy 0.76.0 复扫，五项 OS/JAR 门禁发现数均为 0。[master 安全检查](https://github.com/WangJinyangX/CampusEats/actions/runs/46819254922) · [Tag 安全检查](https://github.com/WangJinyangX/CampusEats/actions/runs/46823745665) · [审阅范围](../security-review.md) |
 | 公开镜像 | Java 和 Web 按摘要匿名拉取，配置摘要和解压层与 CI 制品相符。在独立空测试卷上通过首次初始化、默认店铺模拟支付及自取核销。浏览器另实测跨校区合单、配送、自取及分次模拟退款，订单变价触发重新报价，越权请求被拒绝。[镜像推广](https://github.com/WangJinyangX/CampusEats/actions/runs/46824909001) · [验证附件](https://github.com/WangJinyangX/CampusEats/releases/download/v1.1.3/campuseats-v1.1.3-verification.json) |
-| 源码首次启动 | 在 Windows Docker Desktop / WSL2 独立环境重新克隆 v1.1.3，构建四个 `linux/amd64` 镜像，从空卷初始化并通过冒烟和默认店铺首单验收。[源码 Docker 启动步骤](../../README.md#从源码构建-docker-镜像) |
+| 源码首次启动 | 在 Windows Docker Desktop / WSL2 独立环境重新克隆 v1.1.3，构建四个 `linux/amd64` 镜像，从空卷初始化并通过冒烟和默认店铺首单验收。[v1.1.3 源码 Docker 启动步骤](https://github.com/WangJinyangX/CampusEats/blob/v1.1.3/README.md#从源码构建-docker-镜像) |
 
 ## v1.1.2 · Web 安全补丁
 
