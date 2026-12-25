@@ -8,7 +8,7 @@
 
 ## 从 GHCR 首次部署
 
-这一路线用于全新独立演示。从同一个版本取得源码和 Java、Web 的镜像摘要。确认端口 `28104` 与 Compose 项目名 `campuseats-ghcr-demo` 可用，再在项目根目录的 PowerShell 7 中生成配置。[源码克隆命令](../README.md#配置) · [正式版本列表](https://github.com/WangJinyangX/CampusEats/releases)
+这一路线用于全新独立演示。从同一个版本取得源码和 Java、Web 的镜像摘要。使用其他正式版本时，按该标签内的 README 克隆，并核对该版本的镜像和部署布局。确认端口 `28104` 与 Compose 项目名 `campuseats-ghcr-demo` 可用，再在项目根目录的 PowerShell 7 中生成配置。[推荐正式版的克隆命令](../README.md#配置) · [正式版本列表](https://github.com/WangJinyangX/CampusEats/releases)
 
 ```powershell
 . ./scripts/secure-files.ps1
@@ -67,7 +67,34 @@ $random = $null
 
 此配置使用独立项目名、端口、镜像标签和数据卷，可以与使用默认项目名 `campuseats-v1` 的部署并存。更换端口时同时更新 `WEB_PORT` 和 `ALLOWED_ORIGINS`。
 
-配置完成后，按首页[从源码构建 Docker 镜像](../README.md#从源码构建-docker-镜像)启动四个服务。后续升级继续指定 `campuseats-source-demo` 和原环境文件，见[源码环境升级](#源码环境升级)。
+配置完成后，从同一个源码检出根目录逐条执行（前一条失败时停止，不混用其他版本镜像或目录）：
+
+```powershell
+$composeArgs = @('compose', '--env-file', '.env', '-p', 'campuseats-source-demo')
+$revision = git rev-parse HEAD
+if ($LASTEXITCODE -ne 0) { throw '无法确定源码提交。' }
+docker @composeArgs config --quiet
+if ($LASTEXITCODE -ne 0) { throw '配置检查失败。' }
+docker @composeArgs build --pull mysql redis
+if ($LASTEXITCODE -ne 0) { throw '配套镜像构建失败。' }
+docker @composeArgs build --pull --build-arg "SOURCE_REVISION=$revision" server
+if ($LASTEXITCODE -ne 0) { throw 'Server 镜像构建失败。' }
+docker buildx build --load --pull --build-arg "SOURCE_REVISION=$revision" -f deploy/docker/web.Dockerfile -t campuseats-web:source-demo .
+if ($LASTEXITCODE -ne 0) { throw 'Web 镜像构建失败。' }
+docker @composeArgs up -d --no-build --wait --wait-timeout 300
+if ($LASTEXITCODE -ne 0) { throw '服务未全部就绪。' }
+```
+
+首次需要访问基础镜像、Alpine、Oracle 补丁来源、Maven 与 npm。四服务健康后访问用户端 `http://127.0.0.1:28105/`、员工端 `http://127.0.0.1:28105/admin/`。查看状态、日志和冒烟时继续使用同一项目和端口：
+
+```powershell
+docker @composeArgs ps
+docker @composeArgs logs --tail 100 server web
+pwsh -NoProfile -File ./scripts/smoke.ps1 -BaseUrl http://127.0.0.1:28105
+docker @composeArgs stop --timeout 60
+```
+
+正常停止保留业务卷。后续升级继续指定 `campuseats-source-demo` 和原环境文件，见[源码环境升级](#源码环境升级)。已采用的 CI 制品环境不得由该命令覆盖。
 
 ## GHCR 演示升级
 

@@ -4,238 +4,153 @@
 [![Release](https://img.shields.io/github/v/release/WangJinyangX/CampusEats)](https://github.com/WangJinyangX/CampusEats/releases/latest)
 [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-CampusEats 面向校园点餐与食堂店铺管理：学生可以跨店选餐、合并报价和付款，各店分别备餐，再按订单选择校园配送或到店自取；员工在各自权限内处理履约、售后和经营核对。
+CampusEats 是面向高校食堂与校园商户的多校区点餐应用。学生可以在不同校区、不同店铺选餐，统一购物车结算，再由各店独立安排备餐、配送或到店自取，按订单和商品处理售后退款。店铺和平台通过分角色工作台管理商品、履约、异常和账务。
 
-它解决的是多店重复下单、优惠与费用难以核对、履约和售后分散的问题。当前定位为个人开发、学习和本机演示，默认监听回环地址，付款与退款使用模拟渠道。微信、腾讯云和多实例适配已有代码，真实商户、云端生产和小程序真机仍需单独验收。
-
-**版本说明：** 当前正式版为 [v1.2.3](https://github.com/WangJinyangX/CampusEats/releases/tag/v1.2.3)，已验证公开镜像匿名拉取、README 全新部署和合成业务。首次部署请从正式发布页选择一个确切应用版本，不混用其他版本的源码、镜像或附件。应用版本以 Git 标签和同一 Release 的制品摘要为准；两端私有前端包与小程序版本为 1.2.0，Java 内部构建元数据沿用 1.1.1，数据库迁移为 Flyway V25。[最新正式版](https://github.com/WangJinyangX/CampusEats/releases/latest) · [变更记录](CHANGELOG.md) · [版本验收记录](docs/verification/current.md)
+**推荐体验 [v1.2.3 正式版](https://github.com/WangJinyangX/CampusEats/releases/tag/v1.2.3)**：公开 Server/Web 镜像已完成匿名拉取、独立空卷安装和合成业务验收。默认使用模拟支付、退款及本机演示，不发生真实扣款。
 
 ## 可以完成什么
 
-| 使用者 | 操作与结果 |
+| 角色 | 核心流程 |
 | --- | --- |
-| 点餐用户 | 按营业状态、库存和价格选餐。按店选配送或自取，核对各店费用或报价差额后模拟付款，查看订单、消息与按商品退款的结果 |
-| 店长 | 维护本店的商品、配额、营业配置、优惠和取餐点，处理履约与售后，查看经营报表 |
-| 店铺运营员 | 处理本店接单、备餐、配送安排、自取码核销和职责范围内的售后 |
-| 配送员 | 在所属校区领取或接受任务，完成取餐与送达；订单字段和后续访问随权限及履约状态收敛 |
-| 平台管理员 | 管理校区、店铺、员工和独立体验账号，处理履约异常、售后介入、审计及模拟账务核对 |
+| 点餐用户 | 跨校区、跨店选餐，按店选择配送/自取，合并报价、模拟付款、查看履约、评价和按商品退款 |
+| 店长 | 管理本店商品、库存、营业时间、优惠和取餐点，处理本店订单、售后与经营核对 |
+| 店铺运营员 | 接单备餐、配送安排、自取码核销及权限范围内的售后 |
+| 配送员 | 在所属校区接收任务、取餐和送达，随履约阶段收敛订单访问范围 |
+| 平台管理员 | 管理校区、店铺、员工与体验账号，处理履约异常、售后介入、审计及账务核对 |
 
-商家独立收款，平台不抽佣；跨店联合优惠由参与商家承担。默认演示中的金额流转不发生真实扣款，规则见[平台架构](docs/platform-architecture.md)。
-
-```mermaid
-flowchart LR
-    A[选校区与店铺] --> B[加购与合并报价]
-    B --> C[模拟付款]
-    C --> D[各店分别备餐]
-    D --> E[配送送达或自取核销]
-    E --> F[完成订单与评价]
-    C -. 按状态和权限 .-> G[售后与退款]
-```
+合单不合并商家的实际经营责任。系统逐店计算商品、包装、配送和优惠，保留分别履约及售后能力；跨店联合优惠由参与商家承担，平台不抽佣。[业务规则与权限边界](docs/platform-architecture.md)
 
 ## 真实界面
 
-从左到右为点餐首页和跨校区购物车。截图来自 v1.2.0 前端在隔离环境中的真实操作，使用演示店铺和合成数据。
+下图为 v1.2.0 前端在独立环境中的真实合成数据操作：首页可切换校区和店铺；购物车可同时勾选两家店的商品（图中小计 32 元），进入结算后再按店计算费用和优惠。
 
 <p>
-  <img src='docs/images/v1.2.0-h5-menu.png' alt='按校区和店铺选择餐品，查看库存与单价' width='300'>
-  <img src='docs/images/v1.2.0-h5-cart.png' alt='跨校区勾选两家店的三件商品，商品小计 32 元' width='300'>
+  <img src="docs/images/v1.2.0-h5-menu.png" alt="点餐首页按校区和店铺选择餐品，查看库存与单价" width="300">
+  <img src="docs/images/v1.2.0-h5-cart.png" alt="跨校区购物车勾选两家店的三件商品，商品小计 32 元" width="300">
 </p>
 
-购物车展示已选商品的小计。进入结算后，逐店选择配送或自取，再计算含包装费、配送费和优惠的最终报价。[验证记录](docs/verification/current.md)
+v1.2.3 的独立合成业务验收实际覆盖跨校区结算、模拟付款、自取核销、受影响订单部分退款和评价；[查看验收证据与限制](docs/verification/current.md#v123--工程迁移与客户端运行依赖补丁)。
+
+## 架构与源码入口
+
+```mermaid
+flowchart LR
+    U[用户 H5 / 员工工作台] --> W[Web：Nginx]
+    W --> J[Java：认证、订单、结算与履约]
+    J --> M[(MySQL：业务、账务与持久消息)]
+    J --> R[(Redis：缓存、限流与协调)]
+    J --> F[上传卷：本地文件]
+```
+
+Java 21 / Spring Boot 4.1、MySQL 8.4、Redis 7.4；员工端为 Vue 3、Pinia、Element Plus 和 Vite，用户端使用 uni-app 构建 H5 与微信小程序。实时提示使用 WebSocket，业务状态、店铺与校区权限由服务端和数据库维护。
+
+| 目录 | 职责 |
+| --- | --- |
+| [campuseats-server/](campuseats-server/) | Spring 业务模块、HTTP 接口、Flyway 数据迁移和服务专属 Dockerfile |
+| [campuseats-api/](campuseats-api/) · [campuseats-common/](campuseats-common/) | Java 接口类型与共享工具 |
+| [frontend/admin/](frontend/admin/) · [frontend/client/](frontend/client/) | 员工工作台与用户 H5/小程序 |
+| [frontend/contracts/](frontend/contracts/) | OpenAPI 契约、生成类型及共享模型 |
+| [deploy/](deploy/) · [scripts/](scripts/) | 共享镜像、部署覆盖、验证、升级与恢复入口 |
+
+深入阅读：[平台架构](docs/platform-architecture.md) · [开发与源码调用链](docs/development.md) · [容器部署结构](deploy/README.md)
 
 ## 前置条件
 
-安装 Git、PowerShell 7、Docker 和 Compose，启动 Linux 容器引擎。镜像平台为 `linux/amd64`，本地演示使用 Windows Docker Desktop / WSL2，完整应用验证运行于 Ubuntu 24.04，另有 Windows 脚本检查。两条 Docker 路线都无需在宿主安装 Java、Maven 或 Node.js。[验证记录](docs/verification/current.md)
+需要 Git、PowerShell 7、Docker 和 Compose（Linux 容器，`linux/amd64`）。推荐的预构建应用镜像路线无需在宿主安装 Java、Maven 或 Node.js。首次构建 MySQL、Redis 配套镜像需要访问 Docker Hub、Alpine 和 Oracle 下载源。
 
-| 路线 | 宿主依赖与入口 |
-| --- | --- |
-| **预构建应用镜像** | Java/Web 从 GHCR 拉取，MySQL/Redis 按本版配方本地构建，使用端口 `28104` |
-| **源码 Docker 构建** | 从固定版本构建全部四个镜像，使用端口 `28105` |
-| **宿主源码开发** | 另需 Java 21、Maven 3.9、Node.js `24.22.3`，Java `18084`、员工端 `5173/admin/`、H5 `5174/app/`。按[宿主开发指南](docs/development.md#host-source)配置和启动 |
+以下仅演示全新隔离环境，端口 `28104`，Compose 项目名 `campuseats-ghcr-demo`。已有数据请按[部署与恢复](docs/platform-deployment.md)中的原部署方式升级，不重新初始化配置或业务卷。
 
 ## 配置
 
-命令在项目根目录的 **PowerShell 7** 中执行；Windows 与 Linux 都使用 `pwsh`，无需切换 Bash 环境变量语法。先取得稳定版的 Compose、配置示例和脚本：
+在新的 PowerShell 7 会话中克隆准确的正式标签：
 
 ```powershell
-$releaseVersion = Read-Host '填写 Releases 中已正式发布的完整版本标签（vX.Y.Z）'
-if ($releaseVersion -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw '请选择正式版本标签。' }
-git clone --depth 1 --branch $releaseVersion https://github.com/WangJinyangX/CampusEats.git
-if ($LASTEXITCODE -ne 0) { throw '无法取得所选版本源码。' }
-cd CampusEats
-$layout = @('compose.yaml', 'campuseats-server/Dockerfile', 'deploy/docker/mysql.Dockerfile', 'deploy/docker/redis.Dockerfile', 'deploy/docker/web.Dockerfile')
-if (@($layout | Where-Object { !(Test-Path -LiteralPath $_ -PathType Leaf) }).Count) { throw '所选版本不适用本页的部署目录，请阅读已克隆标签内的 README 和部署文档。' }
+git clone --depth 1 --branch v1.2.3 https://github.com/WangJinyangX/CampusEats.git
+if ($LASTEXITCODE -ne 0) { throw '无法取得正式版本源码。' }
+Set-Location CampusEats
 ```
 
-从[正式版本列表](https://github.com/WangJinyangX/CampusEats/releases)选择已发布标签，固定同版本应用源码、Compose、依赖镜像配方及附件。以下启动命令仅适用于采用本页部署目录的正式版本。若选择目录布局不同的历史标签，克隆后请直接阅读该标签自己的 `README.md` 与部署文档，采用该标签的 Release 附件，不套用本页后续命令。使用预构建应用镜像时，从同一 Release 复制两个应用镜像各自的完整摘要。已有数据环境请按[升级与恢复](docs/platform-deployment.md)保留原卷。
+按 [v1.2.3 标签内的 GHCR 配置步骤](https://github.com/WangJinyangX/CampusEats/blob/v1.2.3/docs/platform-deployment.md#ghcr-start) 生成独立且受保护的 `.local/ghcr-demo/demo.env`，从 [v1.2.3 Release](https://github.com/WangJinyangX/CampusEats/releases/tag/v1.2.3) 复制 Server、Web 各自完整的 `sha256:` 镜像摘要。脚本为数据库、Redis、管理员签名和初始口令分别生成随机值。默认演示为 `APP_MODE=demo`、`MOCK_PAYMENT_ENABLED=true`、回环监听，不需要真实支付或云端凭据。
 
-如果选择账号更名前的历史标签（例如 [v1.2.1](https://github.com/WangJinyangX/CampusEats/releases/tag/v1.2.1)），源码或旧附件中可能仍使用原账号名。请先按该 Release 提供的 SHA-256 原样核验附件，再遵循该版本的更名说明使用新仓库/镜像 owner 和原固定镜像摘要，不自行改写已发布附件或校验值。GitHub 获取、GHCR 拉取或启动命令失败时停止，核对所选版本后再继续。
+v1.2.3 的两个正式应用镜像（以对应 Release 的完整摘要为准）：
 
-默认演示使用 `APP_MODE=demo`、`MOCK_PAYMENT_ENABLED=true` 和 `BIND_ADDRESS=127.0.0.1`。配置以 [.env.example](.env.example) 为模板。`MYSQL_ROOT_PASSWORD`、`MYSQL_PASSWORD`、`REDIS_PASSWORD`、`JWT_ADMIN_SECRET`、`DEMO_ADMIN_PASSWORD` 分别使用独立随机值，保存在本机配置中。
+- `ghcr.io/wangjinyangx/campuseats-server@sha256:4d88a798151e6b718fc36289c90970dae1314aec3f59d0362d8ccb0c1e284c23`
+- `ghcr.io/wangjinyangx/campuseats-web@sha256:ec8e00005f8c53635c7dfae4dde4b545d28e07356d2584d4e18335cecca48a3c`
 
-首次部署从下表选择一条 Docker 路线。请使用新的 PowerShell 会话，避免宿主同名环境变量覆盖所选环境文件中的 Compose 插值（例如 IMAGE、WEB_PORT、BIND_ADDRESS、APP_MODE、MOCK_PAYMENT_ENABLED、数据库凭据）。明确选择项目名与独立端口，确认配置后再启动；不要输出完整含凭据的 Compose 配置。再次启动沿用原配置与项目名，按[日常启停](docs/operations.md#日常启停与排障)操作。保留已有数据升级时，先按[原部署方式](docs/platform-deployment.md)选择升级流程。
-
-| 用途 | 首次配置 | 接下来 |
-| --- | --- | --- |
-| 直接体验，推荐 | [填写两个应用镜像摘要，生成 `.local/ghcr-demo/demo.env`](docs/platform-deployment.md#ghcr-start) | [拉取应用镜像并启动](#拉取预构建应用镜像) |
-| 修改源码后构建 | [生成独立的 `.env`](docs/platform-deployment.md#source-start) | [构建四服务并启动](#从源码构建-docker-镜像) |
+不要在宿主设置覆盖所选环境文件的同名配置；如果该演示环境已有配置，沿用原项目名及原口令，不重新生成。
 
 ## 启动
 
 ### 拉取预构建应用镜像
 
+在项目根目录执行，正式 Server 与 Web 按摘要匿名拉取，MySQL 与 Redis 按同版配方本地构建：
+
 ```powershell
 $composeArgs = @('compose', '--env-file', '.local/ghcr-demo/demo.env', '-p', 'campuseats-ghcr-demo')
+docker @composeArgs config --quiet
+if ($LASTEXITCODE -ne 0) { throw '配置检查失败。' }
 docker @composeArgs build --pull mysql redis
+if ($LASTEXITCODE -ne 0) { throw '配套镜像构建失败。' }
 docker @composeArgs pull server web
+if ($LASTEXITCODE -ne 0) { throw '应用镜像拉取失败。' }
 docker @composeArgs up -d --no-build --wait --wait-timeout 300
+if ($LASTEXITCODE -ne 0) { throw '服务未全部就绪。' }
 ```
 
-| 项目发布的应用镜像 | 已验证平台与职责 |
-| --- | --- |
-| `ghcr.io/wangjinyangx/campuseats-server:<所选版本>` | `linux/amd64`，Java 服务 |
-| `ghcr.io/wangjinyangx/campuseats-web:<所选版本>` | `linux/amd64`，Nginx、员工工作台与用户 H5 |
+四服务健康后打开：
 
-公开应用镜像可匿名拉取，部署配置使用完整摘要。MySQL 和 Redis 由 Compose 按同版配方在本地构建，首次构建需访问 Docker Hub、Alpine 和 Oracle 下载源。
-
-[所选正式版本的 Release](https://github.com/WangJinyangX/CampusEats/releases) 提供应用镜像摘要及本版对应源码、发布清单和校验值；[版本验收记录](docs/verification/current.md) 链接实际发布和验证运行。GitHub Actions 的 7 天保留期仅适用于临时制品。到期后仍可拉取 GHCR 公开镜像、下载 Release 附件和启动本机已有容器。
-
-### 从源码构建 Docker 镜像
-
-使用[源码路线配置](docs/platform-deployment.md#source-start)生成的 `.env`。
-
-```powershell
-$composeArgs = @('compose', '--env-file', '.env', '-p', 'campuseats-source-demo')
-$revision = git rev-parse HEAD
-docker @composeArgs build --pull mysql redis
-docker @composeArgs build --pull --build-arg "SOURCE_REVISION=$revision" server
-docker buildx build --load --pull --build-arg "SOURCE_REVISION=$revision" -f deploy/docker/web.Dockerfile -t campuseats-web:source-demo .
-docker @composeArgs up -d --no-build --wait --wait-timeout 300
-```
-
-逐条执行，前一条构建成功后再继续。首次构建需访问基础镜像、Alpine、Maven、npm 与 Oracle 补丁来源。已有 CI 制品环境使用[制品升级流程](docs/platform-deployment.md#已采用-ci-制品的日常环境)。
-
-### 在宿主运行源码
-
-按[宿主 Java 与独立数据库步骤](docs/development.md#host-source)准备依赖、变量、本地构建并启动 Java，再按[前端热更新](docs/development.md#frontend-dev)启动两端。Maven 只用于源码构建和开发进程，不提供 Maven 应用包下载或运行入口。
-
-微信小程序另行构建并导入微信开发者工具，见[小程序开发](docs/development.md#微信小程序)。服务端镜像不能替代客户端平台验收，编译通过不代表真机登录、支付和订阅消息已验证。
-
-## 访问
-
-| 路线 | 用户端 | 员工工作台 |
-| --- | --- | --- |
-| 预构建镜像 | [28104](http://127.0.0.1:28104/) | [28104/admin/](http://127.0.0.1:28104/admin/) |
-| 源码 Docker 构建 | [28105](http://127.0.0.1:28105/) | [28105/admin/](http://127.0.0.1:28105/admin/) |
+- 用户端：[http://127.0.0.1:28104/](http://127.0.0.1:28104/)
+- 员工工作台：[http://127.0.0.1:28104/admin/](http://127.0.0.1:28104/admin/)
 
 ### 状态、日志与暂停
-
-以下用于两条 Docker 应用路线。保留其 `$composeArgs`，新开终端先恢复对应配置与项目名；宿主开发进程按开发指南在原终端停止：
 
 ```powershell
 docker @composeArgs ps
 docker @composeArgs logs --tail 100 server web
-```
-
-首次部署应看到 `mysql`、`redis`、`server`、`web` 全部健康。在项目根目录按所选路线执行一条只读冒烟命令。
-
-预构建镜像使用端口 `28104`。
-
-```powershell
 pwsh -NoProfile -File ./scripts/smoke.ps1 -BaseUrl http://127.0.0.1:28104
-```
-
-源码 Docker 构建使用端口 `28105`。
-
-```powershell
-pwsh -NoProfile -File ./scripts/smoke.ps1 -BaseUrl http://127.0.0.1:28105
-```
-
-体验结束后停止服务。
-
-```powershell
 docker @composeArgs stop --timeout 60
 ```
 
-停止保留数据；删除持久卷可能丢失数据库、Redis 或上传内容。日常启停见[维护指南](docs/operations.md#日常启停与排障)。
+后续直接启动现有容器可沿用原配置与项目名执行 `docker @composeArgs start`，不要对预构建镜像环境运行会重新构建应用的 `start.ps1`。停止不会删除业务数据。[日常启停与排障](docs/operations.md#日常启停与排障)
 
 ## 首次使用
 
-全新演示库首次启动时，Flyway 执行数据库迁移，随后 `DemoSeed` 和 `PlatformDemoSeed` 创建演示员工、店铺和餐品。按所选路线打开用户端和工作台，完成一笔自取订单。
+1. 以 `admin` 登录工作台，使用独立配置中的 `DEMO_ADMIN_PASSWORD`。确认默认店铺营业配置允许接单。
+2. 用户端选择演示用户，在默认店铺选餐并加购，在购物车选择本店、合并结算，选择自取、计算报价、提交订单并模拟付款。
+3. 工作台使用 `manager1`（初始口令与改密要求见[演示账号](docs/operations.md#演示账号)）接单、备餐完成并核销用户订单页的 8 位取餐码，确认订单完成。
 
-1. 使用平台账号 `admin` 登录员工工作台。初始口令为本路线配置中的 `DEMO_ADMIN_PASSWORD`。已有账号继续使用当前口令。
-2. 在「校区与店铺」找到「默认店铺」，进入「营业配置」，开启「接收新订单」并保存。演示时可把营业时段设为 `00:00-24:00`。
-3. 用户端点击「登录点餐」，选择「进入演示用户 1」。在「默认校区 → 默认店铺」对「番茄鸡蛋饭」点击「选餐」和「加入本店购物车」，进入购物车，点击「选择此店」和「合并结算」。
-4. 保持「到店自取」，点击「计算报价」「提交订单，随后付款」和「整批模拟支付」。体验配送时先添加该店所在校区的地址。
-5. 工作台退出 `admin`，以 `manager1` 和初始口令登录，改密后重新登录。在「订单履约」打开新订单，依次点击「接单备餐」「备餐完成」，再用用户订单页的 8 位取餐码核销。刷新用户订单确认已完成。
+跨店配送/自取、售后、独立体验账号及其他角色参见[业务与权限说明](docs/platform-architecture.md)和[演示账号](docs/operations.md#演示账号)。
 
-平台也可创建独立体验账号，用户选择「独立账号登录」。更多角色与试用模式见[演示账号说明](docs/operations.md#演示账号)。
+## 验收与维护
 
-## 常见问题
-
-| 现象 | 先检查 |
+| v1.2.3 已核实范围 | 结果 |
 | --- | --- |
-| 启动失败、端口冲突 | 所选端口是否占用、Docker 是否运行 Linux 容器、Compose 是否读取正确环境文件 |
-| 数据库或服务不健康 | 用上面的状态和日志命令定位，检查口令与原数据卷是否匹配 |
-| 镜像拉取失败 | GHCR 网络、完整镜像引用和 `amd64` 平台。确认 MySQL/Redis 依赖已构建 |
-| 构建时 Oracle、Alpine 或 npm 下载中断 | 检查 Docker 的网络和代理连通性，恢复后重新执行出错的构建命令 |
-| 能登录但不能下单 | 店铺是否接单、是否在营业时段、配额和地址是否匹配、是否完成报价与模拟付款 |
-| 开发 API 失败 | `API_PROXY`、允许的 Origin、宿主数据库映射是否一致，前端是否误连日常后端 |
+| 构建与测试 | 正式来源主线、标签 CI 与安全检查通过；主线 377 项 Java 测试、四服务系统包与 Java 依赖五项扫描、浏览器流程与独立恢复检查通过 |
+| 公共交付 | Server/Web 两个 `linux/amd64` 镜像和两个 Release 附件已匿名获取并核对身份；全新空卷安装四服务健康 |
+| 合成业务 | 宿主浏览器 3/3、正常合成业务 11/11；覆盖权限、跨校区订单、模拟支付、自取、部分退款与评价 |
+| 数据与恢复 | 独立环境核对 69 表数据、合成上传文件与独立恢复；原有环境升级保留业务卷、Flyway V25 及数据完整性 |
+| 发布后直接启动 | 2026-12-24 两轮现有日常四服务直接启动、健康与只读页面/接口检查通过，随后恢复停机；MySQL 逻辑内容与上传摘要一致，Redis 原逻辑状态恢复 |
 
-## 架构与源码入口
+这些是对应时间和制品的验收结果，不是当前容器在线状态，也不意味着生产容量或真实微信付款已验证。[完整版本验收](docs/verification/current.md)
 
-本机演示由四服务组成：
+正式版本的应用源码与两个镜像以 [v1.2.3 标签及 Release](https://github.com/WangJinyangX/CampusEats/releases/tag/v1.2.3) 为准。后续主线修正 Alpine `apk-tools` 对应源码获取与校验，未替换原 Release、正式镜像或另行发版；正式版历史与当前主线的区别见[后续交付记录](docs/verification/current.md#发布后的主线交付维护未另行发布)。Actions 的临时制品保留期不影响公开 GHCR 与正式 Release 附件。
 
-```mermaid
-flowchart LR
-    U[浏览器：用户 H5 / 员工工作台] --> W[Web：Nginx 与前端静态文件]
-    W --> J[Java：认证、报价、订单、履约、售后与账务]
-    J --> D[(MySQL：业务记录、流水与持久消息)]
-    J --> R[(Redis：缓存、限流与按模式启用的协调)]
-    J --> F[上传卷：默认本地文件存储]
-```
+## 开发与其他部署方式
 
-后端为 Java 21 / Spring Boot 4.1，数据层为 MySQL 8.4 / Redis 7.4。员工端使用 Vue 3、Pinia、Element Plus 和 Vite；用户端由 uni-app 构建 H5 与微信小程序。WebSocket 提供实时提示，持久消息及权限判断由后端和数据库负责，详见[平台架构](docs/platform-architecture.md)。
+需要改代码时按实际源码版本开发，不把当前 master 当成 v1.2.3 已发布制品：
 
-| 目录 | 职责与阅读入口 |
-| --- | --- |
-| `campuseats-server/` | Spring 应用，从 [HTTP 入口](campuseats-server/src/main/java/com/campuseats/web/)沿服务追踪；[Flyway 迁移](campuseats-server/src/main/resources/db/migration/)维护数据库演进 |
-| `campuseats-api/`、`campuseats-common/` | Java 请求/响应类型、共享异常与摘要工具 |
-| `frontend/admin/`、`frontend/client/` | 员工工作台和用户端；[开发指南](docs/development.md#按业务追踪请求)提供业务调用链 |
-| `frontend/contracts/` | OpenAPI 快照、生成类型和前端共享模型；生成文件按脚本维护 |
-| `deploy/`、`scripts/` | [容器配置](deploy/README.md)、[构建/发布/备份工具](scripts/README.md) |
-| `.github/workflows/` | 构建、浏览器回归、镜像扫描、CodeQL 与手动镜像推广 |
+- [源码 Docker 构建、独立环境配置及升级恢复](docs/platform-deployment.md#source-start)
+- [Java、Maven 和双客户端宿主开发](docs/development.md#host-source)
+- [CI 与测试入口](CONTRIBUTING.md)
+- [微信小程序开发](docs/development.md#微信小程序)
+- [生产接入与真实微信、腾讯云能力的验收边界](docs/production-readiness.md)
 
-## 环境、配置与外部服务
-
-宿主 Java 按[开发步骤](docs/development.md#host-source)单独设置数据库、Redis 与上传目录等变量。
-
-微信付款退款、微信身份、腾讯云短信/COS 和订阅消息均为**可选外部接入**。默认缺少真实账号、授权、密钥、模板和资源，这些真实渠道不可用，模拟点餐可独立运行。接入可能产生服务费用，按[生产接入](docs/production-readiness.md)、[身份与通知](docs/identity-notifications.md)、[文件存储](docs/storage-integration.md)准备并真实验收。CLB/CVM、托管数据库和生产多实例方案是模板及接入指导，不能据此认定已生产部署。
-
-## 验证、排错与数据维护
-
-浏览器回归覆盖跨校区选餐、混合配送与自取、模拟退款、分店报价与角色权限。微信真实渠道、腾讯云和小程序真机需单独验收。[版本验证记录](docs/verification/current.md) · [所选版本的发布附件](https://github.com/WangJinyangX/CampusEats/releases)
-
-常用源码检查从根目录执行。前端先按[贡献指南](CONTRIBUTING.md)安装依赖，再按改动选择检查范围。Java 集成测试需要 Docker，写入式浏览器测试使用独立数据库。
-
-```powershell
-mvn -B -ntp clean verify
-npm run test:toolchain --prefix frontend/admin
-npm run build --prefix frontend/admin
-npm run test:toolchain --prefix frontend/client
-npm run typecheck --prefix frontend/client
-npm run build:h5 --prefix frontend/client
-npm run build:mp-weixin --prefix frontend/client
-```
-
-CI、浏览器凭据与隔离测试步骤见[贡献指南](CONTRIBUTING.md)。本轮没有生产容量认证，历史合成负载测量只适用于当时版本、环境和方法。
-
-MySQL、Redis 和上传分别持久化到 Compose 的 `mysql-data`、`redis-data`、`uploads` 命名卷。当前源码使用 Flyway **V25**，升级时以所选正式 Release 的迁移清单为准。升级前备份数据库、上传与配置并独立验证恢复，随后沿用原卷。[备份、升级与恢复](docs/platform-deployment.md) · [日常排障](docs/operations.md)
+MySQL、Redis、上传分别使用持久卷。升级前独立验证备份和恢复，沿用原卷及配置。当前演示不包含真实微信身份、资金、外部通知、腾讯云服务、小程序真机或云端生产多实例验收。
 
 ## 版本、参与与许可
 
-源码、镜像与第三方对应源码材料集中在本版本的 Release。历史版本和变更见 [Tags](https://github.com/WangJinyangX/CampusEats/tags) · [Releases](https://github.com/WangJinyangX/CampusEats/releases) · [变更记录](CHANGELOG.md)。
+[文档导航](docs/README.md) · [变更记录](CHANGELOG.md) · [Releases](https://github.com/WangJinyangX/CampusEats/releases) · [Tags](https://github.com/WangJinyangX/CampusEats/tags)
 
-使用问题与脱敏缺陷通过 [Issues](https://github.com/WangJinyangX/CampusEats/issues)反馈，修改按[贡献指南](CONTRIBUTING.md)提交 Pull Request；安全问题按[安全政策](SECURITY.md)报告。更多主题见[文档目录](docs/README.md)。
+欢迎通过 [Issues](https://github.com/WangJinyangX/CampusEats/issues) 提交脱敏问题，按[贡献指南](CONTRIBUTING.md)开发，并通过[安全政策](SECURITY.md)报告安全问题。
 
-项目自有源码、文档与素材采用 [MIT License](LICENSE)。第三方代码、基础镜像和制品分别适用其许可证；通知、SBOM 和对应源码获取见[许可说明](docs/licensing.md)。
+项目自有源码、文档及素材采用 [MIT License](LICENSE)。第三方依赖与基础镜像分别适用自身许可，[许可、SBOM 与对应源码说明](docs/licensing.md) 提供获取入口。
