@@ -64,15 +64,54 @@ docker @composeArgs start --wait --wait-timeout 300
 pwsh -NoProfile -File ./scripts/ops-check.ps1 -ProjectName campuseats-ghcr-demo -EnvFile .local/ghcr-demo/demo.env
 ```
 
+### 取得修正后的恢复工具
+
+首页快速启动检出的是 `v1.2.3` 标签。该标签的恢复检查可能在备份目录下留下 `restore-files-*`，容器清理异常时还可能留下临时配置。加密或解密中断时还可能留下明文临时目录。[恢复检查修正](https://github.com/WangJinyangX/CampusEats/pull/17)与[加解密修正](https://github.com/WangJinyangX/CampusEats/pull/19)随仓库的 `scripts/` 分发，拉取 Server 或 Web 镜像不会更新宿主脚本。`safe-backup.ps1` 和 `decrypt-backup.ps1 -VerifyDatabase` 都会调用同目录的 `restore-check.ps1`。
+
+以下步骤适用于首页的 `v1.2.3` 演示检出，包括浅克隆。先确认 `origin` 指向本项目、没有其他运维任务正在运行。固定到包含这两项修复的 [`master` 提交 201f620](https://github.com/WangJinyangX/CampusEats/commit/201f620ba99a5dd6599b35a994d8a80a1e3327c1)。若已使用该提交，可直接执行下一节。其他版本需先核对原有部署和备份格式。
+
+```powershell
+$changes = git status --porcelain
+if ($LASTEXITCODE -ne 0 -or $changes) { throw '请先核对工作区、暂存和未跟踪文件。' }
+$head = git rev-parse HEAD
+if ($LASTEXITCODE -ne 0 -or $head -ne '306fd2305d6de954d245ce09215a48ac2be679d7') { throw '请核对 v1.2.3 来源。' }
+$restoreRevision = '201f620ba99a5dd6599b35a994d8a80a1e3327c1'
+git fetch --no-tags origin master
+if ($LASTEXITCODE -ne 0) { throw '无法取得主线。' }
+git merge-base --is-ancestor $restoreRevision FETCH_HEAD
+if ($LASTEXITCODE -ne 0) { throw '未核实恢复工具来源。' }
+git switch --detach $restoreRevision
+if ($LASTEXITCODE -ne 0) { throw '切换失败，请勿继续备份。' }
+```
+
+这两个提交的 `compose.yaml`、备份格式和配套字节传输工具一致。首页演示和下方命令均在仓库根目录使用默认的 `compose.yaml`，不叠加生产或双实例配置。保留原项目名、环境文件、镜像和卷，期间不要重新初始化或构建。脚本依赖根目录下的 `.local/` 和同版辅助文件，请从项目根目录执行。
+
+### 执行备份与复验
+
 **仅在计划备份时执行下一条命令。** 它会暂停目标项目正在运行的 Web 和 Java 服务，备份并独立验证恢复，然后恢复原运行状态。
 
 ```powershell
 pwsh -NoProfile -File ./scripts/safe-backup.ps1 -ProjectName campuseats-ghcr-demo -EnvFile .local/ghcr-demo/demo.env
+if ($LASTEXITCODE -ne 0) { throw '备份或独立恢复检查失败。' }
 ```
 
 备份会产生短暂维护窗口，成功后在 `.local/backups/` 对应目录生成 `verified.json`；失败不会生成成功标记。检查备份时验证标记、清单及文件是否齐全，重新验证文件哈希和数据库恢复使用 `restore-check.ps1`。
 
 主线的恢复检查在备份目录之外使用独立的受保护上传副本。检查结束时分别处理本次创建的容器、上传副本和临时配置。容器身份不匹配时不会移除容器，仍会尝试清理本次文件。即使已生成 `restore-check.txt`，也须核对命令退出状态和清理提示。Windows 将临时文件移入回收站。非 Windows 临时 CI 沿用受保护文件随运行器退役的策略；在长期保留的主机上，请按脚本提示核对并回收本次临时文件，保留原备份及其他任务的文件。
+
+只复验已有备份时，使用本次备份对应的本地 MySQL 镜像 ID。下例仅适用于演示项目的 MySQL 容器仍使用备份时镜像的情况。脚本在独立容器还原，并在指定备份目录写入或更新检查回执。
+
+```powershell
+$mysql = docker compose --env-file .local/ghcr-demo/demo.env -p campuseats-ghcr-demo ps -a -q mysql
+if ($LASTEXITCODE -ne 0 -or !$mysql -or @($mysql).Count -ne 1) { throw '请核对原 MySQL 容器。' }
+$image = docker inspect --format '{{.Image}}' $mysql
+if ($LASTEXITCODE -ne 0 -or $image -notmatch '^sha256:[0-9a-f]{64}$') { throw '请核对原 MySQL 镜像。' }
+$backup = Read-Host '请输入本项目 .local/backups 下要复验的完整备份目录路径'
+pwsh -NoProfile -File ./scripts/restore-check.ps1 -BackupDirectory $backup -MySqlImage $image
+if ($LASTEXITCODE -ne 0) { throw '独立恢复检查失败，请核对错误和清理提示。' }
+```
+
+若从首页标签切换过来，完成维护后可执行 `git switch --detach v1.2.3` 返回原版源码。返回后脚本也会回到旧版，下次备份、解密或复验前需重新切换。
 
 ### 履约与任务排障
 
