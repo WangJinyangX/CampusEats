@@ -67,44 +67,70 @@ function Invoke-AgeBounded {
   } finally { $process.Dispose() }
 }
 
+# Keep the caller's output (including partial replicas) separate from this operation's plaintext.
+function Invoke-BackupStage {
+  param([ValidateSet('encryption', 'decryption')][string]$Kind, [scriptblock]$Action)
+  $root = Split-Path $PSScriptRoot -Parent
+  $path = Join-Path $root (".local/$Kind-stage/" + [guid]::NewGuid().ToString('N'))
+  Assert-NoSecurePathLinks -Path $path
+  $stage = (New-Item -ItemType Directory -Path $path -ErrorAction Stop).FullName
+  $completed = $false
+  try {
+    Set-SecurePathPermissions -Path $stage
+    $result = & $Action $stage
+    $completed = $true
+  } finally {
+    try {
+      Move-ProjectFileToRecycleBin -Path $stage
+      if (Test-Path -LiteralPath $stage) {
+        if ($IsWindows) { throw 'Path still exists after recycling.' }
+        Write-Warning "Protected temporary path retained until runner disposal or manual recycling: $stage"
+      }
+    } catch {
+      $message = "Backup stage cleanup failed for $stage. $($_.Exception.Message)"
+      if ($completed) { throw $message }
+      Write-Warning $message
+    }
+  }
+  return $result
+}
+
 function Copy-EncryptedBackupReplica {
   param([Parameter(Mandatory)][string]$Source, [Parameter(Mandatory)][string]$ReplicaDirectory, [Parameter(Mandatory)][string]$ProjectName, [Parameter(Mandatory)][string]$Recipient, [string]$AgeExecutable = '')
   if ($Recipient -notmatch '^age1[0-9a-z]{20,120}$') {
     throw 'A valid age public recipient is required before exporting a backup.'
   }
   if (!$AgeExecutable) { $AgeExecutable = Get-PinnedAge }
-  $root = Split-Path $PSScriptRoot -Parent
-  $stageRoot = New-SecureDirectory -Path (Join-Path $root ('.local/encryption-stage/' + [guid]::NewGuid().ToString('N')))
-  # Reuse source-marker and copy-race validation, but keep the plaintext copy in protected .local.
-  $copy = Copy-VerifiedBackupReplica -Source $Source -ReplicaDirectory (Join-Path $stageRoot 'verified-copy') -ProjectName $ProjectName
-  $entries = @(Get-Content -LiteralPath (Join-Path $copy 'sha256.json') -Raw | ConvertFrom-Json)
-  $members = @($entries.path) + @('sha256.json', 'verified.json')
-  foreach ($member in $members) {
-    if ($member -match '(^[/\\]|^[a-zA-Z]:|(^|[/\\])\.\.([/\\]|$)|[\r\n])') {
-      throw 'Unsafe backup member.'
+  Invoke-BackupStage encryption {
+    param($stageRoot)
+    # Reuse source-marker and copy-race validation, but keep the plaintext copy in protected .local.
+    $copy = Copy-VerifiedBackupReplica -Source $Source -ReplicaDirectory (Join-Path $stageRoot 'verified-copy') -ProjectName $ProjectName
+    $entries = @(Get-Content -LiteralPath (Join-Path $copy 'sha256.json') -Raw | ConvertFrom-Json)
+    $members = @($entries.path) + @('sha256.json', 'verified.json')
+    foreach ($member in $members) {
+      if ($member -match '(^[/\\]|^[a-zA-Z]:|(^|[/\\])\.\.([/\\]|$)|[\r\n])') {
+        throw 'Unsafe backup member.'
+      }
     }
+    $list = Join-Path $stageRoot 'members.txt'
+    Write-SecureTextFile -Path $list -Content ($members -join "`n")
+    $plain = Join-Path $stageRoot 'backup.tar.gz'
+    Write-SecureTextFile -Path $plain -Content ''
+    & tar -czf $plain -C $copy -T $list
+    if ($LASTEXITCODE -ne 0) { throw 'Protected backup archive failed.' }
+    Set-SecurePathPermissions -Path $plain
+    $destinationRoot = New-SecureDirectory -Path $ReplicaDirectory
+    $id = [guid]::NewGuid().ToString('N')
+    $partial = New-SecureDirectory -Path (Join-Path $destinationRoot ('.partial-' + $id))
+    $cipher = Join-Path $partial 'backup.tar.gz.age'
+    Invoke-AgeBounded -Executable $AgeExecutable -Arguments @('-r', $Recipient, '-o', $cipher, $plain)
+    $sourceMarker = Get-Content -LiteralPath (Join-Path $copy 'verified.json') -Raw | ConvertFrom-Json
+    $record = [ordered]@{schemaVersion = 1; format = 'age-v1'; ageVersion = '1.3.2'; project = $ProjectName; completedAt = [DateTimeOffset]::UtcNow.ToString('o'); backupVerifiedAt = $sourceMarker.verifiedAt; sourceManifestSha256 = $sourceMarker.manifestSha256; archive = 'backup.tar.gz.age'; archiveSha256 = (Get-FileHash -LiteralPath $cipher -Algorithm SHA256).Hash; bytes = (Get-Item -LiteralPath $cipher).Length }
+    Write-OperationsJson -Path (Join-Path $partial 'encrypted-replica.json') -Value $record
+    $published = Join-Path $destinationRoot ($ProjectName + '-' + $id)
+    [IO.Directory]::Move($partial, $published)
+    return $published
   }
-  $list = Join-Path $stageRoot 'members.txt'
-  Write-SecureTextFile -Path $list -Content ($members -join "`n")
-  $plain = Join-Path $stageRoot 'backup.tar.gz'
-  Write-SecureTextFile -Path $plain -Content ''
-  & tar -czf $plain -C $copy -T $list
-  if ($LASTEXITCODE -ne 0) { throw 'Protected backup archive failed.' }
-  Set-SecurePathPermissions -Path $plain
-  $destinationRoot = New-SecureDirectory -Path $ReplicaDirectory
-  $id = [guid]::NewGuid().ToString('N')
-  $partial = New-SecureDirectory -Path (Join-Path $destinationRoot ('.partial-' + $id))
-  $cipher = Join-Path $partial 'backup.tar.gz.age'
-  Invoke-AgeBounded -Executable $AgeExecutable -Arguments @('-r', $Recipient, '-o', $cipher, $plain)
-  $sourceMarker = Get-Content -LiteralPath (Join-Path $copy 'verified.json') -Raw | ConvertFrom-Json
-  $record = [ordered]@{schemaVersion = 1; format = 'age-v1'; ageVersion = '1.3.2'; project = $ProjectName; completedAt = [DateTimeOffset]::UtcNow.ToString('o'); backupVerifiedAt = $sourceMarker.verifiedAt; sourceManifestSha256 = $sourceMarker.manifestSha256; archive = 'backup.tar.gz.age'; archiveSha256 = (Get-FileHash -LiteralPath $cipher -Algorithm SHA256).Hash; bytes = (Get-Item -LiteralPath $cipher).Length }
-  Write-OperationsJson -Path (Join-Path $partial 'encrypted-replica.json') -Value $record
-  $published = Join-Path $destinationRoot ($ProjectName + '-' + $id)
-  [IO.Directory]::Move($partial, $published)
-  # No plaintext file is ever written to ReplicaDirectory. Recycle owned Windows staging only
-  # after the encrypted copy is complete; non-Windows ephemeral CI retains it until disposal.
-  Move-ProjectFileToRecycleBin -Path $stageRoot
-  return $published
 }
 
 function Find-VerifiedEncryptedBackupReplica {
@@ -147,52 +173,54 @@ function Expand-EncryptedBackupReplica {
     throw 'Encrypted replica hash verification failed.'
   }
   if (!$AgeExecutable) { $AgeExecutable = Get-PinnedAge }
-  $stage = New-SecureDirectory -Path (Join-Path $root ('.local/decryption-stage/' + [guid]::NewGuid().ToString('N')))
-  $plain = Join-Path $stage 'backup.tar.gz'
-  Write-SecureTextFile -Path $plain -Content ''
-  Invoke-AgeBounded -Executable $AgeExecutable -Arguments @('-d', '-i', [IO.Path]::GetFullPath($IdentityFile), '-o', $plain, $cipher)
-  $destinationPath = New-SecureDirectory -Path $destinationPath
-  $stream = [IO.File]::OpenRead($plain)
-  $gzip = [IO.Compression.GZipStream]::new($stream, [IO.Compression.CompressionMode]::Decompress)
-  $reader = [System.Formats.Tar.TarReader]::new($gzip)
-  try {
-    while ($entry = $reader.GetNextEntry()) {
-      $relative = $entry.Name -replace '^\./', ''
-      if (!$relative -or $relative -eq '.') { continue }
-      if ($relative -match '(^[/\\]|^[a-zA-Z]:|(^|[/\\])\.\.([/\\]|$))') {
-        throw 'Unsafe archive path.'
+  Invoke-BackupStage decryption {
+    param($stage)
+    $plain = Join-Path $stage 'backup.tar.gz'
+    Write-SecureTextFile -Path $plain -Content ''
+    Invoke-AgeBounded -Executable $AgeExecutable -Arguments @('-d', '-i', [IO.Path]::GetFullPath($IdentityFile), '-o', $plain, $cipher)
+    $destinationPath = New-SecureDirectory -Path $destinationPath
+    $stream = [IO.File]::OpenRead($plain)
+    $gzip = $reader = $null
+    try {
+      $gzip = [IO.Compression.GZipStream]::new($stream, [IO.Compression.CompressionMode]::Decompress)
+      $reader = [System.Formats.Tar.TarReader]::new($gzip)
+      while ($entry = $reader.GetNextEntry()) {
+        $relative = $entry.Name -replace '^\./', ''
+        if (!$relative -or $relative -eq '.') { continue }
+        if ($relative -match '(^[/\\]|^[a-zA-Z]:|(^|[/\\])\.\.([/\\]|$))') {
+          throw 'Unsafe archive path.'
+        }
+        $target = [IO.Path]::GetFullPath((Join-Path $destinationPath $relative))
+        if (!$target.StartsWith($destinationPath + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+          throw 'Archive leaves protected destination.'
+        }
+        if ($entry.EntryType -eq [System.Formats.Tar.TarEntryType]::Directory) {
+          New-SecureDirectory -Path $target | Out-Null
+          continue
+        }
+        if ($entry.EntryType -notin @([System.Formats.Tar.TarEntryType]::RegularFile, [System.Formats.Tar.TarEntryType]::V7RegularFile)) {
+          throw 'Links and special archive entries are forbidden.'
+        }
+        New-SecureDirectory -Path (Split-Path $target -Parent) | Out-Null
+        Write-SecureTextFile -Path $target -Content ''
+        $out = [IO.File]::Open($target, [IO.FileMode]::Create, [IO.FileAccess]::Write, [IO.FileShare]::None)
+        try { $entry.DataStream.CopyTo($out) } finally { $out.Dispose() }
       }
-      $target = [IO.Path]::GetFullPath((Join-Path $destinationPath $relative))
-      if (!$target.StartsWith($destinationPath + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
-        throw 'Archive leaves protected destination.'
-      }
-      if ($entry.EntryType -eq [System.Formats.Tar.TarEntryType]::Directory) {
-        New-SecureDirectory -Path $target | Out-Null
-        continue
-      }
-      if ($entry.EntryType -notin @([System.Formats.Tar.TarEntryType]::RegularFile, [System.Formats.Tar.TarEntryType]::V7RegularFile)) {
-        throw 'Links and special archive entries are forbidden.'
-      }
-      New-SecureDirectory -Path (Split-Path $target -Parent) | Out-Null
-      Write-SecureTextFile -Path $target -Content ''
-      $out = [IO.File]::Open($target, [IO.FileMode]::Create, [IO.FileAccess]::Write, [IO.FileShare]::None)
-      try { $entry.DataStream.CopyTo($out) } finally { $out.Dispose() }
+    } finally {
+      if ($reader) { $reader.Dispose() }
+      if ($gzip) { $gzip.Dispose() }
+      $stream.Dispose()
     }
-  } finally {
-    $reader.Dispose()
-    $gzip.Dispose()
-    $stream.Dispose()
-  }
-  $manifest = Join-Path $destinationPath 'sha256.json'
-  if ((Get-FileHash -LiteralPath $manifest -Algorithm SHA256).Hash -cne $record.sourceManifestSha256) {
-    throw 'Decrypted source manifest differs.'
-  }
-  foreach ($entry in @(Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json)) {
-    $path = [IO.Path]::GetFullPath((Join-Path $destinationPath $entry.path))
-    if (!$path.StartsWith($destinationPath + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -or (Get-Item -LiteralPath $path -Force).Length -ne $entry.bytes -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -cne $entry.sha256) {
-      throw 'Decrypted backup does not match its source.'
+    $manifest = Join-Path $destinationPath 'sha256.json'
+    if ((Get-FileHash -LiteralPath $manifest -Algorithm SHA256).Hash -cne $record.sourceManifestSha256) {
+      throw 'Decrypted source manifest differs.'
     }
+    foreach ($entry in @(Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json)) {
+      $path = [IO.Path]::GetFullPath((Join-Path $destinationPath $entry.path))
+      if (!$path.StartsWith($destinationPath + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -or (Get-Item -LiteralPath $path -Force).Length -ne $entry.bytes -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -cne $entry.sha256) {
+        throw 'Decrypted backup does not match its source.'
+      }
+    }
+    return $destinationPath
   }
-  Move-ProjectFileToRecycleBin -Path $stage
-  return $destinationPath
 }
