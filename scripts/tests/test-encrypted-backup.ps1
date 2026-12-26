@@ -3,6 +3,27 @@ $scriptsDir = Split-Path $PSScriptRoot -Parent
 . (Join-Path $scriptsDir 'operations-support.ps1')
 . (Join-Path $scriptsDir 'encrypted-backups.ps1')
 $root = Split-Path $scriptsDir -Parent
+# Observe this invocation only. Linux CI retains protected files until runner disposal.
+$failRecycle = $false
+$recycle = ${function:Move-ProjectFileToRecycleBin}
+$recycled = [Collections.Generic.List[string]]::new()
+function Move-ProjectFileToRecycleBin {
+  param([string]$Path)
+  & $recycle -Path $Path
+  $recycled.Add($Path)
+  if ($failRecycle) { throw 'Simulated recycle error.' }
+}
+function Assert-StageCleanup([string]$Kind) {
+  $parent = Join-Path $root ".local/$Kind-stage"
+  if ($recycled.Count -ne 1 -or (Split-Path $recycled[0] -Parent) -ne $parent) {
+    throw "Expected cleanup of this $Kind work directory."
+  }
+  if ($IsWindows -and (Test-Path -LiteralPath $recycled[0])) {
+    throw "Windows retained a temporary $Kind directory."
+  }
+  $recycled.Clear()
+}
+
 $fixture = New-SecureDirectory -Path (Join-Path $root ('.local/encrypted-backup-test-' + [guid]::NewGuid().ToString('N')))
 $source = New-SecureDirectory -Path (Join-Path $fixture 'source')
 New-SecureDirectory -Path (Join-Path $source 'uploads/.private') | Out-Null
@@ -32,6 +53,7 @@ if (!$rejected -or (Test-Path -LiteralPath (Join-Path $fixture 'missing-recipien
   throw 'Missing public recipient allowed an export.'
 }
 $replica = Copy-EncryptedBackupReplica -Source $source -ReplicaDirectory (Join-Path $fixture 'replicas') -ProjectName 'campuseats-encrypted-fixture' -Recipient $recipient -AgeExecutable $age
+Assert-StageCleanup encryption
 if ((Find-VerifiedEncryptedBackupReplica -ReplicaDirectory (Join-Path $fixture 'replicas') -ProjectName 'campuseats-encrypted-fixture') -cne $replica) {
   throw 'Encrypted replica was not recognized.'
 }
@@ -42,6 +64,39 @@ $restored = Expand-EncryptedBackupReplica -ReplicaDirectory $replica -Destinatio
 if ([IO.File]::ReadAllText((Join-Path $restored '.env')) -cne 'isolated-.env') {
   throw 'Decrypted backup mismatch.'
 }
+Assert-StageCleanup decryption
+$failedExport = Join-Path $fixture 'failed-export'
+try {
+  Copy-EncryptedBackupReplica -Source $source -ReplicaDirectory $failedExport -ProjectName 'different-project' -Recipient $recipient -AgeExecutable $age | Out-Null
+  throw 'Invalid source marker accepted.'
+} catch {
+  if ($_.Exception.Message -ne 'Verified backup marker is invalid.') { throw }
+}
+Assert-StageCleanup encryption
+if (Test-Path -LiteralPath $failedExport) { throw 'Unexpected export after marker failure.' }
+
+# Fail after reading the full archive. Preserve the caller's output even on validation failure.
+$recordPath = Join-Path $replica 'encrypted-replica.json'
+$record = Get-Content -LiteralPath $recordPath -Raw | ConvertFrom-Json
+$manifestHash = $record.sourceManifestSha256
+$record.sourceManifestSha256 = '0' * 64
+Write-OperationsJson -Path $recordPath -Value $record
+$failedDestination = Join-Path $fixture 'bad-manifest'
+try {
+  Expand-EncryptedBackupReplica -ReplicaDirectory $replica -Destination $failedDestination -IdentityFile $identity -AgeExecutable $age | Out-Null
+  throw 'Mismatched source manifest accepted.'
+} catch {
+  if ($_.Exception.Message -ne 'Decrypted source manifest differs.') { throw }
+}
+Assert-StageCleanup decryption
+foreach ($directory in @($source, $restored, $failedDestination)) {
+  if ((Get-FileHash -LiteralPath (Join-Path $directory 'sha256.json')).Hash -cne $manifestHash) {
+    throw 'The original backup or a requested destination was changed during cleanup.'
+  }
+}
+$record.sourceManifestSha256 = $manifestHash
+Write-OperationsJson -Path $recordPath -Value $record
+
 $badIdentity = Join-Path $fixture 'wrong-identity.txt'
 $private = (& $keygen 2>$null) -join "`n"
 if ($LASTEXITCODE -ne 0) { throw 'Wrong fixture key creation failed.' }
@@ -56,6 +111,7 @@ try {
 if (!$rejected -or (Test-Path -LiteralPath (Join-Path $fixture 'wrong-key/verified.json'))) {
   throw 'Wrong key accepted.'
 }
+Assert-StageCleanup decryption
 $cipher = Join-Path $replica 'backup.tar.gz.age'
 $bytes = [IO.File]::ReadAllBytes($cipher)
 $bytes[$bytes.Length - 1] = $bytes[$bytes.Length - 1] -bxor 1
@@ -79,9 +135,30 @@ try {
 if (!$rejected -or (Test-Path -LiteralPath (Join-Path $fixture 'bad-authentication/verified.json'))) {
   throw 'age authenticated corrupted ciphertext.'
 }
+Assert-StageCleanup decryption
 & (Join-Path $scriptsDir 'ops-schedule.ps1') -OutputDirectory (Join-Path $fixture 'schedules')
 $xml = [xml](Get-Content -LiteralPath (Join-Path $fixture 'schedules/campuseats-v1-Backup.xml') -Raw)
 if ($xml.Task.Triggers.CalendarTrigger.StartBoundary -notmatch '^\d{4}-\d{2}-\d{2}T03:00:00\+08:00$' -or $xml.Task.Settings.StartWhenAvailable -cne 'false') {
   throw 'Shanghai schedule or maintenance-window policy mismatch.'
 }
-Write-Host 'Encrypted backups: pinned real age roundtrip, public-only export, missing/wrong key, corruption rejection and schedule preview passed.'
+# A cleanup failure must not hide the original error or emit an apparently successful path.
+$failRecycle = $true
+$output = [Collections.Generic.List[string]]::new()
+try {
+  Invoke-BackupStage encryption { 'published' } | ForEach-Object { $output.Add($_) }
+  throw 'Cleanup failure was ignored.'
+} catch {
+  if ($_.Exception.Message -notlike 'Backup stage cleanup failed*Simulated recycle error.' -or $output.Count) { throw }
+}
+Assert-StageCleanup encryption
+try {
+  Invoke-BackupStage decryption { throw 'Primary failure.' }
+  throw 'Primary failure was ignored.'
+} catch {
+  if ($_.Exception.Message -ne 'Primary failure.') { throw }
+}
+Assert-StageCleanup decryption
+$failRecycle = $false
+
+& $recycle -Path $fixture
+Write-Host 'Encrypted backups: pinned real age roundtrip, public-only export, missing/wrong key, corruption rejection, stage cleanup and schedule preview passed.'
