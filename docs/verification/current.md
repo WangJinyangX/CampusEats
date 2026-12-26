@@ -29,6 +29,8 @@
 
 ### 发布后的主线交付维护（未另行发布）
 
+2026-12-27，[#19](https://github.com/WangJinyangX/CampusEats/pull/19) 修正了加密导出和解密恢复异常退出后的临时目录清理。Windows 用 age 1.3.2 实测正常往返、错误身份、损坏密文、来源或清单不符，以及清理失败和主失败同时发生。获取说明固定到包含两项修正的 [201f620](https://github.com/WangJinyangX/CampusEats/commit/201f620ba99a5dd6599b35a994d8a80a1e3327c1)。备份格式、应用镜像及数据库结构均未改变。
+
 2026-12-26，[#17](https://github.com/WangJinyangX/CampusEats/pull/17) 调整独立恢复检查的临时文件和容器清理。主线 `4e6d5c3` 的 [Verify](https://github.com/WangJinyangX/CampusEats/actions/runs/51966664346) 和 [Security](https://github.com/WangJinyangX/CampusEats/actions/runs/51966664202) 均通过。Windows 隔离验证使用 v1.2.3 正式应用镜像、合成订单和一份上传文件，核对 69 张表、重复恢复及解密后复验。v1.2.3 标签保留旧脚本，镜像和正式附件未替换。[工具取得与使用](../operations.md#取得修正后的恢复工具)
 
 2026-12-23，[#13](https://github.com/WangJinyangX/CampusEats/pull/13) 与 [#14](https://github.com/WangJinyangX/CampusEats/pull/14) 修复后续主线对应源码获取与归档：对不可变配方中的 Alpine `apk-tools` 3.0.15-r0 固定保留[上游原始源码与许可](../../deploy/source-materials/alpine/apk-tools-3.0.15/README.md)，继续校验原 SHA-512，保留其它源文件、补丁和许可证的收集与校验要求。原始材料不进入应用镜像。

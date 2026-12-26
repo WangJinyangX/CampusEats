@@ -66,16 +66,16 @@ pwsh -NoProfile -File ./scripts/ops-check.ps1 -ProjectName campuseats-ghcr-demo 
 
 ### 取得修正后的恢复工具
 
-首页快速启动检出的是 `v1.2.3` 标签。该标签的恢复检查可能在备份目录下留下 `restore-files-*`，容器清理异常时还可能留下临时配置。[主线修正](https://github.com/WangJinyangX/CampusEats/pull/17)随仓库的 `scripts/` 分发，拉取 Server 或 Web 镜像不会更新宿主脚本。`safe-backup.ps1` 和 `decrypt-backup.ps1 -VerifyDatabase` 都会调用同目录的 `restore-check.ps1`。
+首页快速启动检出的是 `v1.2.3` 标签。该标签的恢复检查可能在备份目录下留下 `restore-files-*`，容器清理异常时还可能留下临时配置。加密或解密中断时还可能留下明文临时目录。[恢复检查修正](https://github.com/WangJinyangX/CampusEats/pull/17)与[加解密修正](https://github.com/WangJinyangX/CampusEats/pull/19)随仓库的 `scripts/` 分发，拉取 Server 或 Web 镜像不会更新宿主脚本。`safe-backup.ps1` 和 `decrypt-backup.ps1 -VerifyDatabase` 都会调用同目录的 `restore-check.ps1`。
 
-以下步骤适用于首页的 `v1.2.3` 演示检出，包括浅克隆。先确认 `origin` 指向本项目、没有其他运维任务正在运行。固定到已在 v1.2.3 镜像上验证过的 [`master` 提交 4e6d5c3](https://github.com/WangJinyangX/CampusEats/commit/4e6d5c39bbaefb9c8844259608d025442c035af4)。若已使用该提交，可直接执行下一节。其他版本需先核对原有部署和备份格式。
+以下步骤适用于首页的 `v1.2.3` 演示检出，包括浅克隆。先确认 `origin` 指向本项目、没有其他运维任务正在运行。固定到包含这两项修复的 [`master` 提交 201f620](https://github.com/WangJinyangX/CampusEats/commit/201f620ba99a5dd6599b35a994d8a80a1e3327c1)。若已使用该提交，可直接执行下一节。其他版本需先核对原有部署和备份格式。
 
 ```powershell
 $changes = git status --porcelain
 if ($LASTEXITCODE -ne 0 -or $changes) { throw '请先核对工作区、暂存和未跟踪文件。' }
 $head = git rev-parse HEAD
 if ($LASTEXITCODE -ne 0 -or $head -ne '306fd2305d6de954d245ce09215a48ac2be679d7') { throw '请核对 v1.2.3 来源。' }
-$restoreRevision = '4e6d5c39bbaefb9c8844259608d025442c035af4'
+$restoreRevision = '201f620ba99a5dd6599b35a994d8a80a1e3327c1'
 git fetch --no-tags origin master
 if ($LASTEXITCODE -ne 0) { throw '无法取得主线。' }
 git merge-base --is-ancestor $restoreRevision FETCH_HEAD
@@ -111,7 +111,7 @@ pwsh -NoProfile -File ./scripts/restore-check.ps1 -BackupDirectory $backup -MySq
 if ($LASTEXITCODE -ne 0) { throw '独立恢复检查失败，请核对错误和清理提示。' }
 ```
 
-若从首页标签切换过来，完成维护后可执行 `git switch --detach v1.2.3` 返回原版源码。返回后脚本也会回到旧版，下次执行恢复检查前需重新切换。
+若从首页标签切换过来，完成维护后可执行 `git switch --detach v1.2.3` 返回原版源码。返回后脚本也会回到旧版，下次备份、解密或复验前需重新切换。
 
 ### 履约与任务排障
 

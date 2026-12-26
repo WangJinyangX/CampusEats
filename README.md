@@ -163,7 +163,7 @@ docker @composeArgs stop --timeout 60
 
 这些是对应时间和制品的验收结果，不是当前容器在线状态，也不意味着生产容量或真实微信付款已验证。[完整版本验收](docs/verification/current.md)
 
-按上面的命令取得的 **v1.2.3 标签仍带旧恢复脚本**，可能在备份内留下上传副本。首次备份或独立复验前，先按[取得修正后的恢复工具](docs/operations.md#取得修正后的恢复工具)切到已验证的主线提交。保留正式镜像、原配置和数据卷，无需重建服务。
+按上面的命令取得的 **v1.2.3 标签仍带旧恢复脚本**，可能在备份内留下上传副本，加密或解密失败时也可能留下临时明文。首次备份、解密或独立复验前，先按[取得修正后的恢复工具](docs/operations.md#取得修正后的恢复工具)切到已验证的主线提交。保留正式镜像、原配置和数据卷，无需重建服务。
 
 正式版本的应用源码与两个镜像以 [v1.2.3 标签及 Release](https://github.com/WangJinyangX/CampusEats/releases/tag/v1.2.3) 为准。后续主线修正 Alpine `apk-tools` 对应源码获取与校验，未替换原 Release、正式镜像或另行发版；正式版历史与当前主线的区别见[后续交付记录](docs/verification/current.md#发布后的主线交付维护未另行发布)。Actions 的临时制品保留期不影响公开 GHCR 与正式 Release 附件。
 
