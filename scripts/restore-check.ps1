@@ -25,9 +25,18 @@ $bytes = New-Object byte[] 24
 $password = -join ($bytes | ForEach-Object {
     $_.ToString('x2')
   })
-$secretFile = Join-Path $taskRoot ".local/$name.env"
-Write-SecureTextFile -Path $secretFile -Content "MYSQL_ROOT_PASSWORD=$password`nMYSQL_DATABASE=sky_take_out`n"
+$secretFile = $null
+$restoreFailure = $null
+$restoreFiles = $null
+$cleanupErrors = [Collections.Generic.List[string]]::new()
 try {
+  # Register cleanup ownership only after exclusive creation, before writing sensitive bytes.
+  $secretPath = Join-Path $taskRoot ".local/$name.env"
+  Assert-NoSecurePathLinks -Path $secretPath
+  $reservation = [IO.File]::Open($secretPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+  $secretFile = $secretPath
+  $reservation.Dispose()
+  Write-SecureTextFile -Path $secretFile -Content "MYSQL_ROOT_PASSWORD=$password`nMYSQL_DATABASE=sky_take_out`n"
   $created = (& docker run -d --name $name --label campuseats.purpose=restore-check --label ('campuseats.restore-token=' + $restoreToken) --memory 768m --env-file $secretFile $MySqlImage) -join ''
   if ($LASTEXITCODE -ne 0 -or $created -notmatch '^[a-f0-9]{64}$') {
     throw 'Restore container creation failed'
@@ -79,7 +88,12 @@ try {
       throw 'Platform ownership or money invariants failed.'
     }
   }
-  $restoreUploads = Join-Path $backupRoot ('restore-files-' + $restoreToken)
+  # Never add a second, unmanifested copy to the backup, even if the host cannot recycle it.
+  $uploadPath = Join-Path $taskRoot ".local/restore-files-$restoreToken"
+  Assert-NoSecurePathLinks -Path $uploadPath
+  $restoreFiles = (New-Item -ItemType Directory -Path $uploadPath -ErrorAction Stop).FullName
+  Set-SecurePathPermissions -Path $restoreFiles
+  $restoreUploads = Join-Path $restoreFiles 'uploads'
   Copy-Item -LiteralPath (Join-Path $backupRoot 'uploads') -Destination $restoreUploads -Recurse -Force
   foreach ($file in $manifest | Where-Object {
       $_.path -like 'uploads*'
@@ -91,14 +105,40 @@ try {
   }
   $result | Set-Content -LiteralPath (Join-Path $backupRoot 'restore-check.txt') -Encoding utf8
   Write-Host "Restored into independent container $name. Counts and integrity results: restore-check.txt"
+} catch {
+  $restoreFailure = $_
+  throw
 } finally {
-  if ($createdContainerId) {
-    $actualToken = (& docker inspect --format '{{index .Config.Labels "campuseats.restore-token"}}' $createdContainerId 2>$null) -join ''
-    if ($LASTEXITCODE -ne 0 -or $actualToken -cne $restoreToken) {
-      throw 'Restore cleanup ownership token mismatch; no container was removed.'
+  try {
+    if ($createdContainerId) {
+      $actualToken = (& docker inspect --format '{{index .Config.Labels "campuseats.restore-token"}}' $createdContainerId 2>$null) -join ''
+      if ($LASTEXITCODE -ne 0 -or $actualToken -cne $restoreToken) {
+        throw 'Restore cleanup ownership token mismatch; no container was removed.'
+      }
+      & docker rm -f -v $createdContainerId | Out-Null
+      if ($LASTEXITCODE -ne 0) { throw 'Owned restore container cleanup failed.' }
     }
-    & docker rm -f -v $createdContainerId | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'Owned restore container cleanup failed.' }
+  } catch {
+    $cleanupErrors.Add("Container $createdContainerId $($_.Exception.Message)")
   }
-  if (Test-Path -LiteralPath $secretFile) { Move-ProjectFileToRecycleBin -Path $secretFile }
+  foreach ($path in @($restoreFiles, $secretFile)) {
+    if (!$path) { continue }
+    try {
+      Move-ProjectFileToRecycleBin -Path $path
+      if (Test-Path -LiteralPath $path) {
+        if ($IsWindows) { throw 'Path still exists after recycling' }
+        Write-Warning "Protected temporary path retained until runner disposal or manual recycling: $path"
+      }
+    } catch {
+      $cleanupErrors.Add("$path $($_.Exception.Message)")
+    }
+  }
+  if ($cleanupErrors.Count) {
+    $message = 'Restore cleanup failed: ' + ($cleanupErrors -join '; ')
+    if ($restoreFailure) {
+      Write-Warning $message
+    } else {
+      throw $message
+    }
+  }
 }
