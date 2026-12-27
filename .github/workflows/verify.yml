@@ -207,7 +207,15 @@ jobs:
       - name: Verify independent backup restore
         shell: pwsh
         run: |
-          ./scripts/safe-backup.ps1 -Destination (Join-Path $PWD '.local/backups/ci-restore')
+          docker compose exec -T server sh -ec 'mkdir /app/uploads/ci-restore && printf %s nested-upload > /app/uploads/ci-restore/sha256.json'
+          if ($LASTEXITCODE) { throw 'Cannot prepare nested upload in the isolated CI volume.' }
+          $backup = Join-Path $PWD '.local/backups/ci-restore'
+          ./scripts/safe-backup.ps1 -Destination $backup
+          $upload = 'uploads/ci-restore/sha256.json'
+          $files = Get-Content -LiteralPath (Join-Path $backup 'sha256.json') -Raw | ConvertFrom-Json
+          if ($upload -cnotin $files.path -or [IO.File]::ReadAllText((Join-Path $backup $upload)) -cne 'nested-upload') {
+            throw 'The nested upload must survive the verified backup unchanged.'
+          }
           docker compose stop web server
           if ($LASTEXITCODE) { throw 'Cannot pause CI writers for fingerprint verification.' }
           try {
