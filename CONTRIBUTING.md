@@ -60,3 +60,7 @@ git diff -- frontend/contracts/openapi.ts
 ## 提交说明
 
 说明具体触发条件、修改后的行为、验证命令及结果，并列出仍需真实服务验证的部分。截图和证据应脱敏；大型临时报告留在被忽略的本机目录，仓库文档仅记录必要结论与证据位置。涉及安全漏洞时使用 [SECURITY.md](SECURITY.md) 中的私有报告渠道。
+
+## 发布版本
+
+根 `pom.xml` 声明应用版本。更新子模块 parent，在两个前端目录分别使用 `npm version <版本> --no-git-tag-version` 同步包与锁文件，并更新客户端 `src/manifest.json` 的 `versionName` 和递增的 `versionCode`。CI 比对显示版本与正式标签。制品核对以[发布清单和镜像摘要](docs/verification.md)为准。

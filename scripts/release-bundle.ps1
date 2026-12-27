@@ -116,7 +116,7 @@ function Confirm-ReleaseWorkflow {
     $headers.Authorization = 'Bearer ' + $env:GH_TOKEN
   }
   $workflow = Invoke-RestMethod -Uri ('https://api.github.com/repos/WangJinyangX/CampusEats/actions/runs/' + $RunId) -Headers $headers -TimeoutSec 20
-  if ($workflow.head_sha -cne $SourceSha -or $workflow.run_attempt -ne $RunAttempt -or $workflow.status -cne 'completed' -or $workflow.conclusion -cne 'success' -or $workflow.repository.full_name -cne 'WangJinyangX/CampusEats' -or $workflow.event -cne 'push' -or $workflow.head_branch -cne 'master') {
+  if ($workflow.path -cne '.github/workflows/verify.yml' -or $workflow.head_sha -cne $SourceSha -or $workflow.run_attempt -ne $RunAttempt -or $workflow.status -cne 'completed' -or $workflow.conclusion -cne 'success' -or $workflow.repository.full_name -cne 'WangJinyangX/CampusEats' -or $workflow.event -cne 'push' -or $workflow.head_branch -cne 'master') {
     throw 'Only the matching successful origin/master push workflow attempt may be deployed.'
   }
 }

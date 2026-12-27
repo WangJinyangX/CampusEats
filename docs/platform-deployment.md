@@ -38,7 +38,7 @@ $random = $null
 
 然后执行首页[拉取预构建应用镜像](../README.md#拉取预构建应用镜像)的依赖构建、应用拉取及四服务启动命令。不要对这个镜像环境调用会重新构建应用的 `start.ps1`。MySQL/Redis 的本地镜像标签与默认源码环境分开；它们需要按当前 Dockerfile 下载固定基础镜像与安全补丁，不能用任意同名第三方镜像替代。
 
-Release 提供两个应用镜像的摘要、运行时对应源码、发布清单和校验值，具体附件以所选版本为准；验收运行见[版本验收记录](verification/current.md)。公开应用镜像来自同一次已验收 CI 制品。首次演示按标签内的 Dockerfile 构建 MySQL 和 Redis 两个配套镜像，需访问 Docker Hub、Alpine 和 Oracle 下载源；v1.2.3 已按此标准路线完成本机全新部署。若改用源码构建，按[源码 Docker 路线](#source-start)使用独立项目 `campuseats-source-demo` 和端口 `28105`。[版本验收记录](verification/current.md)
+Release 提供两个应用镜像的摘要、运行时对应源码、发布清单和校验值，具体附件以所选版本为准；验收运行见[版本验收记录](verification.md)。公开应用镜像来自同一次已验收 CI 制品。首次演示按标签内的 Dockerfile 构建 MySQL 和 Redis 两个配套镜像，需访问 Docker Hub、Alpine 和 Oracle 下载源。若改用源码构建，按[源码 Docker 路线](#source-start)使用独立项目 `campuseats-source-demo` 和端口 `28105`。
 
 四服务健康后访问 `http://127.0.0.1:28104/` 和 `/admin/`。平台账号为 `admin`，初始口令在受保护配置的 `DEMO_ADMIN_PASSWORD` 中；本路线不生成 `demo-credentials.txt`，不要将环境文件或凭据截图提交。重启继续使用原配置，不重新生成数据库口令。其他 demo 员工的首次密码与改密要求见[演示账号](operations.md#演示账号)。
 

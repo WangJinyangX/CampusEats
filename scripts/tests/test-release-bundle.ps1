@@ -7,6 +7,19 @@ $root = Split-Path $scriptsDir -Parent
 $fixture = New-SecureDirectory -Path (Join-Path $root ('.local/release-bundle-test-' + [guid]::NewGuid().ToString('N')))
 New-SecureDirectory -Path (Join-Path $fixture 'security') | Out-Null
 $sha = 'a' * 40
+& {
+  $runInfo = @{path = '.github/workflows/verify.yml'; head_sha = $sha; run_attempt = 1; status = 'completed'; conclusion = 'success'; repository = @{full_name = 'WangJinyangX/CampusEats'}; event = 'push'; head_branch = 'master'}
+  function Invoke-RestMethod { param($Uri, $Headers, $TimeoutSec) return $runInfo }
+  Confirm-ReleaseWorkflow -SourceSha $sha -RunId '123' -RunAttempt 1
+  $runInfo.path = '.github/workflows/security.yml'
+  try {
+    Confirm-ReleaseWorkflow -SourceSha $sha -RunId '123' -RunAttempt 1
+    throw 'Unrelated successful push workflow was accepted.'
+  } catch {
+    if ($_.Exception.Message -notlike 'Only the matching successful*') { throw }
+  }
+}
+
 $run = '12345'
 $images = @(New-ReleaseOciFixture -Path (Join-Path $fixture 'application-images.tar') -SourceSha $sha)
 Write-OperationsJson -Path (Join-Path $fixture 'security/summary.json') -Value @($images | ForEach-Object { @{service = $_.service; status = 'passed'; imageId = $_.sourceRuntimeId } })

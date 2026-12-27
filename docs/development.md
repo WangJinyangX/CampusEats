@@ -215,7 +215,7 @@ try {
 }
 ```
 
-渠道对账专项会在隔离 MySQL 注入合成支付、账单与差异记录，通过工作台和接口核对分页、状态筛选、人工核对、重查与权限。按上面的流程使用专用 `campuseats-stability-...` 项目，令 `STABILITY_PROJECT` 与实际 Compose 项目名相同，保留隔离回环地址和演示凭据，将测试命令换为 `npm run test --prefix frontend/admin -- --config playwright.stability.config.ts`。验收后清除该进程中的 `STABILITY_PROJECT`。v1.2.1 的渠道对账专项在主线与标签 CI 的专用环境中通过，未计入公开镜像的 9 项本地浏览器回归。见[版本验证记录](verification/current.md#v121--mysql-安全更新)。
+渠道对账专项会在隔离 MySQL 注入合成支付、账单与差异记录，通过工作台和接口核对分页、状态筛选、人工核对、重查与权限。按上面的流程使用专用 `campuseats-stability-...` 项目，令 `STABILITY_PROJECT` 与实际 Compose 项目名相同，保留隔离回环地址和演示凭据，将测试命令换为 `npm run test --prefix frontend/admin -- --config playwright.stability.config.ts`。验收后清除该进程中的 `STABILITY_PROJECT`。该专项与常规浏览器回归分开统计。见[版本验证记录](verification.md)。
 
 ## 微信小程序
 
@@ -232,7 +232,7 @@ H5 默认使用同源 API。默认演示使用模拟支付；生产使用独立�
 
 Maven 打包后服务模块的可运行 JAR 固定为 `campuseats-server/target/campuseats-server.jar`，Docker 使用同一制品名称，版本信息仍以 Maven 元数据与正式 Release 为准。共享分页状态可独立运行 `node --test frontend/contracts/paged-list.test.mjs` 验证异步请求、游标及生命周期。根目录仅保留默认 `compose.yaml` 作为容器入口；Maven、Git 和编辑器的默认配置仍在根目录。后端 Dockerfile 和专属 Maven 构建配置位于 `campuseats-server/`，共享 Web 与基础镜像构建配置位于 `deploy/docker/`，生产和集群场景位于 `deploy/compose/`。容器构建统一使用仓库根目录 context，应用配置及前端构建配置留在所属模块，见[部署配置导航](../deploy/README.md)。不将所有配置搬入统一目录后再为每个工具补路径。
 
-`target/`、`node_modules/`、`dist/` 和浏览器报告由工具生成，受 Git 忽略。[当前版本记录](verification/current.md)按应用提交和 CI 运行记录区分验收结果。自动备份与恢复集状态、临时材料回收及配置、工具、业务数据保留规则统一见[恢复材料保留规则](platform-deployment.md#恢复材料保留规则)。
+`target/`、`node_modules/`、`dist/` 和浏览器报告由工具生成，受 Git 忽略。[当前版本记录](verification.md)按应用提交和 CI 运行记录区分验收结果。自动备份与恢复集状态、临时材料回收及配置、工具、业务数据保留规则统一见[恢复材料保留规则](platform-deployment.md#恢复材料保留规则)。
 
 本地只验证改动直接影响的模块或流程；提交后以该提交的 GitHub Actions 结论为准。写入测试使用 Testcontainers 或独立 Compose 凭据、端口、镜像及数据卷，不指向日常数据库。修改数据库时，既保留历史迁移的固定目标测试，也在升级测试里按原列比对旧记录，另行核对新阶段、消息和期初记录，将旧字段一致性与新增业务数据分别核对。
 
@@ -242,4 +242,4 @@ Maven 打包后服务模块的可运行 JAR 固定为 `campuseats-server/target/
 mvn -B -ntp -pl campuseats-server -am '-Dtest=FinanceIntegrationTest,OperationsIntegrationTest' -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
-页面模拟传输测试覆盖乱序响应等组件边界，角色体验通过真实服务与浏览器验证。真实体验使用独立浏览器会话和真实服务；API只准备基础夹具及核对结果，新增或修改的关键业务动作从页面操作，保留脱敏证据。未修改的其它全量流程、恢复和安全门禁交给对应SHA的CI；源码测试、真实页面、制品来源和日常部署核验分别记录。当前进度和已获得的证据见[当前版本验证与维护记录](verification/current.md)。
+页面模拟传输测试覆盖乱序响应等组件边界，角色体验通过真实服务与浏览器验证。真实体验使用独立浏览器会话和真实服务；API只准备基础夹具及核对结果，新增或修改的关键业务动作从页面操作，保留脱敏证据。未修改的其它全量流程、恢复和安全门禁交给对应SHA的CI；源码测试、真实页面、制品来源和日常部署核验分别记录。当前进度和已获得的证据见[当前版本验证与维护记录](verification.md)。

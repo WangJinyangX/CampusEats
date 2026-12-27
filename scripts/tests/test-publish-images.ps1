@@ -18,7 +18,18 @@ function Assert-LoadedReleaseImages {param($Manifest)
 function global:Invoke-RestMethod {
   param($Uri,$Headers,[switch]$SkipHttpErrorCheck,$StatusCodeVariable)
   if($Uri -like '*/releases/tags/*'){
-    return @{draft=$false;prerelease=$false;assets=@(@{name='runtime-sources.tar.gz';digest=$(if($global:promotionCase -eq 'missing-source'){'sha256:'+('f'*64)}else{'sha256:'+('c'*64)})})}
+    $source=@{name='runtime-sources.tar.gz';state='uploaded';digest='sha256:'+('c'*64)}
+    $manifest=@{name='release-manifest.json';state='uploaded';digest='sha256:'+('b'*64)}
+    $assets=@($source,$manifest)
+    switch($global:promotionCase){
+      'missing-source' { $assets=@($manifest) }
+      'different-source' { $source.digest='sha256:'+('f'*64) }
+      'missing-manifest' { $assets=@($source) }
+      'different-manifest' { $manifest.digest='sha256:'+('f'*64) }
+      'partial-manifest' { $manifest.state='starter' }
+      'duplicate-source' { $assets+=$source }
+    }
+    return @{draft=$false;prerelease=$false;assets=$assets}
   }
   if($Uri -like '*/git/ref/tags/*'){return @{object=@{type='commit';sha=('a'*40)}}}
   if($Uri -like '*/packages/container/*'){
@@ -49,7 +60,7 @@ foreach($key in @('CI','GITHUB_REPOSITORY','GH_TOKEN','GITHUB_ACTOR')){$original
 Push-Location $fixture
 try{
   $env:CI='true';$env:GITHUB_REPOSITORY='WangJinyangX/CampusEats';$env:GH_TOKEN='fixture';$env:GITHUB_ACTOR='fixture'
-  foreach($case in @('missing-source','duplicate','inventory-denied','config-mismatch','success')){
+  foreach($case in @('missing-source','different-source','missing-manifest','different-manifest','partial-manifest','duplicate-source','duplicate','inventory-denied','config-mismatch','success')){
     $global:promotionCase=$case;$global:promotionPushes=0;$failed=$false
     try{& ./scripts/publish-images.ps1 -BundleDirectory .local -SourceSha ('a'*40) -RunId 123 -ManifestSha256 ('b'*64) -Version v1.0.3}catch{$failed=$true}
     if($failed -ne ($case -ne 'success')){throw "Unexpected promotion result: $case"}
