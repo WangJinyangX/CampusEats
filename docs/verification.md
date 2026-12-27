@@ -22,6 +22,17 @@ CI 的镜像报告覆盖 Server、Web、MySQL、Redis 最终镜像中识别出�
 
 回归入口见[贡献指南](../CONTRIBUTING.md)、[脚本索引](../scripts/README.md)及[备份恢复](operations.md#检查与备份)。演示支付与通知适配器的结果不能证明微信资金、外部发送、真机或云环境可用。生产前须另做[外部接入验收](production-readiness.md)。
 
+## v1.2.4 实际交付验收
+
+本次正式交付对应标签 `v1.2.4`、源码提交 `ca31f9a5deea3415c41c802a1a0333c9d36a3bd3`。相关结果见 [主线制品 CI](https://github.com/WangJinyangX/CampusEats/actions/runs/52086099438)、[标签验证](https://github.com/WangJinyangX/CampusEats/actions/runs/52100139911)、[标签安全检查](https://github.com/WangJinyangX/CampusEats/actions/runs/52100139907)及[同一 CI 制品的应用镜像推广](https://github.com/WangJinyangX/CampusEats/actions/runs/52116387076)。
+
+- **正式入口：** [v1.2.4 Release](https://github.com/WangJinyangX/CampusEats/releases/tag/v1.2.4) 的两份附件均已实际匿名取回，完整长度、SHA-256 和对应源码成员已核对。Server、Web 使用该 Release 对应的不可变 GHCR 摘要；MySQL、Redis 使用同一标签的公开构建配方，而非假设存在数据库 GHCR 镜像。
+- **独立首次安装：** 实际从公开标签及匿名拉取的两应用镜像启动四个服务，真实 MySQL 8.4.13.1 / Flyway V25、Redis 7.4.12 就绪。三个 Playwright 代表业务场景全部通过（0 失败、0 跳过、0 不稳定），包括配送交接与退款对账、合单配送及自取、图片存储。支付、通知为模拟场景，使用隔离合成数据。
+- **持久化与回退：** 实际同卷重启后，合成数据库原列/主键/逐行摘要、上传文件及 Redis AOF 均保持一致。另使用独立旧数据恢复副本实际验证旧版→新版→旧版的逻辑及物理恢复和回退。
+- **日常保护升级：** 本地非生产日常部署已在暂缓后台任务的受控模式中完成真实候选升版、独立前后恢复验证、健康及只读业务冒烟；原业务数据、原列主键/逐行摘要、上传文件保留，原正常任务设置和真实数据卷未改变。本轮受控验收未在真实数据上执行既有待处理任务，也不代表验证真实微信资金、外部通知或云端运行。正常后台任务功能已在全新合成隔离环境另行验证；上述真实日常迁移验收仅包括禁任务受控运行，不等同于真实日常正常任务运行验收。
+
+上述结果不将历史告警处置或缺少的中间构建报告计为全部原始告警归零，也不将隔离合成验收等同于真实交易。后续纯文档更新不改变此正式标签及制品。
+
 ## 历史容量基线
 
 以下为 2026-11-06 的合成场景，不能作为 v1.2.4 容量承诺。[各版本原始验证记录和首轮候选留档](https://github.com/WangJinyangX/CampusEats/tree/3525b01d1f8bab9c943c059944705edc814b1340/docs/verification)保留在固定提交中。
