@@ -541,10 +541,13 @@ class CommerceIntegrationTest {
 
   @Test
   void legacyMd5LoginMigratesAndForcesPasswordChange() {
+    String legacy = com.campuseats.common.Hashes.digest("MD5", "LegacyPass!2026");
+    // Only employee sign-in migrates old records. Local accounts and password changes use matches.
+    assertFalse(auth.matches("LegacyPass!2026", legacy));
     db.update(
         "INSERT INTO employee(id,name,username,password,phone,sex,id_number,role)"
             + " VALUES(2,'旧员工','legacy',?,'','','','OPERATOR')",
-        com.campuseats.common.Hashes.digest("MD5", "LegacyPass!2026"));
+        legacy);
     var login = auth.login(new Login("legacy", "LegacyPass!2026"));
     assertTrue(login.get("mustChangePassword").equals(true));
     assertTrue(

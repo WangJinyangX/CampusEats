@@ -85,7 +85,7 @@ public class AuthService {
     require(
         row != null
             && Db.integer(row, "status") == 1
-            && matches(input.password(), String.valueOf(row.get("password"))),
+            && matchesEmployeeLogin(input.password(), String.valueOf(row.get("password"))),
         401,
         "BAD_CREDENTIALS",
         "用户名或密码错误");
@@ -107,14 +107,17 @@ public class AuthService {
   }
 
   public boolean matches(String raw, String encoded) {
-    if (encoded.startsWith("$argon2")) {
-      require(passwordSlots.tryAcquire(), 503, "LOGIN_BUSY", "登录繁忙，请稍后重试");
-      try {
-        return passwords.matches(raw, encoded);
-      } finally {
-        passwordSlots.release();
-      }
+    if (!encoded.startsWith("$argon2")) return false;
+    require(passwordSlots.tryAcquire(), 503, "LOGIN_BUSY", "登录繁忙，请稍后重试");
+    try {
+      return passwords.matches(raw, encoded);
+    } finally {
+      passwordSlots.release();
     }
+  }
+
+  private boolean matchesEmployeeLogin(String raw, String encoded) {
+    if (encoded.startsWith("$argon2")) return matches(raw, encoded);
     return encoded.matches("[0-9a-fA-F]{32}")
         && MessageDigest.isEqual(
             encoded.toLowerCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8),
