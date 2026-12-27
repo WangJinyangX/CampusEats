@@ -21,6 +21,7 @@ FROM eclipse-temurin:21.0.13.1_2-jre-alpine-3.24@sha256:5d7689f47d670aca766b9503
 ARG RUNTIME_REFRESH=initial
 ARG SOURCE_REVISION=unknown
 LABEL org.opencontainers.image.revision=$SOURCE_REVISION
+LABEL org.opencontainers.image.title="campuseats-server"
 LABEL org.opencontainers.image.source="https://github.com/WangJinyangX/CampusEats"
 LABEL org.opencontainers.image.licenses="MIT"
 ENV APP_REVISION=$SOURCE_REVISION

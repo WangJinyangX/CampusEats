@@ -28,7 +28,7 @@ Redis 7.4.12 使用 RSALv2 / SSPLv1 双许可，不能视为项目 MIT 的一部
 
 自 v1.2.3 发布后的主线维护起，[Alpine apk-tools 3.0.15-r0 原始对应源码](../deploy/source-materials/alpine/apk-tools-3.0.15/README.md) 与其原始 [GPL-2.0-only 许可](../deploy/source-materials/alpine/apk-tools-3.0.15/LICENSE) 随 Git 源码原样保留，不适用项目 MIT 许可。CI 仅对精确的 aports 提交、版本、源码文件及原 SHA-512 使用该材料；其余源码和补丁仍按原规则采集验真。该目录不进入应用镜像构建上下文。已发布版本仍以对应 Release 的来源归档为准。
 
-对 CI 制品内 MySQL 的 Oracle Linux BaseOS 更新（glibc、libxml2、gnutls、sqlite-libs、shadow-utils），CI 还会读取实际已安装 RPM 的来源、下载对应的官方源 RPM，核验 SHA-256、RPM 签名与源包身份，保存核验清单及源文件。该步骤只在 CI 执行，普通源码部署不会下载大体积源包。MySQL 仍不作为 GHCR 应用镜像发布。
+对 CI 制品内 MySQL 的 Oracle Linux BaseOS 更新（glib2、gnupg2、zstd、OpenSSL、RPM、glibc、libxml2、gnutls、sqlite、shadow-utils 共 10 组源码，覆盖 15 个二进制包），CI 还会读取实际已安装 RPM 的来源、下载对应的官方源 RPM，核验 SHA-256、RPM 签名与源包身份，保存核验清单及源文件。该步骤只在 CI 执行，普通源码部署不会下载大体积源包。MySQL 仍不作为 GHCR 应用镜像发布。
 
 这些材料归档为 `runtime-sources.tar.gz`，随 CI 制品保存并由 release-manifest 绑定摘要；发布 GHCR 前须将同一归档附在相应 GitHub Release，供接收者获取对应源码、补丁、构建说明及原始许可。项目的应用源码和镜像 Dockerfile 使用同一 Release 标签。归档内 `inventory.json` 记录实际包、来源与本次源码中各服务构建文件的相对路径及 SHA-256，许可证仍分别适用；MIT 的 OCI 标签仅描述项目自有应用，不重新许可基础组件。LGPL 库保持动态链接，使用者可以替换它们。
 

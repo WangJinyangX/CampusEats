@@ -21,6 +21,8 @@ ADD --checksum=sha256:d84d02ea8fb14cbf44ae2b1d559930388fbae0eb1a152d860084136b90
 FROM mysql:8.4.13.1@sha256:32e5836cf9530d670b55a27114f647c7d6bca27efacb87b47f83b41e7362c378
 ARG SOURCE_REVISION=unknown
 LABEL org.opencontainers.image.revision=$SOURCE_REVISION
+LABEL org.opencontainers.image.title="campuseats-mysql"
+LABEL org.opencontainers.image.source="https://github.com/WangJinyangX/CampusEats"
 # Upgrade the fixed BaseOS packages together to preserve their cross-package dependencies.
 RUN --mount=from=runtime-rpms,source=/runtime-rpms,target=/runtime-rpms,ro rpm --checksig --verbose /runtime-rpms/*.rpm \
     && rpm -Uvh --test /runtime-rpms/*.rpm \
