@@ -178,7 +178,9 @@ function Expand-EncryptedBackupReplica {
     $plain = Join-Path $stage 'backup.tar.gz'
     Write-SecureTextFile -Path $plain -Content ''
     Invoke-AgeBounded -Executable $AgeExecutable -Arguments @('-d', '-i', [IO.Path]::GetFullPath($IdentityFile), '-o', $plain, $cipher)
-    $destinationPath = New-SecureDirectory -Path $destinationPath
+    Assert-NoSecurePathLinks -Path $destinationPath
+    $destinationPath = (New-Item -ItemType Directory -Path $destinationPath -ErrorAction Stop).FullName
+    Set-SecurePathPermissions -Path $destinationPath
     $stream = [IO.File]::OpenRead($plain)
     $gzip = $reader = $null
     try {
@@ -204,7 +206,7 @@ function Expand-EncryptedBackupReplica {
         New-SecureDirectory -Path (Split-Path $target -Parent) | Out-Null
         Write-SecureTextFile -Path $target -Content ''
         $out = [IO.File]::Open($target, [IO.FileMode]::Create, [IO.FileAccess]::Write, [IO.FileShare]::None)
-        try { $entry.DataStream.CopyTo($out) } finally { $out.Dispose() }
+        try { if ($entry.Length -gt 0) { $entry.DataStream.CopyTo($out) } } finally { $out.Dispose() }
       }
     } finally {
       if ($reader) { $reader.Dispose() }
@@ -221,6 +223,8 @@ function Expand-EncryptedBackupReplica {
         throw 'Decrypted backup does not match its source.'
       }
     }
+    # File-only manifests omit an empty uploads volume, including in existing archives.
+    New-SecureDirectory -Path (Join-Path $destinationPath 'uploads') | Out-Null
     return $destinationPath
   }
 }

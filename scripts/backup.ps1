@@ -2,9 +2,9 @@ param([string]$ProjectName = 'campuseats-v1', [string]$Destination, [string]$Env
 $ErrorActionPreference = 'Stop'
 $taskRoot = Split-Path $PSScriptRoot -Parent
 if (-not $Destination) {
-  $Destination = Join-Path $taskRoot ('.local/backups/' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+  $Destination = Join-Path $taskRoot ('.local/backups/' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N'))
 }
-$backupRoot = [IO.Path]::GetFullPath($Destination)
+$backupRoot = [IO.Path]::GetFullPath($Destination, $taskRoot)
 $localRoot = [IO.Path]::GetFullPath((Join-Path $taskRoot '.local'))
 if (-not $backupRoot.StartsWith($localRoot + [IO.Path]::DirectorySeparatorChar)) {
   throw 'Backups must remain inside the protected workspace .local directory.'
@@ -15,7 +15,9 @@ if (-not $backupRoot.StartsWith($localRoot + [IO.Path]::DirectorySeparatorChar))
 $operationLease = Enter-OperationsLock -Root $taskRoot -ProjectName $ProjectName -Token $OperationToken
 Push-Location $taskRoot
 try {
-  New-SecureDirectory -Path $backupRoot | Out-Null
+  Assert-NoSecurePathLinks -Path $backupRoot
+  $backupRoot = (New-Item -ItemType Directory -Path $backupRoot -ErrorAction Stop).FullName
+  Set-SecurePathPermissions -Path $backupRoot
   $countSql = 'SELECT COUNT(*) FROM orders; SELECT COUNT(*) FROM order_detail; SELECT COUNT(*) FROM user; SELECT COUNT(*) FROM refund_task; SELECT COUNT(*) FROM outbox_event; SELECT COUNT(*) FROM daily_quota;'
   $before = $countSql | docker compose --env-file $EnvFile -p $ProjectName exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u campus sky_take_out -N'
   if ($LASTEXITCODE -ne 0) { throw 'Backup source checks failed.' }
@@ -46,12 +48,16 @@ try {
   $checksums | Set-Content -LiteralPath (Join-Path $backupRoot 'table-checksums.txt') -Encoding utf8
   $before | Set-Content -LiteralPath (Join-Path $backupRoot 'source-counts.txt') -Encoding utf8
   docker compose --env-file $EnvFile -p $ProjectName images --format json | Set-Content -LiteralPath (Join-Path $backupRoot 'images.json') -Encoding utf8
+  if ($LASTEXITCODE) { throw 'Backup image inventory failed.' }
   docker compose --env-file $EnvFile -p $ProjectName cp server:/app/uploads (Join-Path $backupRoot 'uploads')
   if ($LASTEXITCODE -ne 0) { throw 'Upload backup failed.' }
   Write-SecureTextFile -Path (Join-Path $backupRoot '.env') -Content ([IO.File]::ReadAllText([IO.Path]::GetFullPath($EnvFile, $taskRoot)))
-  $mounts = docker compose --env-file $EnvFile -p $ProjectName ps -q | ForEach-Object { docker inspect --format '{{.Name}} {{range .Mounts}}{{.Name}}:{{.Destination}} {{end}}' $_ }
+  $mounts = docker compose --env-file $EnvFile -p $ProjectName ps -a -q
+  if ($LASTEXITCODE -or !$mounts) { throw 'Cannot list backup containers.' }
+  $mounts = docker inspect --format '{{.Name}} {{range .Mounts}}{{.Name}}:{{.Destination}} {{end}}' @mounts
+  if ($LASTEXITCODE) { throw 'Backup mount inventory failed.' }
   $mounts | Set-Content -LiteralPath (Join-Path $backupRoot 'mounts.txt') -Encoding utf8
-  Get-ChildItem -LiteralPath $backupRoot -Recurse -Force -File | Where-Object Name -ne 'sha256.json' | ForEach-Object { [pscustomobject]@{path = $_.FullName.Substring($backupRoot.Length + 1); bytes = $_.Length; sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash } } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $backupRoot 'sha256.json') -Encoding utf8
+  Get-ChildItem -LiteralPath $backupRoot -Recurse -Force -File | ForEach-Object { [pscustomobject]@{path = $_.FullName.Substring($backupRoot.Length + 1); bytes = $_.Length; sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash } } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $backupRoot 'sha256.json') -Encoding utf8
   Set-SecurePathPermissions -Path $backupRoot
   Get-ChildItem -LiteralPath $backupRoot -Recurse -Force | ForEach-Object { Set-SecurePathPermissions -Path $_.FullName }
   Write-Host "Verified backup files saved: $backupRoot"

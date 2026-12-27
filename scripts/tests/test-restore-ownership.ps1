@@ -111,6 +111,16 @@ function Copy-Item {
 try {
   $copies = [Collections.Generic.List[string]]::new()
   $first = Join-Path $fixture 'first'
+  $manifestPath = Join-Path $first 'sha256.json'
+  $entries = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+  foreach ($omission in @('database.sql', 'uploads/example.png')) {
+    $entries | Where-Object { $_.path.Replace('\', '/') -ne $omission } | ConvertTo-Json -AsArray | Set-Content -LiteralPath $manifestPath
+    $failure = ''
+    try { & $global:restoreOwnershipScript -BackupDirectory $first } catch { $failure = $_.Exception.Message }
+    $expected = if ($omission -eq 'database.sql') { 'Backup manifest is incomplete.' } else { 'Unlisted backup upload.' }
+    if ($failure -ne $expected -or $global:restoreOwnershipNames.Count) { throw "Missing $omission did not stop recovery before Docker: $failure" }
+  }
+  $entries | ConvertTo-Json -AsArray | Set-Content -LiteralPath $manifestPath
   $scenario = 'overlap'
   $nativeFixture = 'const args=process.argv.slice(1);if(args[0]!=="exec"||args[1]!=="-i"||args[2]!=="a".repeat(64))process.exit(3);let chunks=[];process.stdin.on("data",x=>chunks.push(x));process.stdin.on("end",()=>{if(Buffer.concat(chunks).toString("utf8")!=="fixture SQL")process.exit(4)})'
   & (Join-Path $scriptsDir 'restore-check.ps1') -BackupDirectory (Join-Path $fixture 'first') -NativeDockerExecutable 'node' -NativeDockerPrefixArguments @('-e', $nativeFixture, '--')

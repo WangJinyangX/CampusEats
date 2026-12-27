@@ -1,5 +1,28 @@
 . (Join-Path $PSScriptRoot 'secure-files.ps1')
 
+function Assert-BackupInventory {
+  param([string]$Root, [object[]]$Entries, [switch]$Restore)
+  $paths = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+  foreach ($entry in $Entries) {
+    if (!$paths.Add($entry.path.Replace('\', '/'))) { throw 'Duplicate backup manifest path.' }
+  }
+  $required = @('database.sql', 'source-counts.txt', 'table-checksums.txt')
+  # Older restores can infer the table list and predate full per-table counts.
+  foreach ($name in @('tables.txt', 'all-table-counts.txt', 'images.json', 'mounts.txt', '.env')) {
+    if (!$Restore -or (Test-Path -LiteralPath (Join-Path $Root $name))) { $required += $name }
+  }
+  foreach ($name in $required) {
+    if (!$paths.Contains($name)) { throw 'Backup manifest is incomplete.' }
+  }
+  $uploads = Join-Path $Root 'uploads'
+  if (!(Test-Path -LiteralPath $uploads -PathType Container)) { throw 'Backup uploads directory is missing.' }
+  foreach ($file in Get-ChildItem -LiteralPath $uploads -File -Force -Recurse -ErrorAction Stop) {
+    if (!$paths.Contains([IO.Path]::GetRelativePath($Root, $file.FullName).Replace('\', '/'))) {
+      throw 'Unlisted backup upload.'
+    }
+  }
+}
+
 function Write-OperationsJson {
   param([string]$Path, $Value)
   [void][IO.Directory]::CreateDirectory((Split-Path $Path -Parent))
@@ -58,17 +81,12 @@ function Copy-VerifiedBackupReplica {
   $sourceAge = ([DateTimeOffset]::UtcNow - $verifiedTimestamp).TotalHours
   if ($sourceAge -lt 0 -or $sourceAge -gt 48) { throw 'Source backup verification is not recent.' }
   $entries = @(Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json)
-  foreach ($required in @('database.sql', 'source-counts.txt', 'all-table-counts.txt', 'tables.txt', 'table-checksums.txt', 'images.json', 'mounts.txt', '.env')) {
-    if ($required -notin @($entries.path)) { throw 'Backup manifest is incomplete.' }
-  }
-  if (!(Test-Path -LiteralPath (Join-Path $sourceRoot 'uploads') -PathType Container)) {
-    throw 'Backup uploads directory is missing.'
-  }
   # Never follow links out of the protected backup, including hidden items.
   $inventory = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Force)
   if (@($inventory | Where-Object { ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0 }).Count) {
     throw 'Backup contains unsupported links.'
   }
+  Assert-BackupInventory -Root $sourceRoot -Entries $entries
   foreach ($entry in $entries) {
     $path = [IO.Path]::GetFullPath((Join-Path $sourceRoot $entry.path))
     if (!$path.StartsWith($sourceRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -or !(Test-Path -LiteralPath $path -PathType Leaf)) {

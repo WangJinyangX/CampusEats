@@ -226,27 +226,31 @@ try {
   if ((await socket(a, ticketA.ticket)).status === 101)
     throw Error('Cross-node ticket replay succeeded.');
   const user = await call(a, '/user/auth/demo', null, 'POST', { account: 1 });
-  const cart = await call(b, `/user/stores/${store.id}/cart`, user.token);
-  const added = await call(a, `/user/stores/${store.id}/cart/items`, user.token, 'POST', {
-    cartVersion: cart.cartVersion,
-    itemType: 'DISH',
-    itemId: product.id,
-    flavors: {},
-    delta: 1,
-  });
-  const input = {
-    stores: [{ storeId: store.id, cartVersion: added.cartVersion, fulfillment: 'PICKUP' }],
-  };
-  const quote = await call(b, '/user/checkouts/preview', user.token, 'POST', input);
-  const key = randomUUID();
-  const checkout = await call(
-    a,
-    '/user/checkouts',
-    user.token,
-    'POST',
-    { ...input, quoteHash: quote.quoteHash },
-    key,
-  );
+  async function submit(writer) {
+    const cart = await call(b, `/user/stores/${store.id}/cart`, user.token);
+    const added = await call(writer, `/user/stores/${store.id}/cart/items`, user.token, 'POST', {
+      cartVersion: cart.cartVersion,
+      itemType: 'DISH',
+      itemId: product.id,
+      flavors: {},
+      delta: 1,
+    });
+    const input = {
+      stores: [{ storeId: store.id, cartVersion: added.cartVersion, fulfillment: 'PICKUP' }],
+    };
+    const quote = await call(b, '/user/checkouts/preview', user.token, 'POST', input);
+    const key = randomUUID();
+    const checkout = await call(
+      writer,
+      '/user/checkouts',
+      user.token,
+      'POST',
+      { ...input, quoteHash: quote.quoteHash },
+      key,
+    );
+    return { input, quote, key, checkout };
+  }
+  const { input, quote, key, checkout } = await submit(a);
   const repeated = await call(
     b,
     '/user/checkouts',
@@ -273,13 +277,18 @@ try {
   const paid = await call(b, `/user/checkouts/${checkout.id}`, user.token);
   if (paid.state !== 'PAID') throw Error('Surviving node lost the paid checkout.');
   await call(b, '/admin/auth/me', admin.token);
-  await until(
-    async () =>
-      !(await call(b, '/platform/events', admin.token)).some(
-        (e) => String(e.aggregateId) === order && e.state !== 'SUCCEEDED',
-      ),
-    'Surviving worker did not drain the checkout events.',
-  );
+  // An event produced before shutdown may already have been processed by A.
+  const { checkout: next } = await submit(b);
+  await call(b, `/user/checkouts/${next.id}/pay`, user.token, 'POST', { version: next.version });
+  const nextOrder = next.orders[0].id;
+  if (nextOrder === order) throw Error('Expected a new order after shutdown.');
+  await until(async () => {
+    const events = (await call(b, '/platform/events', admin.token)).filter(
+      (e) => String(e.aggregateId) === String(nextOrder),
+    );
+    return events.some((e) => e.eventType === 'ORDER_PAID') &&
+      events.every((e) => e.state === 'SUCCEEDED');
+  }, 'Surviving worker did not process the new paid order.');
   console.log(
     JSON.stringify({
       result: 'PASSED',

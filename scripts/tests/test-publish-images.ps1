@@ -2,6 +2,8 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $fixture = Join-Path $root ('.local/publish-images-test-' + [guid]::NewGuid().ToString('N'))
+. (Join-Path $root 'scripts/secure-files.ps1')
+try {
 [void][IO.Directory]::CreateDirectory((Join-Path $fixture 'scripts'))
 [void][IO.Directory]::CreateDirectory((Join-Path $fixture '.local'))
 Copy-Item -LiteralPath (Join-Path $root 'scripts/publish-images.ps1') -Destination (Join-Path $fixture 'scripts/publish-images.ps1')
@@ -66,4 +68,7 @@ try{
   foreach($key in $original.Keys){[Environment]::SetEnvironmentVariable($key,$original[$key])}
   Remove-Item Function:\docker,Function:\Invoke-RestMethod
   Remove-Variable promotionCase,promotionPushes -Scope Global -ErrorAction SilentlyContinue
+}
+} finally {
+  Move-ProjectFileToRecycleBin -Path $fixture
 }

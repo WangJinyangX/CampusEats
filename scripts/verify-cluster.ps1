@@ -12,6 +12,7 @@ $root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'secure-files.ps1')
 if ($ProjectName -notmatch '^campuseats-improvement-cluster-[a-z0-9-]+$') { throw 'Use a fresh isolated cluster project name.' }
 if (@($NodeAPort, $NodeBPort, $WebPort | Select-Object -Unique).Count -ne 3 -or @($NodeAPort, $NodeBPort, $WebPort | Where-Object { $_ -eq 18083 -or $_ -lt 1024 -or $_ -gt 65535 }).Count) { throw 'Use distinct non-daily loopback ports.' }
+$directory = $null
 Push-Location $root
 try {
   $existing = @(& docker ps -a -q --filter ('label=com.docker.compose.project=' + $ProjectName))
@@ -37,7 +38,10 @@ try {
     }) | ConvertTo-Json -Depth 8 -Compress
   }
   $dailyBefore = Daily-State
-  $directory = New-SecureDirectory -Path (Join-Path $root ('.local/' + $ProjectName))
+  $path = Join-Path $root ('.local/' + $ProjectName)
+  Assert-NoSecurePathLinks -Path $path
+  $directory = (New-Item -ItemType Directory -Path $path -ErrorAction Stop).FullName
+  Set-SecurePathPermissions -Path $directory
   $configurationPath = Join-Path $directory 'fixture.env'
   function New-FixtureSecret {
     return [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant()
@@ -61,8 +65,25 @@ try {
   $configuration += "`nCLUSTER_A_PORT=$NodeAPort`nCLUSTER_B_PORT=$NodeBPort`n"
   Write-SecureTextFile -Path $configurationPath -Content $configuration
   $compose = @('compose', '--env-file', $configurationPath, '-p', $ProjectName, '-f', 'compose.yaml', '-f', 'deploy/compose/compose.cluster-test.yaml')
-  & docker @compose config --quiet
+  $raw = & docker @compose config --format json
   if ($LASTEXITCODE -ne 0) { throw 'Cluster Compose configuration is invalid.' }
+  $plan = $raw | ConvertFrom-Json -AsHashtable
+  if ($plan.name -cne $ProjectName) { throw 'Unexpected cluster project.' }
+  if ($plan.services.server.image -cne $ServerImage -or $plan.services['server-b'].image -cne $ServerImage -or
+      $plan.services.mysql.image -cne $MySqlImage -or ($RedisImage -and $plan.services.redis.image -cne $RedisImage)) {
+    throw 'Cluster image selection was overridden. Check the calling environment.'
+  }
+  $resources = @{ volume = $plan.volumes; network = $plan.networks }
+  foreach ($type in $resources.Keys) {
+    $existing = @(& docker $type ls --format '{{.Name}}')
+    if ($LASTEXITCODE) { throw "Cannot inspect cluster $type names." }
+    foreach ($key in $resources[$type].Keys) {
+      $item = $resources[$type][$key]
+      if ($item.external -or $item.name -cne "${ProjectName}_$key" -or $item.name -in $existing) {
+        throw "Cluster fixture refuses shared or existing $type resources."
+      }
+    }
+  }
   $previousEnvironment = @{}
   $testEnvironment = @{ CLUSTER_PROJECT = $ProjectName; CLUSTER_CONFIG = $configurationPath; CLUSTER_NODE_A = "http://127.0.0.1:$NodeAPort/"; CLUSTER_NODE_B = "http://127.0.0.1:$NodeBPort/" }
   foreach ($entry in $testEnvironment.GetEnumerator()) {
@@ -86,12 +107,33 @@ try {
     if (!$ready) { throw 'Both cluster nodes did not become ready; inspect isolated container logs.' }
     $result = (& node ./scripts/verification/check-multi-instance.mjs) -join "`n"
     if ($LASTEXITCODE -ne 0) { throw 'Cross-node verification failed.' }
-    $parsed = $result | ConvertFrom-Json
-    Write-SecureTextFile -Path (Join-Path $directory 'result.json') -Content ($parsed | ConvertTo-Json -Depth 8)
-    Write-Output $result
+    $null = $result | ConvertFrom-Json
   } finally {
-    & docker @compose stop -t 60 server server-b mysql redis | Out-Null
     foreach ($entry in $previousEnvironment.GetEnumerator()) { [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value, 'Process') }
+    # Project directory creation above excludes concurrent verifier runs with this name.
+    foreach ($type in $resources.Keys) {
+      $owned = @(& docker $type ls --filter "label=com.docker.compose.project=$ProjectName" --format '{{.Name}}')
+      if ($LASTEXITCODE) { throw "Cannot check cluster $type ownership." }
+      $existing = @(& docker $type ls --format '{{.Name}}')
+      if ($LASTEXITCODE) { throw "Cannot inspect cluster $type names." }
+      foreach ($item in $resources[$type].Values) {
+        if ($item.name -in $existing -and $item.name -notin $owned) { throw "Refusing to remove unrelated $type." }
+      }
+    }
+    & docker @compose down --volumes --timeout 60 | Out-Null
+    if ($LASTEXITCODE) { throw "Cluster cleanup failed for $ProjectName." }
+    $remaining = @(& docker ps -a -q --filter "label=com.docker.compose.project=$ProjectName")
+    if ($LASTEXITCODE -or $remaining) { throw 'Cannot confirm cluster container retirement.' }
+    foreach ($type in $resources.Keys) {
+      $remaining = @(& docker $type ls --format '{{.Name}}')
+      if ($LASTEXITCODE -or @($resources[$type].Values | Where-Object { $_.name -in $remaining }).Count) {
+        throw "Cannot confirm cluster $type retirement."
+      }
+    }
     if ((Daily-State) -cne $dailyBefore) { throw 'Daily deployment state differs from the pre-test snapshot.' }
   }
-} finally { Pop-Location }
+  Write-Output $result
+} finally {
+  Pop-Location
+  if ($directory) { Move-ProjectFileToRecycleBin -Path $directory }
+}

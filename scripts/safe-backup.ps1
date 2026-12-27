@@ -2,7 +2,7 @@ param([string]$ProjectName = 'campuseats-v1', [string]$Destination, [string]$Env
 $ErrorActionPreference = 'Stop'
 $taskRoot = Split-Path $PSScriptRoot -Parent
 if (!$Destination) {
-  $Destination = Join-Path $taskRoot ('.local/backups/' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-verified')
+  $Destination = Join-Path $taskRoot ('.local/backups/' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N') + '-verified')
 }
 $Destination = [IO.Path]::GetFullPath($Destination, $taskRoot)
 $protected = [IO.Path]::GetFullPath((Join-Path $taskRoot '.local')) + [IO.Path]::DirectorySeparatorChar
@@ -21,8 +21,12 @@ try {
   foreach ($service in @('mysql', 'redis', 'server', 'web')) {
     $id = & docker @composeArgs ps -a -q $service
     if ($LASTEXITCODE -ne 0) { throw 'Cannot inventory service state.' }
-    if ($id -and (docker inspect --format '{{.State.Running}}' $id) -eq 'true') { $running += $service }
+    if (!$id) { continue }
+    $state = (& docker inspect --format '{{.State.Running}}' $id) -join ''
+    if ($LASTEXITCODE -or $state -cnotin 'true', 'false') { throw "Cannot inspect $service before backup." }
+    if ($state -ceq 'true') { $running += $service }
   }
+  $failure = $null
   try {
     $writers = @($running | Where-Object { $_ -in @('web', 'server') })
     if ($writers.Count) {
@@ -33,7 +37,7 @@ try {
     }
     # Start existing dependencies, without replacing their containers or changing their images.
     $mysql = & docker @composeArgs ps -a -q mysql
-    if (!$mysql) { throw 'No existing database container to back up.' }
+    if ($LASTEXITCODE -or !$mysql) { throw 'No existing database container to back up.' }
     if ('mysql' -notin $running) {
       & docker @composeArgs start mysql
       if ($LASTEXITCODE -ne 0) {
@@ -58,6 +62,9 @@ try {
     & (Join-Path $PSScriptRoot 'restore-check.ps1') -BackupDirectory $Destination -MySqlImage $restoreImage
     $manifest = Join-Path $Destination 'sha256.json'
     $marker = [ordered]@{project = $ProjectName; verifiedAt = [DateTime]::UtcNow.ToString('o'); directory = $Destination; manifestSha256 = (Get-FileHash -LiteralPath $manifest -Algorithm SHA256).Hash }
+  } catch {
+    $failure = $_
+    throw
   } finally {
     $restoreFailures = @()
     foreach ($service in @('mysql', 'redis', 'server', 'web')) {
@@ -69,7 +76,11 @@ try {
     foreach ($service in @('web', 'server', 'redis', 'mysql')) {
       if ($service -notin $running) {
         $id = & docker @composeArgs ps -a -q $service
-        if ($id -and (docker inspect --format '{{.State.Running}}' $id) -eq 'true') {
+        if ($LASTEXITCODE) { $restoreFailures += $service; continue }
+        if (!$id) { continue }
+        $state = (& docker inspect --format '{{.State.Running}}' $id) -join ''
+        if ($LASTEXITCODE -or $state -cnotin 'true', 'false') { $restoreFailures += $service; continue }
+        if ($state -ceq 'true') {
           & docker @composeArgs stop $service | Out-Null
           if ($LASTEXITCODE -ne 0) { $restoreFailures += $service }
         }
@@ -93,7 +104,8 @@ try {
       if (!$healthy) { $restoreFailures += $service }
     }
     if ($restoreFailures.Count) {
-      throw ('Cannot restore original service state: ' + ($restoreFailures -join ','))
+      $message = 'Cannot restore original service state: ' + ($restoreFailures -join ',')
+      if ($failure) { Write-Warning $message } else { throw $message }
     }
   }
   $marker | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Destination 'verified.json') -Encoding utf8

@@ -5,6 +5,7 @@ $scriptsDir = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'oci-image-fixture.ps1')
 $root = Split-Path $scriptsDir -Parent
 $fixture = New-SecureDirectory -Path (Join-Path $root ('.local/image-identity-test-' + [guid]::NewGuid().ToString('N')))
+try {
 $archive = Join-Path $fixture 'images.tar'
 $sha = 'a' * 40
 $expected = @(New-ReleaseOciFixture -Path $archive -SourceSha $sha)
@@ -61,3 +62,6 @@ if (@(Read-ReleaseImageGraph -Archive $archive -SourceSha $sha -ExpectedServices
   throw 'Explicit Redis image was not verified.'
 }
 Write-Host 'Image identity: exact two/three/four-image layouts and config/manifest IDs resolve; substituted services, bytes, layers and source identities fail closed. No Docker used.'
+} finally {
+  Move-ProjectFileToRecycleBin -Path $fixture
+}
