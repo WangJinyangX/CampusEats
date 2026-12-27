@@ -3,18 +3,16 @@ $ErrorActionPreference = 'Stop'
 $scriptsDir = Split-Path $PSScriptRoot -Parent
 $root = Split-Path $scriptsDir -Parent
 $fixture = Join-Path $root ('.local/ops-script-test-' + [guid]::NewGuid().ToString('N'))
-. (Join-Path $root 'scripts/secure-files.ps1')
+. (Join-Path $PSScriptRoot 'backup-fixture.ps1')
 try {
 $fixtureScripts = Join-Path $fixture 'scripts'
 New-Item -ItemType Directory -Path $fixtureScripts -Force | Out-Null
-Copy-Item -LiteralPath (Join-Path $scriptsDir 'ops-check.ps1'), (Join-Path $scriptsDir 'docker-read.ps1') -Destination $fixtureScripts
+Copy-Item -LiteralPath (Join-Path $scriptsDir 'ops-check.ps1'), (Join-Path $scriptsDir 'docker-read.ps1'), (Join-Path $scriptsDir 'operations-support.ps1'), (Join-Path $scriptsDir 'secure-files.ps1') -Destination $fixtureScripts
 $configFile = Join-Path $fixture 'docker.json'
 $fakeDocker = Join-Path $PSScriptRoot 'ops-docker-fixture.ps1'
 $pwsh = (Get-Process -Id $PID).Path
 $backup = Join-Path $fixture '.local/backups/checked'
-New-Item -ItemType Directory -Path $backup -Force | Out-Null
-'[]' | Set-Content -LiteralPath (Join-Path $backup 'sha256.json')
-@{project = 'campuseats-v1'; verifiedAt = [DateTime]::UtcNow.ToString('o'); manifestSha256 = (Get-FileHash (Join-Path $backup 'sha256.json')).Hash } | ConvertTo-Json | Set-Content (Join-Path $backup 'verified.json')
+New-FixtureBackup $backup
 function Check-Fixture([hashtable]$Config, [switch]$AllowTasksDisabled) {
   $Config | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $configFile
   $text = & (Join-Path $fixtureScripts 'ops-check.ps1') -DockerExecutable $pwsh -DockerPrefixArguments @('-NoProfile', '-File', $fakeDocker, $configFile) -AllowTasksDisabled:$AllowTasksDisabled
@@ -67,7 +65,23 @@ try {
   $failed = $true
 }
 if (!$failed) { throw 'A non-directory private path appeared healthy.' }
+# Copying older snapshots changes their mtime, not when they were verified.
+$copies = foreach ($days in @(-7, 1)) {
+  $copy = Join-Path $fixture ".local/backups/copy-$days"
+  New-FixtureBackup $copy
+  $path = Join-Path $copy 'verified.json'
+  $marker = Get-Content $path -Raw | ConvertFrom-Json
+  $marker.verifiedAt = [DateTimeOffset]::UtcNow.AddDays($days).ToString('o')
+  Write-OperationsJson -Path $path -Value $marker
+  [IO.File]::SetLastWriteTimeUtc($path, [DateTime]::UtcNow.AddMinutes(10 + $days))
+  $copy
+}
 $ok = Check-Fixture @{}
+$expected = Get-Content (Join-Path $backup 'verified.json') -Raw | ConvertFrom-Json
+foreach ($copyPath in $copies) { Move-Item -LiteralPath $copyPath -Destination $fixture }
+if ([DateTimeOffset]$ok.report.checks.backupVerifiedAt -ne [DateTimeOffset]$expected.verifiedAt) {
+  throw 'Backup selection used a future verification or a recently copied older marker.'
+}
 if ($ok.report.issues.Count -or $ok.report.checks.missingEvidence -ne 0 -or !$ok.report.checks.backupVerifiedAt) {
   throw 'Empty initialized filesystem should be healthy.'
 }
@@ -101,11 +115,16 @@ if ($missing.report.checks.missingEvidence -ne 1 -or $missing.report.checks.miss
 }
 $present = Check-Fixture @{evidenceRefs = @('exists.png'); productRefs = @('/uploads/product.png'); files = @("EVIDENCE`texists.png", "PRODUCT`tproduct.png") }
 if ($present.report.issues.Count) { throw 'Referenced existing images appeared missing.' }
+'[]' | Set-Content -LiteralPath (Join-Path $backup 'sha256.json')
+@{project = 'campuseats-v1'; verifiedAt = [DateTime]::UtcNow.ToString('o'); manifestSha256 = (Get-FileHash (Join-Path $backup 'sha256.json')).Hash } | ConvertTo-Json | Set-Content (Join-Path $backup 'verified.json')
 $overdue = Check-Fixture @{counts = @(0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1) }
 foreach ($name in @('legacyRefundFailed', 'checkoutOverdue', 'legacyOrderOverdue', 'refundOverdue', 'legacyRefundOverdue', 'outboxOverdue', 'invalidActiveCourier', 'deliveryOverdue', 'missingDeliveryStage')) {
   if ($overdue.report.checks.$name -ne 1) { throw "Missing operational count: $name" }
 }
 if (!$overdue.report.issues.Count) { throw 'Overdue records not reported.' }
+if ($overdue.report.checks.backupVerifiedAt -or 'No recent independently verified backup' -notin $overdue.report.issues) {
+  throw 'An empty inventory was accepted as a verified backup.'
+}
 Write-Host 'Operations checks: bounded subprocess, disabled/failed/stale jobs, unknown checks, overdue counts, and bidirectional images passed.'
 # Rejected fixtures deliberately return 1; a successful assertion run itself must return 0.
 $global:LASTEXITCODE = 0

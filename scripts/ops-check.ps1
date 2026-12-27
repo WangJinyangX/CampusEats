@@ -6,6 +6,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'docker-read.ps1')
+. (Join-Path $PSScriptRoot 'operations-support.ps1')
 $taskRoot = Split-Path $PSScriptRoot -Parent
 $composeArgs = @('compose', '--env-file', $EnvFile, '-p', $ProjectName)
 $issues = [Collections.Generic.List[string]]::new()
@@ -207,11 +208,14 @@ done
     try {
       $marker = Get-Content -LiteralPath $markerFile.FullName -Raw | ConvertFrom-Json
       if ($marker.project -ne $ProjectName) { continue }
+      $verifiedAt = ConvertTo-OperationsTimestamp $marker.verifiedAt
+      if ($verifiedAt -gt [DateTimeOffset]::UtcNow -or ($latest -and $verifiedAt -le $latest)) { continue }
       $manifest = Join-Path $markerFile.DirectoryName 'sha256.json'
       if ((Get-FileHash -LiteralPath $manifest -Algorithm SHA256).Hash -ne $marker.manifestSha256) {
         continue
       }
       $entries = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
+      Assert-BackupInventory -Root $markerFile.DirectoryName -Entries $entries
       $complete = $true
       foreach ($entry in $entries) {
         $path = [IO.Path]::GetFullPath((Join-Path $markerFile.DirectoryName $entry.path))
@@ -226,12 +230,7 @@ done
         }
       }
       if (!$complete) { continue }
-      $latest = if ($marker.verifiedAt -is [DateTime]) {
-        [DateTimeOffset]::new($marker.verifiedAt)
-      } else {
-        [DateTimeOffset]::Parse([string]$marker.verifiedAt, [Globalization.CultureInfo]::InvariantCulture)
-      }
-      break
+      $latest = $verifiedAt
     } catch { continue }
   }
   $checks.backupVerifiedAt = if ($latest) { $latest.ToString('o') } else { $null }

@@ -4,7 +4,7 @@ $scriptsDir = Split-Path $PSScriptRoot -Parent
 $root = Split-Path $scriptsDir -Parent
 & (Join-Path $PSScriptRoot 'test-backup-replica.ps1')
 $fixture = Join-Path $root ('.local/ops-run-test-' + [guid]::NewGuid().ToString('N'))
-. (Join-Path $root 'scripts/secure-files.ps1')
+. (Join-Path $PSScriptRoot 'backup-fixture.ps1')
 try {
 $fixtureScripts = Join-Path $fixture 'scripts'
 [void][IO.Directory]::CreateDirectory($fixtureScripts)
@@ -31,21 +31,8 @@ foreach ($argument in @('-NoProfile', '-File', (Join-Path $PSScriptRoot 'alert-h
   $httpProcess.StartInfo.ArgumentList.Add($argument)
 }
 . (Join-Path $scriptsDir 'operations-lock.ps1')
-. (Join-Path $scriptsDir 'operations-support.ps1')
 . (Join-Path $scriptsDir 'encrypted-backups.ps1')
 . (Join-Path $scriptsDir 'docker-read.ps1')
-function New-FixtureBackup([string]$Destination) {
-  [void][IO.Directory]::CreateDirectory((Join-Path $Destination 'uploads/.private'))
-  foreach ($name in @('database.sql', 'source-counts.txt', 'all-table-counts.txt', 'tables.txt', 'table-checksums.txt', 'images.json', 'mounts.txt', '.env', 'uploads/.private/evidence.png')) {
-    [IO.File]::WriteAllText((Join-Path $Destination $name), 'fixture-private-' + $name)
-  }
-  if ($IsWindows) {
-    [IO.File]::SetAttributes((Join-Path $Destination '.env'), [IO.FileAttributes]::Hidden)
-  }
-  $entries = @(Get-ChildItem -LiteralPath $Destination -File -Recurse -Force | ForEach-Object { [ordered]@{path = [IO.Path]::GetRelativePath($Destination, $_.FullName); bytes = $_.Length; sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash } })
-  Write-OperationsJson -Path (Join-Path $Destination 'sha256.json') -Value $entries
-  Write-OperationsJson -Path (Join-Path $Destination 'verified.json') -Value @{project = 'campuseats-v1'; verifiedAt = [DateTimeOffset]::UtcNow.ToString('o'); manifestSha256 = (Get-FileHash (Join-Path $Destination 'sha256.json')).Hash }
-}
 function Invoke-Runner([string]$Action = 'Check') {
   $text = & (Join-Path $fixtureScripts 'ops-run.ps1') -Action $Action -ConfigFile $configPath -DockerExecutable $pwsh -DockerPrefixArguments @('-NoProfile', '-File', $dockerFixture, $dockerConfig)
   $code = $LASTEXITCODE

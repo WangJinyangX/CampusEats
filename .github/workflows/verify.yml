@@ -195,7 +195,7 @@ jobs:
             ./scripts/platform-data-manifest.ps1 -OutputPath $before
             ./scripts/platform-data-manifest.ps1 -CompareManifest $before -OutputPath (Join-Path $PWD '.local/ci-compared.json')
           } finally {
-            docker compose start --wait --wait-timeout 300 server web
+            docker compose up -d --no-build --no-recreate --pull never --wait --wait-timeout 300 server web
             if ($LASTEXITCODE) { throw 'Cannot restore CI writers.' }
           }
           ./scripts/smoke.ps1 -BaseUrl $env:BASE_URL

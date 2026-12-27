@@ -5,7 +5,6 @@ $scriptsDir = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'oci-image-fixture.ps1')
 $root = Split-Path $scriptsDir -Parent
 $fixture = New-SecureDirectory -Path (Join-Path $root ('.local/release-bundle-test-' + [guid]::NewGuid().ToString('N')))
-. (Join-Path $root 'scripts/secure-files.ps1')
 try {
 New-SecureDirectory -Path (Join-Path $fixture 'security') | Out-Null
 $sha = 'a' * 40

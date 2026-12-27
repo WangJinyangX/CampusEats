@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $scriptsDir = Split-Path $PSScriptRoot -Parent
 $root = Split-Path $scriptsDir -Parent
 $fixture = Join-Path $root ('.local/release-script-test-' + [guid]::NewGuid().ToString('N'))
-. (Join-Path $root 'scripts/secure-files.ps1')
+. (Join-Path $PSScriptRoot 'backup-fixture.ps1')
 try {
 New-Item -ItemType Directory -Path (Join-Path $fixture 'scripts') -Force | Out-Null
 New-Item -ItemType Directory -Path (Join-Path $fixture 'campuseats-server/src/main/resources/db/migration') -Force | Out-Null
@@ -157,12 +157,7 @@ try {
   }
   # Backups contain a hidden .env file. Recognition must use the same manifest checks on both OSes.
   $checked = Join-Path $fixture '.local/backups/checked'
-  New-Item -ItemType Directory -Path $checked -Force | Out-Null
-  $hidden = Join-Path $checked '.env'
-  'fixture-only' | Set-Content -LiteralPath $hidden
-  if ($IsWindows) { [IO.File]::SetAttributes($hidden, [IO.FileAttributes]::Hidden) }
-  @([ordered]@{path = '.env'; bytes = (Get-Item -LiteralPath $hidden -Force).Length; sha256 = (Get-FileHash -LiteralPath $hidden).Hash }) | ConvertTo-Json -AsArray | Set-Content (Join-Path $checked 'sha256.json')
-  [ordered]@{project = 'campuseats-v1'; verifiedAt = [DateTime]::UtcNow.ToString('o'); manifestSha256 = (Get-FileHash (Join-Path $checked 'sha256.json')).Hash } | ConvertTo-Json | Set-Content (Join-Path $checked 'verified.json')
+  New-FixtureBackup $checked
   $global:fixtureState = @{mysql = $true; redis = $true; server = $true; web = $true }
   $opsConfig = Join-Path $fixture 'ops-docker.json'
   '{}' | Set-Content -LiteralPath $opsConfig
