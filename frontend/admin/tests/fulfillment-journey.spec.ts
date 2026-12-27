@@ -489,22 +489,32 @@ test('browser journey: meal selection, delivery, partial refund and platform int
       releaseRefresh = resolve;
     });
     const ordersUrl = /\/api\/v1\/user\/orders\?/;
-    await customer.route(ordersUrl, async (route) => {
-      await refresh;
-      await route.continue();
-    }, { times: 1 });
+    const submitRefund = modal().locator('uni-button.primary');
+    const uploadProof = modal().getByText('添加举证图片');
+    await customer.route(
+      ordersUrl,
+      async (route) => {
+        await refresh;
+        await route.continue();
+      },
+      { times: 1 },
+    );
     try {
       const loading = customer.waitForRequest(ordersUrl);
       await customer.getByText('重新加载', { exact: true }).click();
       await loading;
       await orderCard().getByText('整单退款', { exact: true }).click();
       await modal().locator('textarea').fill('旅程验收：剩余一份和未退款费用');
-      await expect(modal().getByText('正在更新订单', { exact: true })).toBeVisible();
+      await expect(submitRefund).toHaveText('正在更新订单');
+      await expect(submitRefund).toHaveAttribute('disabled');
+      await expect(uploadProof).toHaveAttribute('disabled');
       await expect(modal().getByText('确认提交', { exact: true })).toHaveCount(0);
     } finally {
       releaseRefresh();
     }
-    await expect(modal().getByText('确认提交', { exact: true })).toBeVisible();
+    await expect(submitRefund).toHaveText('确认提交');
+    await expect(submitRefund).not.toHaveAttribute('disabled');
+    await expect(uploadProof).not.toHaveAttribute('disabled');
     const fullCreated = await postFromUI<{ id: string }>(
       customer,
       '/user/orders/' + orderId + '/aftersales',
