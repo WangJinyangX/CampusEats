@@ -20,6 +20,7 @@ public final class PlatformCommands {
       @Min(0) @Max(10000) long packagingFeeCents,
       @NotEmpty @Size(max = 8)
           List<
+                  @NotNull
                   @Pattern(
                       regexp =
                           "([01][0-9]|2[0-3]):[0-5][0-9]-(?:([01][0-9]|2[0-3]):[0-5][0-9]|24:00)")
@@ -52,7 +53,7 @@ public final class PlatformCommands {
       Long couponId) {}
 
   public record Checkout(
-      @NotEmpty @Size(max = 20) List<@Valid Selection> stores,
+      @NotEmpty @Size(max = 20) List<@NotNull @Valid Selection> stores,
       Long platformCouponId,
       @Size(max = 64) String quoteHash,
       @Size(max = 100) String remark) {}
@@ -96,7 +97,7 @@ public final class PlatformCommands {
   public record Aftersale(
       @NotNull @Pattern(regexp = "FULL|PARTIAL|CANCEL") String kind,
       @NotBlank @Size(max = 200) String reason,
-      @Size(max = 50) List<@Valid RefundLine> items,
+      @Size(max = 50) List<@NotNull @Valid RefundLine> items,
       @Size(max = 3) List<String> evidenceIds) {}
 
   public record Decision(

@@ -20,6 +20,7 @@ const products = ref<Product[]>([]),
   categoryName = ref(''),
   categoryType = ref(1),
   saving = ref(false),
+  uploading = ref(false),
   date = ref(localDate()),
   quotaProduct = ref(''),
   quotaTotal = ref(100),
@@ -56,19 +57,29 @@ const form = ref({
 const flavorName = ref(''),
   flavorValues = ref('');
 const base = () => '/merchant/stores/' + selectedStore.value;
+let loadSequence = 0;
 async function load() {
+  const sequence = ++loadSequence;
+  quotas.value = [];
   if (!selectedStore.value) return;
   try {
-    [products.value, categories.value, quotas.value] = await Promise.all([
+    const [items, groups, limits] = await Promise.all([
       request<Product[]>(base() + '/products'),
       request<Category[]>(base() + '/categories'),
       request<typeof quotas.value>(base() + '/quotas?date=' + date.value),
     ]);
+    if (sequence !== loadSequence) return;
+    products.value = items;
+    categories.value = groups;
+    quotas.value = limits;
   } catch (e) {
-    notifyError(e);
+    if (sequence === loadSequence) notifyError(e);
   }
 }
 function edit(product?: Product) {
+  uploading.value = false;
+  flavorName.value = '';
+  flavorValues.value = '';
   id.value = product?.id || '';
   kind.value = product?.itemType || 'DISH';
   form.value = {
@@ -84,6 +95,8 @@ function edit(product?: Product) {
   dialog.value = true;
 }
 async function save() {
+  if (saving.value || uploading.value) return;
+  const target = form.value;
   saving.value = true;
   try {
     await request(
@@ -91,7 +104,7 @@ async function save() {
       id.value ? 'PUT' : 'POST',
       form.value,
     );
-    dialog.value = false;
+    if (target === form.value) dialog.value = false;
     await load();
   } catch (e) {
     notifyError(e);
@@ -140,14 +153,20 @@ function addFlavor() {
   }
 }
 async function upload(event: Event) {
-  const file = (event.target as HTMLInputElement).files?.[0];
-  if (!file) return;
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file || uploading.value || saving.value) return;
+  const target = form.value;
+  uploading.value = true;
   try {
     const data = new FormData();
     data.append('file', file);
-    form.value.image = (await request<{ url: string }>(base() + '/uploads', 'POST', data)).url;
+    target.image = (await request<{ url: string }>(base() + '/uploads', 'POST', data)).url;
   } catch (e) {
-    notifyError(e);
+    if (form.value === target) notifyError(e);
+  } finally {
+    if (form.value === target) uploading.value = false;
   }
 }
 async function saveQuota() {
@@ -287,7 +306,7 @@ onMounted(load);
         <el-input v-model="form.description" maxlength="255" />
       </el-form-item>
       <el-form-item label="商品图片">
-        <input type="file" accept="image/png,image/jpeg" @change="upload" />
+        <input type="file" accept="image/png,image/jpeg" :disabled="uploading || saving" @change="upload" />
         <img v-if="form.image" :src="form.image" width="80" />
       </el-form-item>
       <template v-if="kind === 'DISH'">
@@ -319,7 +338,7 @@ onMounted(load);
     </el-form>
     <template #footer>
       <el-button @click="dialog = false">取消</el-button>
-      <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+      <el-button type="primary" :loading="saving" :disabled="uploading" @click="save">保存</el-button>
     </template>
   </el-dialog>
 </template>

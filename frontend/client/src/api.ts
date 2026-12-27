@@ -133,6 +133,7 @@ export const confirm = (content: string) =>
       confirmText: '确定',
       cancelText: '取消',
       success: (r) => resolve(r.confirm),
+      fail: () => resolve(false),
     }),
   );
 export function uuid() {

@@ -89,7 +89,6 @@ async function localLogin() {
     store.set(result);
     password.value = '';
     localAccount.value = true;
-    uni.removeStorageSync('campus-pending-submit');
     changing.value = result.mustChangePassword;
     if (!result.mustChangePassword) uni.switchTab({ url: '/pages/menu/index' });
   } catch (e) {
@@ -127,7 +126,6 @@ async function phoneLogin() {
       }),
     );
     phoneCode.value = '';
-    uni.removeStorageSync('campus-pending-submit');
     uni.switchTab({ url: '/pages/menu/index' });
   } catch (e) {
     toast(e);
@@ -155,7 +153,6 @@ async function changePassword() {
     changing.value = false;
     localAccount.value = false;
     oldPassword.value = newPassword.value = repeatPassword.value = password.value = '';
-    uni.removeStorageSync('campus-pending-submit');
     uni.showToast({ title: '密码已更新，请重新登录', icon: 'none' });
   } catch (e) {
     toast(e);
@@ -170,7 +167,6 @@ async function demo(account: number) {
     store.set(await api<Session>('/auth/demo', 'POST', { account }));
     localAccount.value = false;
     changing.value = false;
-    uni.removeStorageSync('campus-pending-submit');
     uni.switchTab({ url: '/pages/menu/index' });
   } catch (e) {
     toast(e);
@@ -225,7 +221,6 @@ async function logout() {
   localAccount.value = changing.value = consent.value = false;
   phone.value = phoneCode.value = username.value = '';
   oldPassword.value = newPassword.value = repeatPassword.value = password.value = '';
-  uni.removeStorageSync('campus-pending-submit');
   busy.value = false;
 }
 </script>
