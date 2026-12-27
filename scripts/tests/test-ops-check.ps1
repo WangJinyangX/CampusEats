@@ -83,7 +83,7 @@ if ([DateTimeOffset]$ok.report.checks.backupVerifiedAt -ne [DateTimeOffset]$expe
   throw 'Backup selection used a future verification or a recently copied older marker.'
 }
 if ($ok.report.issues.Count -or $ok.report.checks.missingEvidence -ne 0 -or !$ok.report.checks.backupVerifiedAt) {
-  throw 'Empty initialized filesystem should be healthy.'
+  throw "Empty initialized filesystem should be healthy. Issues: $($ok.report.issues -join ', '). Missing evidence: $($ok.report.checks.missingEvidence)."
 }
 $disabled = Check-Fixture @{disabled = $true }
 if ($disabled.report.issues -notcontains 'Background tasks are disabled') {
@@ -95,7 +95,7 @@ if ($allowed.report.checks.tasksEnabled -ne $false -or $allowed.report.checks.ba
   throw 'AllowTasksDisabled changed the reported task or metrics status.'
 }
 $optional = Check-Fixture @{notificationsDisabled = $true }
-if ($optional.report.issues.Count) { throw 'Unconfigured external notifications were treated as failed mandatory jobs.' }
+if ($optional.report.issues.Count) { throw "Optional notifications caused issues: $($optional.report.issues -join ', ')" }
 $failed = Check-Fixture @{failedJob = 'maintenance'; staleJob = 'outbox' }
 if ($failed.report.issues -notcontains 'maintenance task check failed' -or $failed.report.issues -notcontains 'outbox task check failed') {
   throw 'Job failure or staleness hidden.'
@@ -117,7 +117,7 @@ if ($missing.report.checks.missingEvidence -ne 1 -or $missing.report.checks.miss
   throw 'Image references were not checked in both directions.'
 }
 $present = Check-Fixture @{evidenceRefs = @('exists.png'); productRefs = @('/uploads/product.png'); files = @("EVIDENCE`texists.png", "PRODUCT`tproduct.png") }
-if ($present.report.issues.Count) { throw 'Referenced existing images appeared missing.' }
+if ($present.report.issues.Count) { throw "Existing image fixture failed: $($present.report.issues -join ', ')" }
 '[]' | Set-Content -LiteralPath (Join-Path $backup 'sha256.json')
 @{project = 'campuseats-v1'; verifiedAt = [DateTime]::UtcNow.ToString('o'); manifestSha256 = (Get-FileHash (Join-Path $backup 'sha256.json')).Hash } | ConvertTo-Json | Set-Content (Join-Path $backup 'verified.json')
 $overdue = Check-Fixture @{counts = @(0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1) }
