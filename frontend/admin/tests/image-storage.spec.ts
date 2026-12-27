@@ -83,18 +83,43 @@ test('image storage: merchant picture and private customer evidence use real pag
       .click();
     const dialog = merchant.getByRole('dialog');
     const uploaded: string[] = [];
+    const upload = dialog.locator('input[type="file"]');
+    const save = dialog.getByRole('button', { name: '保存', exact: true });
+    const pictureFile = {
+      name: 'picture.png',
+      mimeType: 'image/png',
+      buffer: await (
+        await import('node:fs/promises')
+      ).readFile(path.resolve('../client/tooling/fixtures/qr.png')),
+    };
+    await merchant.route('**/merchant/stores/1/uploads', (route) => route.abort(), { times: 1 });
+    const failed = merchant.waitForEvent('requestfailed', (r) => r.url().endsWith('/uploads'));
+    await upload.setInputFiles(pictureFile);
+    await failed;
+    await expect(upload).toBeEnabled();
+    await expect(upload).toHaveValue('');
+    let release!: () => void;
+    const pending = new Promise<void>((done) => { release = done; });
+    await merchant.route('**/merchant/stores/1/uploads', async (route) => {
+      await pending;
+      await route.continue();
+    }, { times: 1 });
     for (let i = 0; i < 2; i++) {
       const response = merchant.waitForResponse(
         (r) => new URL(r.url()).pathname === '/api/v1/merchant/stores/1/uploads',
       );
-      await dialog.locator('input[type="file"]').setInputFiles({
-        name: 'picture-' + i + '.png',
-        mimeType: 'image/png',
-        buffer: await (
-          await import('node:fs/promises')
-        ).readFile(path.resolve('../client/tooling/fixtures/qr.png')),
-      });
+      await upload.setInputFiles(pictureFile);
+      if (i === 0) {
+        try {
+          await expect(save).toBeDisabled();
+          await expect(upload).toBeDisabled();
+        } finally {
+          release();
+        }
+      }
       const result = await response;
+      await expect(upload).toBeEnabled();
+      await expect(save).toBeEnabled();
       expect(result.ok()).toBe(true);
       uploaded.push((await result.json()).data.url);
       await expect(dialog.locator('img')).toHaveJSProperty('naturalWidth', 370);

@@ -56,6 +56,7 @@ public final class Commands {
       @DecimalMin("0.00") @DecimalMax("100.00") @NotNull BigDecimal packagingFee,
       @NotEmpty @Size(max = 8)
           List<
+                  @NotNull
                   @Pattern(
                       regexp =
                           "([01][0-9]|2[0-3]):[0-5][0-9]-(?:([01][0-9]|2[0-3]):[0-5][0-9]|24:00)")
@@ -92,8 +93,8 @@ public final class Commands {
       boolean enabled,
       @Size(max = 255) String description,
       @Size(max = 255) String image,
-      List<@jakarta.validation.Valid Flavor> flavors,
-      List<@jakarta.validation.Valid Component> components) {}
+      List<@NotNull @jakarta.validation.Valid Flavor> flavors,
+      List<@NotNull @jakarta.validation.Valid Component> components) {}
 
   public record ApiResponse<T>(String code, String message, T data, String requestId) {}
 

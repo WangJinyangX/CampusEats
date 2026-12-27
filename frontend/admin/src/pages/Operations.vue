@@ -222,15 +222,18 @@ async function emergencyDisable(row: DispatchStaff) {
   }
 }
 async function load(pages = loadedPages) {
-  if (!mounted || !session.session || loading.value || busy.value) return;
+  if (!mounted || !session.session || (loading.value && kind !== 'buildings') || busy.value) return;
   const current = ++sequence;
   loading.value = true;
   try {
     if (kind === 'staff') await staffPage.load();
-    if (kind === 'buildings' && campus.value)
-      buildings.value = await request<typeof buildings.value>(
+    if (kind === 'buildings' && campus.value) {
+      buildings.value = [];
+      const rows = await request<typeof buildings.value>(
         '/platform/campuses/' + campus.value + '/buildings',
       );
+      if (current === sequence) buildings.value = rows;
+    }
     if (history) {
       const endpoint = kind === 'outbox' ? 'events' : kind;
       const path = (platform.value ? '/platform' : base()) + '/' + endpoint;
@@ -627,7 +630,7 @@ onUnmounted(() => {
   </section>
   <section class="panel" v-if="kind === 'buildings'">
     <div class="toolbar">
-      <el-select v-model="campus" @change="load">
+      <el-select v-model="campus" :disabled="busy" @change="load()">
         <el-option v-for="c in campuses" :key="c.id" :value="c.id" :label="c.name" />
       </el-select>
       <el-input v-model="buildingName" placeholder="新增楼栋名称" style="width: 200px" />
