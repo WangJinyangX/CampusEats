@@ -49,8 +49,12 @@ docker @composeArgs logs --tail=100 server web
 docker @composeArgs stop --timeout 60
 
 # 再次启动已有容器，沿用原镜像和配置
-docker @composeArgs start --wait --wait-timeout 300
+docker @composeArgs start
+if ($LASTEXITCODE) { throw '启动失败，请检查容器状态。' }
+docker @composeArgs ps -a
 ```
+
+启动后用 `docker @composeArgs ps -a` 确认四个服务均为 `healthy` 再访问。若仍在启动，稍后再查。出现 `unhealthy` 或退出时查看对应服务日志。
 
 以上是日常启停命令，不用于构建新版本或应用配置修改。数据库、Redis 和上传文件使用三个 Docker 持久卷保存。不要使用 `docker compose down -v` 停止日常环境，该命令会删除数据卷。
 
