@@ -68,23 +68,23 @@ pwsh -NoProfile -File ./scripts/ops-check.ps1 -ProjectName campuseats-ghcr-demo 
 
 v1.2.4 包含下述修复，使用同版工具可直接进入[执行备份与复验](#执行备份与复验)。旧版 `v1.2.3` 标签的恢复检查可能在备份目录下留下 `restore-files-*`，容器清理异常时还可能留下临时配置。加密或解密中断时还可能留下明文临时目录。[恢复检查修正](https://github.com/WangJinyangX/CampusEats/pull/17)与[加解密修正](https://github.com/WangJinyangX/CampusEats/pull/19)随仓库的 `scripts/` 分发，拉取 Server 或 Web 镜像不会更新宿主脚本。`safe-backup.ps1` 和 `decrypt-backup.ps1 -VerifyDatabase` 都会调用同目录的 `restore-check.ps1`。
 
-以下步骤仅适用于旧版 `v1.2.3` 演示检出，包括浅克隆。先确认 `origin` 指向本项目、没有其他运维任务正在运行。固定到包含这两项修复的 [`master` 提交 201f620](https://github.com/WangJinyangX/CampusEats/commit/201f620ba99a5dd6599b35a994d8a80a1e3327c1)。若已使用该提交，可直接执行下一节。其他版本需先核对原有部署和备份格式。
+从 `v1.2.3` 演示环境取得新版工具时，先确认 `origin` 指向本项目，没有其他运维任务运行，并在[正式版本列表](https://github.com/WangJinyangX/CampusEats/releases)核对 v1.2.4 的完整提交号。下列命令也适用于浅克隆。其他版本需先核对原有部署和备份格式。
 
 ```powershell
 $changes = git status --porcelain
 if ($LASTEXITCODE -ne 0 -or $changes) { throw '请先核对工作区、暂存和未跟踪文件。' }
 $head = git rev-parse HEAD
 if ($LASTEXITCODE -ne 0 -or $head -ne '306fd2305d6de954d245ce09215a48ac2be679d7') { throw '请核对 v1.2.3 来源。' }
-$restoreRevision = '201f620ba99a5dd6599b35a994d8a80a1e3327c1'
-git fetch --no-tags origin master
-if ($LASTEXITCODE -ne 0) { throw '无法取得主线。' }
-git merge-base --is-ancestor $restoreRevision FETCH_HEAD
-if ($LASTEXITCODE -ne 0) { throw '未核实恢复工具来源。' }
-git switch --detach $restoreRevision
+git fetch --no-tags origin tag v1.2.4
+if ($LASTEXITCODE -ne 0) { throw '无法取得 v1.2.4 标签。' }
+$expected = Read-Host '请输入正式发布页标注的完整提交 SHA'
+$revision = git rev-parse 'refs/tags/v1.2.4^{commit}'
+if ($LASTEXITCODE -ne 0 -or $revision -cne $expected) { throw '发布提交不匹配。' }
+git switch --detach $revision
 if ($LASTEXITCODE -ne 0) { throw '切换失败，请勿继续备份。' }
 ```
 
-这两个提交的 `compose.yaml`、备份格式和配套字节传输工具一致。首页演示和下方命令均在仓库根目录使用默认的 `compose.yaml`，不叠加生产或双实例配置。保留原项目名、环境文件、镜像和卷，期间不要重新初始化或构建。脚本依赖根目录下的 `.local/` 和同版辅助文件，请从项目根目录执行。
+两版的 `compose.yaml` 相同。首页演示和下方命令均在仓库根目录使用默认的 `compose.yaml`，不叠加生产或双实例配置。保留原项目名、环境文件、镜像和卷，期间不要重新初始化或构建。脚本依赖根目录下的 `.local/` 和同版辅助文件，请从项目根目录执行。
 
 ### 执行备份与复验
 
