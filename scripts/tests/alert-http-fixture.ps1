@@ -2,8 +2,9 @@ param([string]$ConfigFile, [string]$ReadyFile, [string]$CaptureFile)
 $ErrorActionPreference = 'Stop'
 $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
 $listener.Start()
-[IO.File]::WriteAllText($ReadyFile, [string]$listener.LocalEndpoint.Port)
 try {
+  [IO.File]::WriteAllText("$ReadyFile.tmp", [string]$listener.LocalEndpoint.Port)
+  [IO.File]::Move("$ReadyFile.tmp", $ReadyFile)
   while ($true) {
     $connection = $listener.AcceptTcpClient()
     try {

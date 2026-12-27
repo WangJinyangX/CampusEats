@@ -312,7 +312,7 @@ function show(o: Order, m: string) {
   images.value = [];
 }
 async function submit() {
-  if (!visible || !chosen.value || busy.value || loading.value || requestsLoading.value) return;
+  if (!visible || !chosen.value || orderActionPending.value) return;
   const owner = sessionVersion;
   busy.value = true;
   try {
@@ -356,15 +356,7 @@ async function submit() {
   }
 }
 async function upload() {
-  if (
-    !visible ||
-    !chosen.value ||
-    images.value.length >= 3 ||
-    busy.value ||
-    loading.value ||
-    requestsLoading.value
-  )
-    return;
+  if (!visible || !chosen.value || images.value.length >= 3 || orderActionPending.value) return;
   busy.value = true;
   const owner = sessionVersion,
     orderId = chosen.value.id,
@@ -779,17 +771,22 @@ onUnload(stop);
               </view>
             </view>
             <textarea v-model="reason" placeholder="请说明原因" maxlength="200" />
-            <button v-if="mode !== 'DIRECT'" class="secondary" @click="upload">
+            <button
+              v-if="mode !== 'DIRECT'"
+              class="secondary"
+              :disabled="orderActionPending || images.length >= 3"
+              @click="upload"
+            >
               添加举证图片（{{ images.length }} / 3）
             </button>
           </template>
           <button
             class="primary"
-            :disabled="busy || (mode === 'REVIEW' ? !content.trim() : !reason.trim())"
+            :disabled="orderActionPending || (mode === 'REVIEW' ? !content.trim() : !reason.trim())"
             :loading="busy"
             @click="submit"
           >
-            确认提交
+            {{ loading || requestsLoading ? '正在更新订单' : '确认提交' }}
           </button>
         </scroll-view>
       </view>

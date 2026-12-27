@@ -118,7 +118,6 @@ async function close() {
     await api('/account-closure', 'POST', { phone: phone.value, code: code.value });
     if (token !== session.session?.token) return;
     session.set(null);
-    uni.removeStorageSync('campus-pending-submit');
     uni.navigateTo({ url: '/pages/login/index' });
   });
 }

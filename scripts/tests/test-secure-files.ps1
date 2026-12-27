@@ -3,6 +3,7 @@ $scriptsDir = Split-Path $PSScriptRoot -Parent
 . (Join-Path $scriptsDir 'secure-files.ps1')
 $root = Split-Path $scriptsDir -Parent
 $fixture = New-SecureDirectory -Path (Join-Path $root ('.local/secure-files-test-' + [guid]::NewGuid().ToString('N')))
+try {
 $file = Join-Path $fixture 'credentials.txt'
 Write-SecureTextFile -Path $file -Content 'isolated-permission-fixture'
 Set-SecurePathPermissions -Path $file
@@ -37,3 +38,6 @@ if (Test-Path -LiteralPath (Join-Path $fixture 'verified.json')) {
   throw 'Protection failure wrote a success marker.'
 }
 Write-Host 'Sensitive files: real permission verification and fail-before-write boundary passed.'
+} finally {
+  Move-ProjectFileToRecycleBin -Path $fixture
+}

@@ -111,24 +111,34 @@ try {
     $writers = @()
     foreach ($service in @('server', 'web')) {
       $container = (& docker @compose ps -a -q $service) -join ''
-      if (((& docker inspect --format '{{.State.Running}}' $container) -join '') -ceq 'true') {
+      if ($LASTEXITCODE -or !$container) { throw "Cannot locate $service before release." }
+      $state = (& docker inspect --format '{{.State.Running}}' $container) -join ''
+      if ($LASTEXITCODE -or $state -cnotin 'true', 'false') { throw "Cannot inspect $service before release." }
+      if ($state -ceq 'true') {
         $writers += $service
       }
     }
-    & docker @compose stop web server
-    if ($LASTEXITCODE -ne 0) { throw 'Cannot pause application writers before recovery capture.' }
-    $record.outcome = 'backup_failed'
+    $record.outcome = 'pause_failed'
     try {
+      & docker @compose stop web server
+      if ($LASTEXITCODE) { throw 'Cannot pause application writers before recovery capture.' }
+      $record.outcome = 'backup_failed'
       & (Join-Path $PSScriptRoot 'safe-backup.ps1') -ProjectName $ProjectName -EnvFile $envPath -Destination $before -OperationToken $lease.Token
       $record.beforeBackup = $before
       $record.outcome = 'capture_failed'
       # The nested backup leaves writers stopped; a failed baseline capture is still before migration.
       & (Join-Path $PSScriptRoot 'platform-data-manifest.ps1') -ProjectName $ProjectName -EnvFile $envPath -OutputPath (Join-Path $releaseRoot 'historical-before.json')
     } catch {
-      if ($writers.Count) { & docker @compose start @writers | Out-Null }
+      if ($writers.Count) {
+        & docker @compose start @writers | Out-Null
+        if ($LASTEXITCODE) { $record.outcome = 'writer_restart_failed' }
+      }
       $record.completedAt = [DateTimeOffset]::UtcNow.ToString('o')
       Write-OperationsJson -Path (Join-Path $releaseRoot 'release.json') -Value $record
-      throw 'Pre-release recovery verification or baseline capture failed; original writer state was requested and no migration was started. Preserve the release record and recovery files.'
+      if ($record.outcome -eq 'writer_restart_failed') {
+        throw 'Pre-release capture failed and original writers could not be restarted. Inspect the deployment before retrying.'
+      }
+      throw
     }
   } else {
     & docker @compose -f compose.yaml -f $override up -d --no-build --wait --wait-timeout 180 mysql redis
@@ -142,21 +152,23 @@ try {
       }
     }
   }
-  # Persist immutable references before starting, so a later plain compose up cannot restore old tags.
-  # The pre-release recovery set retains the original configuration if migration requires recovery.
-  $config = [IO.File]::ReadAllText($envPath)
-  $pinned = @{SERVER_IMAGE = ($manifest.images | Where-Object service -CEQ 'server').reference; WEB_IMAGE = ($manifest.images | Where-Object service -CEQ 'web').reference; MYSQL_IMAGE = $record.dependencyImages.mysql; REDIS_IMAGE = $record.dependencyImages.redis }
-  foreach ($key in $pinned.Keys) {
-    if (!$pinned[$key]) { throw 'Cannot pin a required runtime image.' }
-    if ($config -match ('(?m)^' + $key + '=')) {
-      $config = [regex]::Replace($config, ('(?m)^' + $key + '=[^\r\n]*'), ($key + '=' + $pinned[$key]))
-    }
-    else { $config += "`n" + $key + '=' + $pinned[$key] + "`n" }
-  }
-  Write-SecureTextFile -Path $envPath -Content $config
-  $record.outcome = 'starting'
+  $record.outcome = 'pinning_images'
   Write-OperationsJson -Path (Join-Path $releaseRoot 'release.json') -Value $record
   try {
+    # Persist immutable references before starting, so a later plain compose up cannot restore old tags.
+    # The pre-release recovery set retains the original configuration if migration requires recovery.
+    $config = [IO.File]::ReadAllText($envPath)
+    $pinned = @{SERVER_IMAGE = ($manifest.images | Where-Object service -CEQ 'server').reference; WEB_IMAGE = ($manifest.images | Where-Object service -CEQ 'web').reference; MYSQL_IMAGE = $record.dependencyImages.mysql; REDIS_IMAGE = $record.dependencyImages.redis }
+    foreach ($key in $pinned.Keys) {
+      if (!$pinned[$key]) { throw 'Cannot pin a required runtime image.' }
+      if ($config -match ('(?m)^' + $key + '=')) {
+        $config = [regex]::Replace($config, ('(?m)^' + $key + '=[^\r\n]*'), ($key + '=' + $pinned[$key]))
+      }
+      else { $config += "`n" + $key + '=' + $pinned[$key] + "`n" }
+    }
+    Write-SecureTextFile -Path $envPath -Content $config
+    $record.outcome = 'starting'
+    Write-OperationsJson -Path (Join-Path $releaseRoot 'release.json') -Value $record
     # Flyway runs with all application jobs disabled and no Web ingress. Readiness proves only
     # that migration and DB access completed; it does not open traffic or permit background writes.
     & docker @compose -f compose.yaml -f $gateOverride up -d --no-build --no-deps --wait --wait-timeout 300 server
@@ -218,9 +230,12 @@ try {
     Write-Host "Tested CI artifact deployed; release record: $releaseRoot"
   } catch {
     & docker @compose stop web server | Out-Null
-    $record.outcome = 'failed_paused'
+    $record.outcome = if ($LASTEXITCODE) { 'failed_pause_unconfirmed' } else { 'failed_paused' }
     $record.completedAt = [DateTimeOffset]::UtcNow.ToString('o')
     Write-OperationsJson -Path (Join-Path $releaseRoot 'release.json') -Value $record
+    if ($record.outcome -eq 'failed_pause_unconfirmed') {
+      throw 'Deployment failed and writer shutdown could not be confirmed. Stop writes and preserve the recovery set.'
+    }
     throw 'Artifact deployment or data verification failed. Writers remain paused; preserve the pre-release recovery set and inspect the release record. No build or unsafe image rollback was attempted.'
   }
 } finally {

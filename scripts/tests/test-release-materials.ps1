@@ -2,6 +2,8 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $fixture = Join-Path $root ('.local/release-materials-test-' + [guid]::NewGuid().ToString('N'))
+. (Join-Path $root 'scripts/secure-files.ps1')
+try {
 [void][IO.Directory]::CreateDirectory((Join-Path $fixture 'scripts'))
 [void][IO.Directory]::CreateDirectory((Join-Path $fixture '.local'))
 Copy-Item -LiteralPath (Join-Path $root 'scripts/prepare-release-materials.ps1') -Destination (Join-Path $fixture 'scripts/prepare-release-materials.ps1')
@@ -54,4 +56,7 @@ try{
   foreach($key in $original.Keys){[Environment]::SetEnvironmentVariable($key,$original[$key])}
   Remove-Item Function:\gh,Function:\Invoke-RestMethod
   Remove-Variable materialCase,materialUploads,materialAssets -Scope Global -ErrorAction SilentlyContinue
+}
+} finally {
+  Move-ProjectFileToRecycleBin -Path $fixture
 }

@@ -25,11 +25,13 @@ function Assert-StageCleanup([string]$Kind) {
 }
 
 $fixture = New-SecureDirectory -Path (Join-Path $root ('.local/encrypted-backup-test-' + [guid]::NewGuid().ToString('N')))
+try {
 $source = New-SecureDirectory -Path (Join-Path $fixture 'source')
 New-SecureDirectory -Path (Join-Path $source 'uploads/.private') | Out-Null
 foreach ($name in @('database.sql', 'source-counts.txt', 'all-table-counts.txt', 'tables.txt', 'table-checksums.txt', 'images.json', 'mounts.txt', '.env', 'uploads/.private/evidence.png')) {
   Write-SecureTextFile -Path (Join-Path $source $name) -Content ('isolated-' + $name)
 }
+Write-SecureTextFile -Path (Join-Path $source 'uploads/.private/empty.dat') -Content ''
 $entries = @(Get-ChildItem -LiteralPath $source -File -Recurse -Force | ForEach-Object { [ordered]@{path = [IO.Path]::GetRelativePath($source, $_.FullName); bytes = $_.Length; sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash } })
 Write-OperationsJson -Path (Join-Path $source 'sha256.json') -Value $entries
 Write-OperationsJson -Path (Join-Path $source 'verified.json') -Value @{project = 'campuseats-encrypted-fixture'; verifiedAt = [DateTimeOffset]::UtcNow.ToString('o'); manifestSha256 = (Get-FileHash -LiteralPath (Join-Path $source 'sha256.json') -Algorithm SHA256).Hash }
@@ -64,7 +66,24 @@ $restored = Expand-EncryptedBackupReplica -ReplicaDirectory $replica -Destinatio
 if ([IO.File]::ReadAllText((Join-Path $restored '.env')) -cne 'isolated-.env') {
   throw 'Decrypted backup mismatch.'
 }
+if ((Get-Item -LiteralPath (Join-Path $restored 'uploads/.private/empty.dat') -Force).Length -ne 0) {
+  throw 'An empty upload changed during recovery.'
+}
 Assert-StageCleanup decryption
+$empty = New-SecureDirectory -Path (Join-Path $fixture 'empty')
+New-SecureDirectory -Path (Join-Path $empty 'uploads') | Out-Null
+$rootFiles = @($entries | Where-Object { !$_.path.StartsWith('uploads') })
+foreach ($file in $rootFiles) { Copy-Item -LiteralPath (Join-Path $source $file.path) -Destination $empty -Force }
+Write-OperationsJson -Path (Join-Path $empty 'sha256.json') -Value $rootFiles
+Write-OperationsJson -Path (Join-Path $empty 'verified.json') -Value @{project = 'campuseats-empty'; verifiedAt = [DateTimeOffset]::UtcNow.ToString('o'); manifestSha256 = (Get-FileHash -LiteralPath (Join-Path $empty 'sha256.json')).Hash }
+$emptyReplica = Copy-EncryptedBackupReplica -Source $empty -ReplicaDirectory (Join-Path $fixture 'empty-replicas') -ProjectName 'campuseats-empty' -Recipient $recipient -AgeExecutable $age
+Assert-StageCleanup encryption
+$emptyRestored = Expand-EncryptedBackupReplica -ReplicaDirectory $emptyReplica -Destination (Join-Path $fixture 'empty-restored') -IdentityFile $identity -AgeExecutable $age
+Assert-StageCleanup decryption
+$uploads = Join-Path $emptyRestored 'uploads'
+if (!(Test-Path -LiteralPath $uploads -PathType Container) -or (Get-ChildItem -LiteralPath $uploads -Force)) {
+  throw 'An empty upload volume must survive the archive round trip.'
+}
 $failedExport = Join-Path $fixture 'failed-export'
 try {
   Copy-EncryptedBackupReplica -Source $source -ReplicaDirectory $failedExport -ProjectName 'different-project' -Recipient $recipient -AgeExecutable $age | Out-Null
@@ -160,5 +179,7 @@ try {
 Assert-StageCleanup decryption
 $failRecycle = $false
 
-& $recycle -Path $fixture
+} finally {
+  & $recycle -Path $fixture
+}
 Write-Host 'Encrypted backups: pinned real age roundtrip, public-only export, missing/wrong key, corruption rejection, stage cleanup and schedule preview passed.'

@@ -15,9 +15,8 @@ if ($CompareManifest) {
   }
 }
 function Read-ManifestSql([string]$Sql) {
-  $rows = @($Sql | docker compose --env-file $EnvFile -p $ProjectName exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql --default-character-set=utf8mb4 -B --raw -u campus sky_take_out -N')
+  $Sql | docker compose --env-file $EnvFile -p $ProjectName exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql --default-character-set=utf8mb4 -B --quick --raw -u campus sky_take_out -N'
   if ($LASTEXITCODE -ne 0) { throw 'Historical database fingerprint query failed.' }
-  return $rows
 }
 function Get-ManifestExpression([string[]]$Columns) {
   $parts = @(foreach ($column in $Columns) {
@@ -29,27 +28,47 @@ function Get-ManifestExpression([string[]]$Columns) {
 $result = [ordered]@{schemaVersion = 2; project = $ProjectName; tables = [ordered]@{} }
 Push-Location $taskRoot
 try {
-  $tables = if ($before) { @($before.tables.Keys) } else { @(Read-ManifestSql 'SHOW TABLES;') }
-  foreach ($table in $tables) {
+  [string[]]$tables = if ($before) { @($before.tables.Keys) } else { @(Read-ManifestSql 'SHOW TABLES;') }
+  if (!$tables) { throw 'Missing table inventory.' }
+  if (!$before) {
+    $metadata = @"
+SELECT c.TABLE_NAME,c.COLUMN_NAME,COALESCE(k.ORDINAL_POSITION,0)
+FROM information_schema.COLUMNS c LEFT JOIN information_schema.KEY_COLUMN_USAGE k
+  ON k.TABLE_SCHEMA=c.TABLE_SCHEMA AND k.TABLE_NAME=c.TABLE_NAME AND k.COLUMN_NAME=c.COLUMN_NAME
+  AND k.CONSTRAINT_NAME='PRIMARY'
+WHERE c.TABLE_SCHEMA=DATABASE() ORDER BY c.TABLE_NAME,c.ORDINAL_POSITION;
+"@
+    $fields = @(Read-ManifestSql $metadata | ForEach-Object {
+        $parts = $_ -split "`t"
+        if ($parts.Count -ne 3) { throw 'Invalid column metadata.' }
+        [pscustomobject]@{table = $parts[0]; column = $parts[1]; position = [int]$parts[2]}
+      })
+  }
+  $queries = foreach ($table in $tables) {
     if ($table -notmatch '^[a-zA-Z0-9_]+$') { throw 'Invalid table inventory.' }
-    $columns = if ($before) {
-      @($before.tables[$table].columns)
+    if ($before) {
+      $columns = @($before.tables[$table].columns)
+      $primary = @($before.tables[$table].primaryKey)
     } else {
-      @(Read-ManifestSql "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='$table' ORDER BY ORDINAL_POSITION;")
-    }
-    $primary = if ($before) {
-      @($before.tables[$table].primaryKey)
-    } else {
-      @(Read-ManifestSql "SELECT COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='$table' AND CONSTRAINT_NAME='PRIMARY' ORDER BY ORDINAL_POSITION;")
+      $fieldsForTable = @($fields | Where-Object table -CEQ $table)
+      $columns = @($fieldsForTable.column)
+      $primary = @($fieldsForTable | Where-Object position -GT 0 | Sort-Object position | ForEach-Object { $_.column })
     }
     if (!$columns.Count -or !$primary.Count) {
       throw 'Historical fingerprint requires explicit columns and a primary key.'
     }
     $keyExpression = Get-ManifestExpression $primary
     $rowExpression = Get-ManifestExpression $columns
-    # Encode values before hashing: NULL and empty text differ, delimiters cannot collide with HEX.
-    # Query the original columns only; schema additions and newly inserted rows are recorded separately.
-    $rows = @(Read-ManifestSql ('SELECT ' + $keyExpression + ',SHA2(' + $rowExpression + ',256) FROM `' + $table + '`;'))
+    $result.tables[$table] = [ordered]@{columns = $columns; primaryKey = $primary}
+    "SELECT '$table'; SELECT $keyExpression,SHA2($rowExpression,256) FROM ``$table``;"
+  }
+  # One consistent read, buffering only a single table. Markers include empty tables.
+  $sql = "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ; START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY;`n" + ($queries -join "`n") + "`nCOMMIT;"
+  $index = 0
+  $rows = [Collections.Generic.List[string]]::new()
+  function Complete-Table([string]$table) {
+    $columns = $result.tables[$table].columns
+    $primary = $result.tables[$table].primaryKey
     $expected = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     if ($before) {
       foreach ($key in @($before.tables[$table]['keys'])) {
@@ -79,6 +98,19 @@ try {
       throw "Historical source fields changed or disappeared in $table"
     }
   }
+  Read-ManifestSql $sql | ForEach-Object {
+    if ($_.Contains("`t")) {
+      if (!$index) { throw 'Missing fingerprint table marker.' }
+      $rows.Add($_)
+    } else {
+      if ($index -ge $tables.Count -or $_ -cne $tables[$index]) { throw 'Unexpected fingerprint table marker.' }
+      if ($index) { Complete-Table $tables[$index - 1] }
+      $rows.Clear()
+      $index++
+    }
+  }
+  if ($index -ne $tables.Count) { throw 'Incomplete fingerprint results.' }
+  Complete-Table $tables[$index - 1]
   Write-SecureTextFile -Path $resolved -Content ($result | ConvertTo-Json -Depth 8)
   Write-Host "Historical original-column fingerprints verified for $($tables.Count) tables: $resolved"
 } finally { Pop-Location }

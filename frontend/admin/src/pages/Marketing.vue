@@ -53,10 +53,9 @@ const couponMore = couponPage.hasMore,
   promotionLoading = promotionPage.loading;
 let loadSequence = 0,
   active = true;
-const now = new Date(),
-  local = (d: Date) =>
+const local = (d: Date) =>
     new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-const coupon = ref({
+const newCoupon = (now = new Date()) => ({
   name: '',
   kind: 'REDUCTION',
   threshold: 20,
@@ -68,13 +67,14 @@ const coupon = ref({
   endsAt: local(new Date(now.getTime() + 7 * 86400000)),
   enabled: true,
 });
+const coupon = ref(newCoupon());
 const productKey = ref('');
 function chooseProduct(key: string) {
   const [type, id] = key.split(':');
   promotion.value.itemType = type!;
   promotion.value.itemId = id!;
 }
-const promotion = ref({
+const newPromotion = (now = new Date()) => ({
   itemType: 'DISH',
   itemId: '',
   price: 10,
@@ -82,6 +82,7 @@ const promotion = ref({
   endsAt: local(new Date(now.getTime() + 86400000)),
   enabled: true,
 });
+const promotion = ref(newPromotion());
 function base() {
   return level.value === 'PLATFORM'
     ? '/platform/coupons'
@@ -123,6 +124,11 @@ async function searchPromotions() {
 function create(kind: string) {
   mode.value = kind;
   editing.value = '';
+  if (kind === 'coupon') coupon.value = newCoupon();
+  else {
+    productKey.value = '';
+    promotion.value = newPromotion();
+  }
   dialog.value = true;
 }
 function editCoupon(c: Coupon) {

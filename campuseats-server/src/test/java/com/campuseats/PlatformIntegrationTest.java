@@ -389,6 +389,65 @@ class PlatformIntegrationTest {
   }
 
   @Test
+  void demoSeedPreservesExistingAccountsAndCatalog(
+      @Autowired com.campuseats.platform.PlatformDemoSeed seed) {
+    String staff = "SELECT id,username,password,role,store_id,campus_id FROM employee ORDER BY id";
+    var before = db.rows(staff);
+    long dishes = db.count("SELECT COUNT(*) FROM dish");
+    assertEquals(1, db.count("SELECT COUNT(*) FROM employee WHERE username='manager1'"));
+    seed.run(new org.springframework.boot.DefaultApplicationArguments());
+    assertEquals(before, db.rows(staff));
+    assertEquals(dishes, db.count("SELECT COUNT(*) FROM dish"));
+  }
+
+  @Test
+  void nullCommandElementsFailAtTheRequestBoundary() throws Exception {
+    String customer = auth.issue("USER", user).get("token").toString();
+    String admin = auth.issue("ADMIN", platform.id()).get("token").toString();
+    invalidPost(customer, "/user/checkouts/preview", "stores", "{\"stores\":[null]}");
+    invalidPost(
+        customer,
+        "/user/orders/1/aftersales",
+        "items",
+        "{\"kind\":\"PARTIAL\",\"reason\":\"测试\",\"items\":[null]}");
+    invalidPost(
+        admin,
+        "/platform/stores",
+        "hours",
+        """
+        {"campusId":1,"name":"测试","enabled":true,"open":true,
+         "deliveryFeeCents":0,"packagingFeeCents":0,"hours":[null]}
+        """);
+    String product = "{\"name\":\"测试\",\"categoryId\":1,\"price\":1,\"enabled\":true,";
+    invalidPost(
+        admin, "/merchant/stores/1/products/DISH", "flavors", product + "\"flavors\":[null]}");
+    invalidPost(
+        admin,
+        "/merchant/stores/1/products/SETMEAL",
+        "components",
+        product + "\"components\":[null]}");
+    assertEquals(0, db.count("SELECT COUNT(*) FROM aftersale"));
+    assertEquals(0, db.count("SELECT COUNT(*) FROM checkout"));
+  }
+
+  private void invalidPost(String token, String path, String field, String body) throws Exception {
+    var result =
+        mvc.perform(
+                post("/api/v1" + path)
+                    .header("Authorization", "Bearer " + token)
+                    .contentType("application/json")
+                    .content(body))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+            .andReturn();
+    var error =
+        assertInstanceOf(
+            org.springframework.web.bind.MethodArgumentNotValidException.class,
+            result.getResolvedException());
+    assertTrue(error.getBindingResult().hasFieldErrors(field + "[0]"));
+  }
+
+  @Test
   void oldSingleStoreEndpointsRetiredAndEvidencePrivate() throws Exception {
     mvc.perform(get("/api/v1/user/shop")).andExpect(status().isGone());
     mvc.perform(post("/api/v1/user/orders")).andExpect(status().isGone());

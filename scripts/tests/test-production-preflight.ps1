@@ -3,6 +3,7 @@ $scripts = Split-Path $PSScriptRoot -Parent
 $root = Split-Path $scripts -Parent
 . (Join-Path $scripts 'secure-files.ps1')
 $directory = New-SecureDirectory -Path (Join-Path $root ('.local/production-preflight-test-' + [guid]::NewGuid().ToString('N')))
+try {
 $path = Join-Path $directory 'fixture.env'
 $settings = [ordered]@{
   SERVER_IMAGE = ('registry.fixture.invalid/server@sha256:' + ('a' * 64))
@@ -62,3 +63,6 @@ Check-Fixture $false
 $settings.ALLOWED_ORIGINS = 'https://campus.fixture.invalid'
 Check-Fixture $false -Live
 Write-Output 'Production preflight: JDBC parameter boundaries, duplicates, aliases and encoding, Redis isolation, HTTPS origin, restore evidence and secret redaction passed.'
+} finally {
+  Move-ProjectFileToRecycleBin -Path $directory
+}

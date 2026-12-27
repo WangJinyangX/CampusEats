@@ -1,13 +1,14 @@
 param([Parameter(Mandatory = $true)][string]$BackupDirectory, [string]$MySqlImage = 'mysql:8.4', [string]$NativeDockerExecutable = 'docker', [string[]]$NativeDockerPrefixArguments = @())
 $ErrorActionPreference = 'Stop'
 $taskRoot = Split-Path $PSScriptRoot -Parent
-. (Join-Path $PSScriptRoot 'secure-files.ps1')
+. (Join-Path $PSScriptRoot 'operations-support.ps1')
 . (Join-Path $PSScriptRoot 'lib/native-file-transfer.ps1')
 $backupRoot = [IO.Path]::GetFullPath($BackupDirectory)
 if (-not $backupRoot.StartsWith([IO.Path]::GetFullPath((Join-Path $taskRoot '.local')) + [IO.Path]::DirectorySeparatorChar)) {
   throw 'Expected local protected backup.'
 }
 $manifest = Get-Content -LiteralPath (Join-Path $backupRoot 'sha256.json') -Raw | ConvertFrom-Json
+Assert-BackupInventory -Root $backupRoot -Entries $manifest -Restore
 foreach ($file in $manifest) {
   $path = [IO.Path]::GetFullPath((Join-Path $backupRoot $file.path))
   if (-not $path.StartsWith($backupRoot + [IO.Path]::DirectorySeparatorChar)) {
@@ -96,7 +97,7 @@ try {
   $restoreUploads = Join-Path $restoreFiles 'uploads'
   Copy-Item -LiteralPath (Join-Path $backupRoot 'uploads') -Destination $restoreUploads -Recurse -Force
   foreach ($file in $manifest | Where-Object {
-      $_.path -like 'uploads*'
+      $_.path -match '^uploads[/\\]'
     }) {
     $target = Join-Path $restoreUploads ($file.path -replace '^uploads[/\\]?', '')
     if ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne $file.sha256) {

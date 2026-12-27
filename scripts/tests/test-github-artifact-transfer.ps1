@@ -3,6 +3,8 @@ $scriptsDir = Split-Path $PSScriptRoot -Parent
 . (Join-Path $scriptsDir 'lib/github-artifact-transfer.ps1')
 $root = Split-Path $scriptsDir -Parent
 $fixture = New-SecureDirectory -Path (Join-Path $root ('.local/artifact-range-test-' + [guid]::NewGuid().ToString('N')))
+. (Join-Path $root 'scripts/secure-files.ps1')
+try {
 
 # In-memory HttpResponseMessage fixtures: no listener, socket, Docker or real URL is used.
 if (!('CampusEatsArtifactFixtureStream' -as [type])) {
@@ -326,3 +328,6 @@ try {
   } finally { $cancel.Dispose() }
 } finally { $requestCancellation.Dispose(); $apiClient.Dispose(); $apiHandler.Dispose() }
 Write-Host 'Actual download entry AST closure: local validator capture, real HttpClient fixture handler, fixed official endpoint auth, prefix refresh, 302/URI rejection and cancellation passed without network or Docker.'
+} finally {
+  Move-ProjectFileToRecycleBin -Path $fixture
+}

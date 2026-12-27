@@ -224,6 +224,11 @@ test('merchant creates a coupon using the visible marketing form', async ({
   expect(sent.ok()).toBeTruthy();
   expect(sent.request().postDataJSON().value).toBe(300);
   await expect(page.getByText(name, { exact: true })).toBeVisible();
+  await page.getByRole('row').filter({ hasText: name }).getByText('编辑规则').click();
+  await expect(dialog.getByLabel('名称', { exact: true })).toHaveValue(name);
+  await dialog.getByText('取消', { exact: true }).click();
+  await page.getByRole('button', { name: '新增优惠券' }).click();
+  await expect(dialog.getByLabel('名称', { exact: true })).toHaveValue('');
 });
 
 test('favorite navigation changes the retained menu page to the favorite campus', async ({
