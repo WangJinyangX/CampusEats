@@ -3,6 +3,8 @@ $ErrorActionPreference = 'Stop'
 $scriptsDir = Split-Path $PSScriptRoot -Parent
 $root = Split-Path $scriptsDir -Parent
 $fixture = Join-Path $root ('.local/release-script-test-' + [guid]::NewGuid().ToString('N'))
+. (Join-Path $root 'scripts/secure-files.ps1')
+try {
 New-Item -ItemType Directory -Path (Join-Path $fixture 'scripts') -Force | Out-Null
 New-Item -ItemType Directory -Path (Join-Path $fixture 'campuseats-server/src/main/resources/db/migration') -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $scriptsDir 'start.ps1'), (Join-Path $scriptsDir 'safe-backup.ps1'), (Join-Path $scriptsDir 'ops-check.ps1'), (Join-Path $scriptsDir 'docker-read.ps1'), (Join-Path $scriptsDir 'operations-lock.ps1'), (Join-Path $scriptsDir 'operations-support.ps1'), (Join-Path $scriptsDir 'secure-files.ps1') -Destination (Join-Path $fixture 'scripts')
@@ -31,6 +33,7 @@ function global:docker {
   if ($a[0] -eq 'inspect') {
     $service = $a[-1]
     if ($a[2] -like '*State.Running*') {
+      if ($global:fixtureInspectFailure) { $global:LASTEXITCODE = 1; return }
       return $global:fixtureState[$service].ToString().ToLowerInvariant()
     }
     if ($a[2] -like '*State.Status*') {
@@ -46,6 +49,7 @@ function global:docker {
   if ($a[0] -eq 'tag') { return }
   if ($a -contains 'ps') { return $a[-1] }
   if ($a -contains 'stop') {
+    if ($global:fixtureStopFailure) { $global:LASTEXITCODE = 1 }
     foreach ($service in @('mysql', 'redis', 'server', 'web')) {
       if ($a -contains $service) {
         $global:fixtureState[$service] = $false
@@ -54,6 +58,7 @@ function global:docker {
     return
   }
   if ($a -contains 'start' -or $a -contains 'up') {
+    if ($global:fixtureRestartFailure -and $a -contains 'start') { $global:LASTEXITCODE = 1; return }
     if ($a -contains '--no-build') { $global:fixtureRollbackCalls++ }
     $specified = @('mysql', 'redis', 'server', 'web') | Where-Object { $a -contains $_ }
     if (!$specified) {
@@ -114,6 +119,33 @@ try {
   }
   if (!$failed -or !$global:fixtureState.server -or $global:fixtureState.web) {
     throw 'Backup failure did not restore original writer state.'
+  }
+  foreach ($case in @('inspect','pause','restart')) {
+    $global:fixtureInspectFailure = $case -eq 'inspect'
+    $global:fixtureStopFailure = $case -eq 'pause'
+    $global:fixtureRestartFailure = $case -eq 'restart'
+    $expected = @{inspect = 'Cannot inspect server before build.'; pause = 'Cannot pause writers before release.'; restart = '*could not be restarted.'}
+    $failed = $false
+    try { & (Join-Path $fixture 'scripts/start.ps1') -SkipVerify } catch {
+      if ($_.Exception.Message -notlike $expected[$case]) { throw }
+      $failed = $true
+    } finally {
+      Remove-Variable fixtureInspectFailure, fixtureStopFailure, fixtureRestartFailure -Scope Global
+    }
+    if (!$failed -or $global:fixtureFullUp -or $global:fixtureState.web -or $global:fixtureState.server -ne ($case -ne 'restart')) {
+      throw "Source release failed to preserve writer state: $case"
+    }
+  }
+  $global:fixtureState.server = $true
+  $global:fixtureInspectFailure = $true
+  try {
+    & (Join-Path $fixture 'scripts/safe-backup.ps1') -Destination (Join-Path $fixture '.local/no-inspection')
+    throw 'Failed service inspection accepted.'
+  } catch {
+    if ($_.Exception.Message -notlike 'Cannot inspect mysql before backup*') { throw }
+  } finally { Remove-Variable fixtureInspectFailure -Scope Global }
+  if (!$global:fixtureState.server -or (Test-Path (Join-Path $fixture '.local/no-inspection'))) {
+    throw 'Failed inventory changed writer state or created a backup.'
   }
   $global:fixtureRestoreFailure = $false
   & (Join-Path $fixture 'scripts/safe-backup.ps1') -Destination (Join-Path $fixture '.local/successful-backup')
@@ -176,5 +208,7 @@ try {
 } finally {
   Remove-Item Function:\docker -ErrorAction SilentlyContinue
   Remove-Variable fixtureState, fixtureFullUp, fixtureRestoreFailure, fixtureDeploymentFailure, fixtureChangedSchema, fixturePartialDdl, fixtureRollbackCalls -Scope Global -ErrorAction SilentlyContinue
-  # Keep fixture evidence under ignored .local; never delete guessed paths or project data.
+}
+} finally {
+  Move-ProjectFileToRecycleBin -Path $fixture
 }

@@ -3,6 +3,8 @@ $ErrorActionPreference = 'Stop'
 $scriptsDir = Split-Path $PSScriptRoot -Parent
 $root = Split-Path $scriptsDir -Parent
 $fixture = Join-Path $root ('.local/ops-script-test-' + [guid]::NewGuid().ToString('N'))
+. (Join-Path $root 'scripts/secure-files.ps1')
+try {
 $fixtureScripts = Join-Path $fixture 'scripts'
 New-Item -ItemType Directory -Path $fixtureScripts -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $scriptsDir 'ops-check.ps1'), (Join-Path $scriptsDir 'docker-read.ps1') -Destination $fixtureScripts
@@ -53,14 +55,14 @@ $bash = if ($IsWindows) {
 } else {
   (Get-Command bash).Source
 }
-$setup = 'base=$(mktemp -d); mkdir -p "$base/uploads/.private"; touch "$base/uploads/.private/exists.png"; '
-$inventory = Invoke-BoundedDocker -Executable $bash -Arguments @('-c', ($setup + $scanner))
+$setup = 'base="$1/valid"; mkdir -p "$base/uploads/.private"; touch "$base/uploads/.private/exists.png"; '
+$inventory = Invoke-BoundedDocker -Executable $bash -Arguments @('-c', ($setup + $scanner), 'scan', $fixture.Replace('\', '/'))
 if ($inventory.Trim() -ne "EVIDENCE`texists.png") {
   throw 'Actual image scan did not inventory files or tolerate absent empty directories.'
 }
 $failed = $false
 try {
-  Invoke-BoundedDocker -Executable $bash -Arguments @('-c', ('base=$(mktemp -d); mkdir -p "$base/uploads"; touch "$base/uploads/.private"; ' + $scanner)) | Out-Null
+  Invoke-BoundedDocker -Executable $bash -Arguments @('-c', ('base="$1/invalid"; mkdir -p "$base/uploads"; touch "$base/uploads/.private"; ' + $scanner), 'scan', $fixture.Replace('\', '/')) | Out-Null
 } catch {
   $failed = $true
 }
@@ -74,7 +76,7 @@ if ($disabled.report.issues -notcontains 'Background tasks are disabled') {
   throw 'Disabled jobs were not reported.'
 }
 $allowed = Check-Fixture @{disabled = $true } -AllowTasksDisabled
-if ($allowed.report.issues.Count) { throw 'Explicit disabled-task fixture was rejected.' }
+if ($allowed.report.issues.Count) { throw "Explicit disabled-task fixture was rejected: $($allowed.report.issues -join ', ')" }
 $optional = Check-Fixture @{notificationsDisabled = $true }
 if ($optional.report.issues.Count) { throw 'Unconfigured external notifications were treated as failed mandatory jobs.' }
 $failed = Check-Fixture @{failedJob = 'maintenance'; staleJob = 'outbox' }
@@ -107,3 +109,6 @@ if (!$overdue.report.issues.Count) { throw 'Overdue records not reported.' }
 Write-Host 'Operations checks: bounded subprocess, disabled/failed/stale jobs, unknown checks, overdue counts, and bidirectional images passed.'
 # Rejected fixtures deliberately return 1; a successful assertion run itself must return 0.
 $global:LASTEXITCODE = 0
+} finally {
+  Move-ProjectFileToRecycleBin -Path $fixture
+}

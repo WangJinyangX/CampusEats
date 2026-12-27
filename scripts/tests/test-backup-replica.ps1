@@ -3,6 +3,8 @@ $ErrorActionPreference = 'Stop'
 $scriptsDir = Split-Path $PSScriptRoot -Parent
 $root = Split-Path $scriptsDir -Parent
 $fixture = Join-Path $root ('.local/replica-race-test-' + [guid]::NewGuid().ToString('N'))
+. (Join-Path $root 'scripts/secure-files.ps1')
+try {
 $source = Join-Path $fixture 'source'
 $replicas = Join-Path $fixture 'replicas'
 [void][IO.Directory]::CreateDirectory((Join-Path $source 'uploads'))
@@ -49,3 +51,6 @@ try {
   if (!$failed) { throw 'Old backup verification was reported fresh by a new copy.' }
   Write-Host 'Replica fault boundary: same-length mid-copy corruption, incomplete publication, and stale source verification passed.'
 } finally { Remove-Item Function:\Copy-Item -ErrorAction SilentlyContinue }
+} finally {
+  Move-ProjectFileToRecycleBin -Path $fixture
+}

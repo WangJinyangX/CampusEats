@@ -188,6 +188,16 @@ jobs:
         shell: pwsh
         run: |
           ./scripts/safe-backup.ps1 -Destination (Join-Path $PWD '.local/backups/ci-restore')
+          docker compose stop web server
+          if ($LASTEXITCODE) { throw 'Cannot pause CI writers for fingerprint verification.' }
+          try {
+            $before = Join-Path $PWD '.local/ci-original.json'
+            ./scripts/platform-data-manifest.ps1 -OutputPath $before
+            ./scripts/platform-data-manifest.ps1 -CompareManifest $before -OutputPath (Join-Path $PWD '.local/ci-compared.json')
+          } finally {
+            docker compose start --wait --wait-timeout 300 server web
+            if ($LASTEXITCODE) { throw 'Cannot restore CI writers.' }
+          }
           ./scripts/smoke.ps1 -BaseUrl $env:BASE_URL
           ./scripts/ops-check.ps1
       - name: Scan all four service images and retain SBOMs

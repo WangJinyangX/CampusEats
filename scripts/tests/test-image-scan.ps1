@@ -3,6 +3,8 @@ $ErrorActionPreference = 'Stop'
 $scriptsDir = Split-Path $PSScriptRoot -Parent
 $root = Split-Path $scriptsDir -Parent
 $fixture = Join-Path $root ('.local/image-scan-test-' + [guid]::NewGuid().ToString('N'))
+. (Join-Path $root 'scripts/secure-files.ps1')
+try {
 [void][IO.Directory]::CreateDirectory($fixture)
 $fake = Join-Path $fixture 'trivy-fixture.ps1'
 @'
@@ -122,4 +124,7 @@ try {
   $env:CAMPUS_TRIVY_FIXTURE_MODE = $originalMode
   Remove-Item Function:\docker -ErrorAction SilentlyContinue
   Remove-Variable fixtureSbomImage, fixtureSbomContainer, fixtureSbomRoot, fixtureRemoved -Scope Global -ErrorAction SilentlyContinue
+}
+} finally {
+  Move-ProjectFileToRecycleBin -Path $fixture
 }

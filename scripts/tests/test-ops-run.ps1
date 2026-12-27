@@ -4,6 +4,8 @@ $scriptsDir = Split-Path $PSScriptRoot -Parent
 $root = Split-Path $scriptsDir -Parent
 & (Join-Path $PSScriptRoot 'test-backup-replica.ps1')
 $fixture = Join-Path $root ('.local/ops-run-test-' + [guid]::NewGuid().ToString('N'))
+. (Join-Path $root 'scripts/secure-files.ps1')
+try {
 $fixtureScripts = Join-Path $fixture 'scripts'
 [void][IO.Directory]::CreateDirectory($fixtureScripts)
 foreach ($script in @('ops-run.ps1', 'operations-support.ps1', 'secure-files.ps1', 'encrypted-backups.ps1', 'operations-lock.ps1', 'ops-check.ps1', 'docker-read.ps1')) {
@@ -199,4 +201,7 @@ try {New-FixtureBackup $Destination} finally {Exit-OperationsLock $lease}
     $httpProcess.WaitForExit()
   }
   $httpProcess.Dispose()
+}
+} finally {
+  Move-ProjectFileToRecycleBin -Path $fixture
 }

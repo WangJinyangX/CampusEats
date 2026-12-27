@@ -6,6 +6,7 @@ $root = Split-Path $scriptsDir -Parent
 . (Join-Path $scriptsDir 'release-bundle.ps1')
 . (Join-Path $PSScriptRoot 'oci-image-fixture.ps1')
 $fixture = New-SecureDirectory -Path (Join-Path $root ('.local/artifact-release-test-' + [guid]::NewGuid().ToString('N')))
+try {
 $fixtureScripts = New-SecureDirectory -Path (Join-Path $fixture 'scripts')
 foreach ($name in @('release.ps1', 'release-bundle.ps1', 'image-identity.ps1', 'secure-files.ps1', 'operations-lock.ps1')) {
   Copy-Item -LiteralPath (Join-Path $scriptsDir $name) -Destination $fixtureScripts
@@ -22,7 +23,7 @@ function Read-ReleaseSchema {param($ComposeArguments);return @{version=1;fingerp
 @'
 param($ProjectName,$Destination,$EnvFile,$OperationToken)
 if($global:artifactFixtureRunning.server -or $global:artifactFixtureRunning.web){throw 'Backup observed an open writer.'}
-if($global:artifactFixtureCase -eq 'backup-failed'){throw 'Injected independent restore failure.'}
+if($global:artifactFixtureCase -in 'backup-failed','restart-failed'){throw 'Injected independent restore failure.'}
 [void][IO.Directory]::CreateDirectory($Destination)
 '{}' | Set-Content -LiteralPath (Join-Path $Destination 'verified.json')
 $hash=if($Destination -like '*current-artifact-*' -and $global:artifactFixtureCase -eq 'upload-changed'){'f'*64}else{'e'*64}
@@ -31,8 +32,11 @@ $hash=if($Destination -like '*current-artifact-*' -and $global:artifactFixtureCa
 @'
 param($ProjectName,$EnvFile,$OutputPath,$CompareManifest)
 if(!$CompareManifest -and $global:artifactFixtureCase -in @('capture-failed','capture-failed-stopped')){throw 'Injected pre-migration data capture failure.'}
+if(!$CompareManifest -and $global:artifactFixtureCase -eq 'pin-failed'){
+  $global:artifactFixtureLock = [IO.File]::Open($EnvFile, 'Open', 'Read', 'None')
+}
 if($CompareManifest -and ($global:artifactFixtureRunning.web -or $global:artifactFixtureTasksEnabled)){throw 'Historical comparison observed open Web or active jobs.'}
-if($CompareManifest -and $global:artifactFixtureCase -eq 'data-changed'){throw 'Injected original data change.'}
+if($CompareManifest -and $global:artifactFixtureCase -in 'data-changed','pause-failed'){throw 'Injected original data change.'}
 '{}' | Set-Content -LiteralPath $OutputPath
 '@ | Set-Content -LiteralPath (Join-Path $fixtureScripts 'platform-data-manifest.ps1')
 $migration = New-SecureDirectory -Path (Join-Path $fixture 'campuseats-server/src/main/resources/db/migration')
@@ -116,6 +120,7 @@ function global:docker {
       return
     }
     if ($a[2] -like '*State.Running*') {
+      if ($global:artifactFixtureCase -eq 'inspect-failed' -and $service -eq 'server') { $global:LASTEXITCODE = 1; return }
       return $global:artifactFixtureRunning[$service].ToString().ToLowerInvariant()
     }
     if ($a[2] -like '*Image*') {
@@ -140,6 +145,11 @@ function global:docker {
     return
   }
   if ($a -contains 'stop' -or $a -contains 'start') {
+    if (($a -contains 'start' -and $global:artifactFixtureCase -eq 'restart-failed') -or
+        ($a -contains 'stop' -and $global:artifactFixtureCase -eq 'pause-failed' -and $global:artifactFixtureCandidateStarts)) {
+      $global:LASTEXITCODE = 1
+      return
+    }
     foreach ($service in @('mysql', 'redis', 'server', 'web')) {
       if ($a -contains $service) {
         $global:artifactFixtureRunning[$service] = ($a -contains 'start')
@@ -173,7 +183,9 @@ function global:docker {
   throw 'Unexpected Docker mutation in artifact release.'
 }
 try {
-  foreach ($case in @('init-success', 'init-classic', 'volume-exists', 'unlabeled-volume-exists', 'backup-failed', 'capture-failed', 'capture-failed-stopped', 'data-changed', 'upload-changed', 'mount-changed', 'container-substitution', 'container-tag', 'mysql-substitution', 'redis-substitution', 'daily-success')) {
+  foreach ($case in @('init-success', 'init-classic', 'volume-exists', 'unlabeled-volume-exists', 'inspect-failed', 'restart-failed', 'pause-failed', 'pin-failed', 'backup-failed', 'capture-failed', 'capture-failed-stopped', 'data-changed', 'upload-changed', 'mount-changed', 'container-substitution', 'container-tag', 'mysql-substitution', 'redis-substitution', 'daily-success')) {
+    $receiptRoot = Join-Path $fixture '.local/releases'
+    $existing = @(Get-ChildItem -LiteralPath $receiptRoot -Filter release.json -Recurse -ErrorAction SilentlyContinue | ForEach-Object FullName)
     $global:artifactFixtureCase = $case
     $global:artifactFixtureLoads = 0
     $global:artifactFixtureCandidateStarts = 0
@@ -190,9 +202,24 @@ try {
     try {
       & (Join-Path $fixtureScripts 'release.ps1') -BundleDirectory $bundle -ExpectedSourceSha $sha -ExpectedRunId '12345' -ExpectedManifestSha256 $hash -ProjectName 'campuseats-improvement-artifactfixture' -EnvFile $envPath -Initialize:($case.StartsWith('init') -or $case -in @('volume-exists', 'unlabeled-volume-exists'))
     } catch {
+      if ($case -eq 'inspect-failed' -and ($_.Exception.Message -notlike 'Cannot inspect server*' -or !$global:artifactFixtureRunning.server)) { throw }
+      if ($case -eq 'restart-failed' -and $_.Exception.Message -notlike '*could not be restarted*') { throw }
+      if ($case -eq 'pause-failed' -and $_.Exception.Message -notlike '*shutdown could not be confirmed*') { throw }
       $failed = $true
+    } finally {
+      if ($global:artifactFixtureLock) {
+        $global:artifactFixtureLock.Dispose()
+        Remove-Variable artifactFixtureLock -Scope Global
+      }
     }
-    if ($failed -ne ($case -in @('volume-exists', 'unlabeled-volume-exists', 'backup-failed', 'capture-failed', 'capture-failed-stopped', 'data-changed', 'upload-changed', 'mount-changed', 'container-substitution', 'container-tag', 'mysql-substitution', 'redis-substitution'))) {
+    if ($case -eq 'pin-failed') {
+      $receipts = @(Get-ChildItem (Join-Path $fixture '.local/releases') -Filter release.json -Recurse | ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json } | Where-Object outcome -EQ 'failed_paused')
+      if ($global:artifactFixtureCandidateStarts -or $global:artifactFixtureRunning.server -or $global:artifactFixtureRunning.web -or
+          ($receipts.Count -ne 1) -or !$receipts[-1].beforeBackup -or !$receipts[-1].completedAt -or [IO.File]::ReadAllText($envPath) -cne $originalConfig) {
+        throw 'Configuration failure lost the recovery receipt or exposed writers.'
+      }
+    }
+    if ($failed -ne ($case -in @('volume-exists', 'unlabeled-volume-exists', 'inspect-failed', 'restart-failed', 'pause-failed', 'pin-failed', 'backup-failed', 'capture-failed', 'capture-failed-stopped', 'data-changed', 'upload-changed', 'mount-changed', 'container-substitution', 'container-tag', 'mysql-substitution', 'redis-substitution'))) {
       throw "Unexpected artifact release result: $case"
     }
     if ($case -in @('volume-exists', 'unlabeled-volume-exists') -and ($global:artifactFixtureLoads -or $global:artifactFixtureCandidateStarts)) {
@@ -209,8 +236,8 @@ try {
       if ($global:artifactFixtureCandidateStarts -or $global:artifactFixtureRunning.server -ne $expectedRunning -or $global:artifactFixtureRunning.web -ne $expectedRunning -or [IO.File]::ReadAllText($envPath) -cne $originalConfig) {
         throw 'Pre-migration capture failure changed writer state, configuration or started a candidate.'
       }
-      $records = @(Get-ChildItem -LiteralPath (Join-Path $fixture '.local/releases') -Filter release.json -Recurse | ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json } | Where-Object outcome -EQ 'capture_failed')
-      if (!$records.Count -or @($records | Where-Object { !$_.beforeBackup -or !$_.completedAt -or !(Test-Path -LiteralPath (Join-Path $_.beforeBackup 'verified.json')) }).Count) {
+      $records = @(Get-ChildItem -LiteralPath $receiptRoot -Filter release.json -Recurse | Where-Object { $_.FullName -notin $existing } | ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json } | Where-Object outcome -EQ 'capture_failed')
+      if ($records.Count -ne 1 -or @($records | Where-Object { !$_.beforeBackup -or !$_.completedAt -or !(Test-Path -LiteralPath (Join-Path $_.beforeBackup 'verified.json')) }).Count) {
         throw 'Pre-migration capture failure lost its failure receipt or verified recovery reference.'
       }
     }
@@ -228,4 +255,7 @@ try {
 } finally {
   Remove-Item Function:\docker -ErrorAction SilentlyContinue
   Remove-Variable artifactFixtureCase, artifactFixtureLoads, artifactFixtureCandidateStarts, artifactFixtureRunning, artifactFixtureTasksEnabled, artifactFixtureImages -Scope Global -ErrorAction SilentlyContinue
+}
+} finally {
+  Move-ProjectFileToRecycleBin -Path $fixture
 }

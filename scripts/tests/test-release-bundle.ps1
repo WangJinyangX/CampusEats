@@ -5,6 +5,8 @@ $scriptsDir = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'oci-image-fixture.ps1')
 $root = Split-Path $scriptsDir -Parent
 $fixture = New-SecureDirectory -Path (Join-Path $root ('.local/release-bundle-test-' + [guid]::NewGuid().ToString('N')))
+. (Join-Path $root 'scripts/secure-files.ps1')
+try {
 New-SecureDirectory -Path (Join-Path $fixture 'security') | Out-Null
 $sha = 'a' * 40
 $run = '12345'
@@ -130,3 +132,6 @@ try { Assert-MySqlPatchSourceIdentity -Archive $sourceArchive -ExpectedImageId (
 catch { $rejected = $true }
 if (!$rejected) { throw 'Substituted MySQL patch sources were accepted.' }
 Write-Host 'Release bundle: V1-V4 source/run, two/three/four-image graphs, dependency identity, patch source identity and archive hashes fail closed; no Docker writes were used.'
+} finally {
+  Move-ProjectFileToRecycleBin -Path $fixture
+}

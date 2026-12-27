@@ -3,6 +3,8 @@ $scriptsDir = Split-Path $PSScriptRoot -Parent
 . (Join-Path $scriptsDir 'release-bundle.ps1')
 $root = Split-Path $scriptsDir -Parent
 $fixture = New-SecureDirectory -Path (Join-Path $root ('.local/migration-hash-test-' + [guid]::NewGuid().ToString('N')))
+. (Join-Path $root 'scripts/secure-files.ps1')
+try {
 $utf8 = [Text.UTF8Encoding]::new($false, $true)
 $sql = "-- 校园迁移夹具`nSELECT '中文',1;`n"
 $lf = Join-Path $fixture 'lf.sql'
@@ -28,3 +30,6 @@ foreach ($invalid in @(@{name = 'invalid.sql'; bytes = [byte[]]@(195, 40) }, @{n
   if (!$rejected) { throw 'Non-UTF-8 migration was accepted.' }
 }
 Write-Host 'Migration hash utf8-lf-v1: LF/CRLF/CR and UTF-8 BOM equality, SQL-content difference, malformed UTF-8 and UTF-16 rejection passed.'
+} finally {
+  Move-ProjectFileToRecycleBin -Path $fixture
+}

@@ -53,10 +53,14 @@ try {
   foreach ($repository in @('campuseats-server', 'campuseats-web')) {
     $service = $repository -replace '^campuseats-', ''
     $container = & docker @composeArgs ps -a -q $service
+    if ($LASTEXITCODE) { throw "Cannot locate $service before build." }
     $previousImage = $null
     if ($container) {
       $previousImage = docker inspect --format '{{.Image}}' $container
-      $previousRunning[$service] = ((docker inspect --format '{{.State.Running}}' $container) -eq 'true')
+      if ($LASTEXITCODE -or !$previousImage) { throw "Cannot inspect $service image before build." }
+      $state = (& docker inspect --format '{{.State.Running}}' $container) -join ''
+      if ($LASTEXITCODE -or $state -cnotin 'true', 'false') { throw "Cannot inspect $service before build." }
+      $previousRunning[$service] = $state -ceq 'true'
     } else { $previousRunning[$service] = $false }
     if (!$previousImage) {
       $previousImage = docker image inspect "${repository}:v1" --format '{{.Id}}' 2>$null
@@ -104,19 +108,28 @@ try {
     $writers = @()
     foreach ($service in @('server', 'web')) {
       $id = & docker @composeArgs ps -a -q $service
-      if ($id -and (docker inspect --format '{{.State.Running}}' $id) -eq 'true') {
-        $writers += $service
-      }
+      if ($LASTEXITCODE) { throw "Cannot locate $service before backup." }
+      if (!$id) { continue }
+      $state = (& docker inspect --format '{{.State.Running}}' $id) -join ''
+      if ($LASTEXITCODE -or $state -cnotin 'true', 'false') { throw "Cannot inspect $service before backup." }
+      if ($state -ceq 'true') { $writers += $service }
     }
-    & docker @composeArgs stop web server
-    if ($LASTEXITCODE -ne 0) { throw 'Cannot pause writers before release.' }
+    $releaseRecord.outcome = 'pause_failed'
     try {
+      & docker @composeArgs stop web server
+      if ($LASTEXITCODE -ne 0) { throw 'Cannot pause writers before release.' }
+      $releaseRecord.outcome = 'backup_failed'
       & (Join-Path $PSScriptRoot 'safe-backup.ps1') -ProjectName $ProjectName -EnvFile $EnvFile -Destination $releaseBackup -OperationToken $operationLease.Token
     } catch {
-      if ($writers.Count) { & docker @composeArgs start @writers | Out-Null }
-      $releaseRecord.outcome = 'backup_failed'
+      if ($writers.Count) {
+        & docker @composeArgs start @writers | Out-Null
+        if ($LASTEXITCODE) { $releaseRecord.outcome = 'writer_restart_failed' }
+      }
       $releaseRecord.completedAt = [DateTimeOffset]::UtcNow.ToString('o')
       Write-OperationsJson -Path $releaseRecordPath -Value $releaseRecord
+      if ($releaseRecord.outcome -eq 'writer_restart_failed') {
+        throw 'Pre-release capture failed and original writers could not be restarted.'
+      }
       throw
     }
     Write-Host "Verified pre-release backup: $releaseBackup"

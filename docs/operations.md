@@ -95,6 +95,10 @@ pwsh -NoProfile -File ./scripts/safe-backup.ps1 -ProjectName campuseats-ghcr-dem
 if ($LASTEXITCODE -ne 0) { throw '备份或独立恢复检查失败。' }
 ```
 
+每次备份使用独占目录，显式指定的目标必须尚不存在。校验范围包括隐藏文件、零字节上传和上传目录内同名的 `sha256.json`。加密归档中没有上传文件时，解密会重建空的 `uploads/`。遇到状态读取失败先核对实际容器；遇到 `writer_restart_failed` 或 `failed_pause_unconfirmed` 时，立即检查写入服务状态并保留恢复点和发布回执，确认原配置及数据一致后再继续。
+
+升级时，`platform-data-manifest.ps1` 在只读一致性快照中按原始列和主键生成指纹。校验覆盖空表、复合主键和原有行，新增行另计。核对期间保持写入暂停，不同时执行 DDL。
+
 备份会产生短暂维护窗口，成功后在 `.local/backups/` 对应目录生成 `verified.json`；失败不会生成成功标记。检查备份时验证标记、清单及文件是否齐全，重新验证文件哈希和数据库恢复使用 `restore-check.ps1`。
 
 主线的恢复检查在备份目录之外使用独立的受保护上传副本。检查结束时分别处理本次创建的容器、上传副本和临时配置。容器身份不匹配时不会移除容器，仍会尝试清理本次文件。即使已生成 `restore-check.txt`，也须核对命令退出状态和清理提示。Windows 将临时文件移入回收站。非 Windows 临时 CI 沿用受保护文件随运行器退役的策略；在长期保留的主机上，请按脚本提示核对并回收本次临时文件，保留原备份及其他任务的文件。
