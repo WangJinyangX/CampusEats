@@ -34,7 +34,7 @@ foreach ($argument in @('-NoProfile', '-File', (Join-Path $PSScriptRoot 'alert-h
 . (Join-Path $scriptsDir 'encrypted-backups.ps1')
 . (Join-Path $scriptsDir 'docker-read.ps1')
 function Invoke-Runner([string]$Action = 'Check') {
-  $text = & (Join-Path $fixtureScripts 'ops-run.ps1') -Action $Action -ConfigFile $configPath -DockerExecutable 'node' -DockerPrefixArguments @($dockerFixture, $dockerConfig)
+  $text = & (Join-Path $fixtureScripts 'ops-run.ps1') -Action $Action -ConfigFile $configPath -EnvFile (Join-Path $fixture 'absent.env') -DockerExecutable 'node' -DockerPrefixArguments @('--', $dockerFixture, $dockerConfig)
   $code = $LASTEXITCODE
   $joined = $text -join "`n"
   if ($joined -match 'fixture-private|token-secret') { throw 'Runner output leaked fixture data.' }

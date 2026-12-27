@@ -161,7 +161,7 @@ try {
   $global:fixtureState = @{mysql = $true; redis = $true; server = $true; web = $true }
   $opsConfig = Join-Path $fixture 'ops-docker.json'
   '{}' | Set-Content -LiteralPath $opsConfig
-  $report = & (Join-Path $fixture 'scripts/ops-check.ps1') -DockerExecutable 'node' -DockerPrefixArguments @((Join-Path $PSScriptRoot 'ops-docker-fixture.mjs'), $opsConfig) | ConvertFrom-Json
+  $report = & (Join-Path $fixture 'scripts/ops-check.ps1') -EnvFile (Join-Path $fixture 'absent.env') -DockerExecutable 'node' -DockerPrefixArguments @('--', (Join-Path $PSScriptRoot 'ops-docker-fixture.mjs'), $opsConfig) | ConvertFrom-Json
   if (!$report.checks.backupVerifiedAt -or $report.issues.Count) {
     throw 'Hidden backup file caused a false operational failure.'
   }

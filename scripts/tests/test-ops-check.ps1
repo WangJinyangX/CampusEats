@@ -15,7 +15,8 @@ $backup = Join-Path $fixture '.local/backups/checked'
 New-FixtureBackup $backup
 function Check-Fixture([hashtable]$Config, [switch]$AllowTasksDisabled) {
   $Config | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $configFile
-  $text = & (Join-Path $fixtureScripts 'ops-check.ps1') -DockerExecutable 'node' -DockerPrefixArguments @($fakeDocker, $configFile) -AllowTasksDisabled:$AllowTasksDisabled
+  # Stop Node parsing Compose's --env-file. The mock must work without any local .env.
+  $text = & (Join-Path $fixtureScripts 'ops-check.ps1') -EnvFile (Join-Path $fixture 'absent.env') -DockerExecutable 'node' -DockerPrefixArguments @('--', $fakeDocker, $configFile) -AllowTasksDisabled:$AllowTasksDisabled
   $exitCode = $LASTEXITCODE
   $text = $text -join "`n"
   if ($text -match 'fixture-private') { throw 'Operational output leaked fixture details.' }
