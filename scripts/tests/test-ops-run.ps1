@@ -14,7 +14,7 @@ foreach ($script in @('ops-run.ps1', 'operations-support.ps1', 'secure-files.ps1
 [void][IO.Directory]::CreateDirectory((Join-Path $fixtureScripts 'lib'))
 Copy-Item -LiteralPath (Join-Path $scriptsDir 'lib/tool-download.ps1') -Destination (Join-Path $fixtureScripts 'lib')
 $pwsh = (Get-Process -Id $PID).Path
-$dockerFixture = Join-Path $PSScriptRoot 'ops-docker-fixture.ps1'
+$dockerFixture = Join-Path $PSScriptRoot 'ops-docker-fixture.mjs'
 $dockerConfig = Join-Path $fixture 'docker.json'
 '{}' | Set-Content -LiteralPath $dockerConfig
 $replicaRoot = Join-Path $fixture 'replicas'
@@ -34,7 +34,7 @@ foreach ($argument in @('-NoProfile', '-File', (Join-Path $PSScriptRoot 'alert-h
 . (Join-Path $scriptsDir 'encrypted-backups.ps1')
 . (Join-Path $scriptsDir 'docker-read.ps1')
 function Invoke-Runner([string]$Action = 'Check') {
-  $text = & (Join-Path $fixtureScripts 'ops-run.ps1') -Action $Action -ConfigFile $configPath -DockerExecutable $pwsh -DockerPrefixArguments @('-NoProfile', '-File', $dockerFixture, $dockerConfig)
+  $text = & (Join-Path $fixtureScripts 'ops-run.ps1') -Action $Action -ConfigFile $configPath -DockerExecutable 'node' -DockerPrefixArguments @($dockerFixture, $dockerConfig)
   $code = $LASTEXITCODE
   $joined = $text -join "`n"
   if ($joined -match 'fixture-private|token-secret') { throw 'Runner output leaked fixture data.' }

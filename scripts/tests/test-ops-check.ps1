@@ -9,13 +9,13 @@ $fixtureScripts = Join-Path $fixture 'scripts'
 New-Item -ItemType Directory -Path $fixtureScripts -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $scriptsDir 'ops-check.ps1'), (Join-Path $scriptsDir 'docker-read.ps1'), (Join-Path $scriptsDir 'operations-support.ps1'), (Join-Path $scriptsDir 'secure-files.ps1') -Destination $fixtureScripts
 $configFile = Join-Path $fixture 'docker.json'
-$fakeDocker = Join-Path $PSScriptRoot 'ops-docker-fixture.ps1'
+$fakeDocker = Join-Path $PSScriptRoot 'ops-docker-fixture.mjs'
 $pwsh = (Get-Process -Id $PID).Path
 $backup = Join-Path $fixture '.local/backups/checked'
 New-FixtureBackup $backup
 function Check-Fixture([hashtable]$Config, [switch]$AllowTasksDisabled) {
   $Config | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $configFile
-  $text = & (Join-Path $fixtureScripts 'ops-check.ps1') -DockerExecutable $pwsh -DockerPrefixArguments @('-NoProfile', '-File', $fakeDocker, $configFile) -AllowTasksDisabled:$AllowTasksDisabled
+  $text = & (Join-Path $fixtureScripts 'ops-check.ps1') -DockerExecutable 'node' -DockerPrefixArguments @($fakeDocker, $configFile) -AllowTasksDisabled:$AllowTasksDisabled
   $exitCode = $LASTEXITCODE
   $text = $text -join "`n"
   if ($text -match 'fixture-private') { throw 'Operational output leaked fixture details.' }
@@ -91,6 +91,9 @@ if ($disabled.report.issues -notcontains 'Background tasks are disabled') {
 }
 $allowed = Check-Fixture @{disabled = $true } -AllowTasksDisabled
 if ($allowed.report.issues.Count) { throw "Explicit disabled-task fixture was rejected: $($allowed.report.issues -join ', ')" }
+if ($allowed.report.checks.tasksEnabled -ne $false -or $allowed.report.checks.backgroundJobs.metrics -ne 'OK' -or $allowed.report.checks.backgroundJobs.outbox -ne 'DISABLED') {
+  throw 'AllowTasksDisabled changed the reported task or metrics status.'
+}
 $optional = Check-Fixture @{notificationsDisabled = $true }
 if ($optional.report.issues.Count) { throw 'Unconfigured external notifications were treated as failed mandatory jobs.' }
 $failed = Check-Fixture @{failedJob = 'maintenance'; staleJob = 'outbox' }
