@@ -47,7 +47,7 @@ GHCR 分发由 `.github/workflows/publish-images.yml` 手动触发，输入精�
 `docker-read.ps1` 为运维命令提供带超时的 Docker 读取。制品下载入口调用 `lib/github-artifact-transfer.ps1` 分段传输，并校验完整制品。
 签名存储地址返回401/403时，在原15分钟预算内最多向同一GitHub artifact刷新两次，仅续传本次调用已确认的前缀；未知旧文件仍拒绝续传。
 
-旧版未加密的独立副本可用 `operations-support.ps1` 中的 `Find-VerifiedBackupReplica` 按项目和有效期核对两份副本清单及文件摘要。该检查只读，不能代替数据库恢复验证。当前 `ops-run.ps1` 使用加密副本，旧明文副本不计入加密副本的健康状态。
+旧版未加密的独立副本可用 `operations-support.ps1` 中的 `Find-VerifiedBackupReplica` 按项目和有效期核对副本完成标记、文件清单及各文件摘要。该检查只读，不能代替数据库恢复验证。当前 `ops-run.ps1` 使用加密副本，旧明文副本不计入加密副本的健康状态。
 
 数据库备份和独立恢复通过本机原始字节流传输 SQL 文件，不经过 PowerShell 文本管道或宿主控制台编码；保留 UTF-8 内容及文件原始字节，进程错误不输出数据库数据。备份仍须通过全部校验及独立恢复才能用于升级。
 
