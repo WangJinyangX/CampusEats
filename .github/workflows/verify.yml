@@ -255,4 +255,5 @@ jobs:
             .local/audit-client.json
             .local/backups/ci-restore/restore-check.txt
             .local/security/
+            !.local/security/mysql-patch-sources/*.src.rpm
           retention-days: 7
