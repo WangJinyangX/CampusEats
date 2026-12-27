@@ -49,8 +49,12 @@ docker @composeArgs logs --tail=100 server web
 docker @composeArgs stop --timeout 60
 
 # 再次启动已有容器，沿用原镜像和配置
-docker @composeArgs start --wait --wait-timeout 300
+docker @composeArgs start
+if ($LASTEXITCODE) { throw '启动失败，请检查容器状态。' }
+docker @composeArgs ps -a
 ```
+
+启动后用 `docker @composeArgs ps -a` 确认四个服务均为 `healthy` 再访问。若仍在启动，稍后再查。出现 `unhealthy` 或退出时查看对应服务日志。
 
 以上是日常启停命令，不用于构建新版本或应用配置修改。数据库、Redis 和上传文件使用三个 Docker 持久卷保存。不要使用 `docker compose down -v` 停止日常环境，该命令会删除数据卷。
 
@@ -66,25 +70,27 @@ pwsh -NoProfile -File ./scripts/ops-check.ps1 -ProjectName campuseats-ghcr-demo 
 
 ### 取得修正后的恢复工具
 
-首页快速启动检出的是 `v1.2.3` 标签。该标签的恢复检查可能在备份目录下留下 `restore-files-*`，容器清理异常时还可能留下临时配置。加密或解密中断时还可能留下明文临时目录。[恢复检查修正](https://github.com/WangJinyangX/CampusEats/pull/17)与[加解密修正](https://github.com/WangJinyangX/CampusEats/pull/19)随仓库的 `scripts/` 分发，拉取 Server 或 Web 镜像不会更新宿主脚本。`safe-backup.ps1` 和 `decrypt-backup.ps1 -VerifyDatabase` 都会调用同目录的 `restore-check.ps1`。
+v1.2.4 包含下述修复，使用同版工具可直接进入[执行备份与复验](#执行备份与复验)。旧版 `v1.2.3` 标签的恢复检查可能在备份目录下留下 `restore-files-*`，容器清理异常时还可能留下临时配置。加密或解密中断时还可能留下明文临时目录。[恢复检查修正](https://github.com/WangJinyangX/CampusEats/pull/17)与[加解密修正](https://github.com/WangJinyangX/CampusEats/pull/19)随仓库的 `scripts/` 分发，拉取 Server 或 Web 镜像不会更新宿主脚本。`safe-backup.ps1` 和 `decrypt-backup.ps1 -VerifyDatabase` 都会调用同目录的 `restore-check.ps1`。
 
-以下步骤适用于首页的 `v1.2.3` 演示检出，包括浅克隆。先确认 `origin` 指向本项目、没有其他运维任务正在运行。固定到包含这两项修复的 [`master` 提交 201f620](https://github.com/WangJinyangX/CampusEats/commit/201f620ba99a5dd6599b35a994d8a80a1e3327c1)。若已使用该提交，可直接执行下一节。其他版本需先核对原有部署和备份格式。
+以下步骤要求 v1.2.4 已正式发布。若正式版仍是 v1.2.3，先按[原版本的宿主工具修复说明](https://github.com/WangJinyangX/CampusEats/blob/861a963f5489e5b9458392ebcc6a4422ccb74d2b/docs/operations.md#取得修正后的恢复工具)完成备份与复验。
+
+从 `v1.2.3` 演示环境取得新版工具时，先确认 `origin` 指向本项目，没有其他运维任务运行，并在[正式版本列表](https://github.com/WangJinyangX/CampusEats/releases)核对 v1.2.4 的完整提交号。下列命令也适用于浅克隆。其他版本需先核对原有部署和备份格式。
 
 ```powershell
 $changes = git status --porcelain
 if ($LASTEXITCODE -ne 0 -or $changes) { throw '请先核对工作区、暂存和未跟踪文件。' }
 $head = git rev-parse HEAD
 if ($LASTEXITCODE -ne 0 -or $head -ne '306fd2305d6de954d245ce09215a48ac2be679d7') { throw '请核对 v1.2.3 来源。' }
-$restoreRevision = '201f620ba99a5dd6599b35a994d8a80a1e3327c1'
-git fetch --no-tags origin master
-if ($LASTEXITCODE -ne 0) { throw '无法取得主线。' }
-git merge-base --is-ancestor $restoreRevision FETCH_HEAD
-if ($LASTEXITCODE -ne 0) { throw '未核实恢复工具来源。' }
-git switch --detach $restoreRevision
+git fetch --no-tags origin tag v1.2.4
+if ($LASTEXITCODE -ne 0) { throw '无法取得 v1.2.4 标签。' }
+$expected = Read-Host '请输入正式发布页标注的完整提交 SHA'
+$revision = git rev-parse 'refs/tags/v1.2.4^{commit}'
+if ($LASTEXITCODE -ne 0 -or $revision -cne $expected) { throw '发布提交不匹配。' }
+git switch --detach $revision
 if ($LASTEXITCODE -ne 0) { throw '切换失败，请勿继续备份。' }
 ```
 
-这两个提交的 `compose.yaml`、备份格式和配套字节传输工具一致。首页演示和下方命令均在仓库根目录使用默认的 `compose.yaml`，不叠加生产或双实例配置。保留原项目名、环境文件、镜像和卷，期间不要重新初始化或构建。脚本依赖根目录下的 `.local/` 和同版辅助文件，请从项目根目录执行。
+两版的 `compose.yaml` 相同。首页演示和下方命令均在仓库根目录使用默认的 `compose.yaml`，不叠加生产或双实例配置。保留原项目名、环境文件、镜像和卷，期间不要重新初始化或构建。脚本依赖根目录下的 `.local/` 和同版辅助文件，请从项目根目录执行。
 
 ### 执行备份与复验
 
@@ -117,7 +123,7 @@ pwsh -NoProfile -File ./scripts/restore-check.ps1 -BackupDirectory $backup -MySq
 if ($LASTEXITCODE -ne 0) { throw '独立恢复检查失败，请核对错误和清理提示。' }
 ```
 
-若从首页标签切换过来，完成维护后可执行 `git switch --detach v1.2.3` 返回原版源码。返回后脚本也会回到旧版，下次备份、解密或复验前需重新切换。
+仅对从 `v1.2.3` 临时切换的旧检出，完成维护后可执行 `git switch --detach v1.2.3` 返回原版源码。返回后脚本也会回到旧版，下次备份、解密或复验前需重新切换。
 
 ### 履约与任务排障
 
@@ -133,7 +139,7 @@ if ($LASTEXITCODE -ne 0) { throw '独立恢复检查失败，请核对错误和�
 
 对外部署前配置独立用户身份、关闭共享演示登录、启用 HTTPS 与异机备份；真实收费使用生产微信渠道。
 
-平台介入入口按“商家拒绝或48小时未处理”的规则显示，支付与退款继续使用模拟实现。当前源码测试与日常部署核验的范围见[当前版本验证与维护记录](verification/current.md)；完整角色回归以最终提交的 CI 结果为准。
+平台介入入口按“商家拒绝或48小时未处理”的规则显示，支付与退款继续使用模拟实现。当前源码测试与日常部署核验的范围见[当前版本验证与维护记录](verification.md)；完整角色回归以最终提交的 CI 结果为准。
 
 ## 运行边界
 
@@ -141,7 +147,7 @@ if ($LASTEXITCODE -ne 0) { throw '独立恢复检查失败，请核对错误和�
 
 需要临时停业时，店长关闭接单，用户无法继续创建该店的新结算。存量待支付、已付款履约和售后继续按各自状态处理。涉及真实资金的暂停与恢复按[生产部署](production-deployment.md)执行。
 
-菜单的目录、口味和套餐组成按店批量读取，库存和活动价实时批量查询。下单、支付退款仍保留幂等与事务保护。容量测量与资源条件见[当前版本记录](verification/current.md)。
+菜单的目录、口味和套餐组成按店批量读取，库存和活动价实时批量查询。下单、支付退款仍保留幂等与事务保护。容量测量与资源条件见[当前版本记录](verification.md)。
 
 | 保护项       | 默认行为                                                                                                                            |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
@@ -262,33 +268,39 @@ JSON报告包含请求量、成功吞吐、HTTP／读取／交易P95、非预期
 
 用户在波次之间按1秒间隔混合读取菜单、命中／无命中搜索和100条订单历史；另1个工作台观察者每15秒读取商家历史、流水及对账。实际在途峰值、每类接口P95、交易P95和任务排空分别记录。读取整体及各类读取接口P95均须不超过1秒，交易P95不超过10秒，90笔均完成，且没有非预期错误、约束异常、OOM或重启。该场景测量合成数据下的集中交易与读取，登录和浏览器渲染另行验收。
 
-先测无合成历史的基线，再对同一夹具递增至5万、20万笔历史订单。下面只展示已有隔离环境中的命令，配置、令牌与输出均须在 `.local`，不得替换为日常项目：
+仅在专用的空卷演示环境运行。示例使用已启动的 `campuseats-perf-lunch` 项目、`.local/performance/lunch/perf.env` 和回环端口 28096，按本次隔离配置调整。先测无合成历史的基线，再对同一夹具递增至 5 万和 20 万笔历史订单。在新的 PowerShell 会话中执行，保留每次测量独立的输出目录。
 
 ```powershell
-node ./scripts/performance/prepare-performance.mjs --project campuseats-perf-lunch-20261031 `
-  --config .local/verification/lunch-capacity-20261031/perf.env `
-  --base-url http://127.0.0.1:28096 `
-  --output .local/verification/lunch-capacity-20261031/sessions.json --lunch
-$env:BASE_URL='http://127.0.0.1:28096'
-$env:PERF_PROJECT_NAME='campuseats-perf-lunch-20261031'
-$env:PERF_USER_TOKENS_FILE='.local/verification/lunch-capacity-20261031/sessions.json'
-$env:ADMIN_PASSWORD=([regex]::Match((Get-Content .local/verification/lunch-capacity-20261031/perf.env -Raw),'(?m)^DEMO_ADMIN_PASSWORD=([^\r\n]+)')).Groups[1].Value
-$env:PERF_OUTPUT='.local/verification/lunch-capacity-20261031/history-0.json'
-$env:PERF_SCENARIO='lunch'
-node ./scripts/performance/measure-performance.mjs
-# 每次增长前先等待上一轮测量结束；目标依次为50000、200000。
-node ./scripts/performance/prepare-performance.mjs --project campuseats-perf-lunch-20261031 `
-  --config .local/verification/lunch-capacity-20261031/perf.env `
-  --base-url http://127.0.0.1:28096 `
-  --output .local/verification/lunch-capacity-20261031/sessions.json `
-  --grow-history --history-orders 50000
-$env:PERF_OUTPUT='.local/verification/lunch-capacity-20261031/history-50000.json'
-node ./scripts/performance/measure-performance.mjs
-# 再将增长目标改为200000，完成后用新的history-200000.json输出重复测量。
-Remove-Item Env:ADMIN_PASSWORD,Env:PERF_SCENARIO
-# 结束后仅停止本轮隔离项目，为测试库刷新预留60秒。
-docker compose --env-file .local/verification/lunch-capacity-20261031/perf.env `
-  -p campuseats-perf-lunch-20261031 stop -t 60
+. ./scripts/secure-files.ps1
+$project = 'campuseats-perf-lunch'
+$config = '.local/performance/lunch/perf.env'
+$env:BASE_URL = 'http://127.0.0.1:28096'
+$env:PERF_PROJECT_NAME = $project
+$run = New-SecureDirectory -Path (Join-Path $PWD ('.local/performance/' + [guid]::NewGuid().ToString('N')))
+$env:PERF_USER_TOKENS_FILE = Join-Path $run 'sessions.json'
+$env:PERF_SCENARIO = 'lunch'
+$prepare = @('./scripts/performance/prepare-performance.mjs', '--project', $project, '--config', $config,
+  '--base-url', $env:BASE_URL, '--output', $env:PERF_USER_TOKENS_FILE)
+try {
+  $env:ADMIN_PASSWORD = ([regex]::Match((Get-Content $config -Raw),'(?m)^DEMO_ADMIN_PASSWORD=([^\r\n]+)')).Groups[1].Value
+  foreach ($count in 0, 50000, 200000) {
+    if ($count -eq 0) { node @prepare --lunch }
+    else { node @prepare --grow-history --history-orders $count }
+    if ($LASTEXITCODE) { throw '夹具准备失败。' }
+    $env:PERF_OUTPUT = Join-Path $run "history-$count.json"
+    node ./scripts/performance/measure-performance.mjs
+    if ($LASTEXITCODE) { throw '测量未通过，保留本次输出并检查原因。' }
+  }
+} finally {
+  $env:ADMIN_PASSWORD = $null
+  $env:PERF_SCENARIO = $null
+  $env:PERF_USER_TOKENS_FILE = $null
+  $env:PERF_OUTPUT = $null
+  $env:PERF_PROJECT_NAME = $null
+  $env:BASE_URL = $null
+}
+
+docker compose --env-file $config -p $project stop -t 60
 ```
 
-历史数据仅在核验归属的隔离库生成：分布于过去90天，80%集中在热店，包含已完成自取订单、明细、支付流水、模拟支付凭据及已消耗配额。30个账号集中历史订单以测试读取成本，SQL 夹具与本轮 HTTP 成功交易分别计数。增长只增加数据，不删除或复制日常数据，不创建备份、不启用调度。历史容量结果及适用范围见[当前版本记录](verification/current.md)。
+历史数据仅在核验归属的隔离库生成：分布于过去90天，80%集中在热店，包含已完成自取订单、明细、支付流水、模拟支付凭据及已消耗配额。30个账号集中历史订单以测试读取成本，SQL 夹具与本轮 HTTP 成功交易分别计数。增长只增加数据，不删除或复制日常数据，不创建备份、不启用调度。历史容量结果及适用范围见[当前版本记录](verification.md)。

@@ -4,9 +4,9 @@
 [![Release](https://img.shields.io/github/v/release/WangJinyangX/CampusEats)](https://github.com/WangJinyangX/CampusEats/releases/latest)
 [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-CampusEats 是面向高校食堂与校园商户的多校区点餐应用。学生可以在不同校区、不同店铺选餐，统一购物车结算，再由各店独立安排备餐、配送或到店自取，按订单和商品处理售后退款。店铺和平台通过分角色工作台管理商品、履约、异常和账务。
+学生在不同校区选餐，一次付款。每家店只处理自己的备餐、配送或自取订单，售后可以按商品退款。CampusEats 把学生点餐、商户履约、配送和平台对账放在同一套应用中。
 
-**推荐体验 [v1.2.3 正式版](https://github.com/WangJinyangX/CampusEats/releases/tag/v1.2.3)**：公开 Server/Web 镜像已完成匿名拉取、独立空卷安装和合成业务验收。默认使用模拟支付、退款及本机演示，不发生真实扣款。
+**[获取正式版](https://github.com/WangJinyangX/CampusEats/releases/latest)** · 本页说明 v1.2.4 的功能。正式版本以 Releases 为准，安装时使用对应标签的配置和镜像摘要。默认演示使用模拟支付和退款，不发生真实扣款。
 
 [启动正式版](#前置条件) · [首次点餐](#首次使用) · [角色与权限](#可以完成什么) · [架构与源码](#架构与源码入口) · [验证记录](#验收与维护)
 
@@ -79,7 +79,7 @@ Java 21 / Spring Boot 4.1、MySQL 8.4、Redis 7.4；员工端为 Vue 3、Pinia�
 | [campuseats-server/](campuseats-server/) | Spring 业务模块、HTTP 接口、Flyway 数据迁移和服务专属 Dockerfile |
 | [campuseats-api/](campuseats-api/) · [campuseats-common/](campuseats-common/) | Java 接口类型与共享工具 |
 | [frontend/admin/](frontend/admin/) · [frontend/client/](frontend/client/) | 员工工作台与用户 H5/小程序 |
-| [frontend/contracts/](frontend/contracts/) | OpenAPI 契约、生成类型及共享模型 |
+| [frontend/contracts/](frontend/contracts/) · [frontend/shared/](frontend/shared/) | OpenAPI 契约、生成类型、共享模型和演示图片 |
 | [deploy/](deploy/) · [scripts/](scripts/) | 共享镜像、部署覆盖、验证、升级与恢复入口 |
 
 深入阅读：[平台架构](docs/platform-architecture.md) · [开发与源码调用链](docs/development.md) · [容器部署结构](deploy/README.md)
@@ -92,20 +92,17 @@ Java 21 / Spring Boot 4.1、MySQL 8.4、Redis 7.4；员工端为 Vue 3、Pinia�
 
 ## 配置
 
-在新的 PowerShell 7 会话中克隆准确的正式标签：
+在新的 PowerShell 7 会话中输入[最新正式版](https://github.com/WangJinyangX/CampusEats/releases/latest)的标签。若所选版本与本页不同，克隆后按该标签内的 README 继续。
 
 ```powershell
-git clone --depth 1 --branch v1.2.3 https://github.com/WangJinyangX/CampusEats.git
+$release = Read-Host '正式版本标签（vX.Y.Z）'
+if ($release -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw '请填写正式版本标签。' }
+git clone --depth 1 --branch $release https://github.com/WangJinyangX/CampusEats.git
 if ($LASTEXITCODE -ne 0) { throw '无法取得正式版本源码。' }
 Set-Location CampusEats
 ```
 
-按 [v1.2.3 标签内的 GHCR 配置步骤](https://github.com/WangJinyangX/CampusEats/blob/v1.2.3/docs/platform-deployment.md#ghcr-start) 生成独立且受保护的 `.local/ghcr-demo/demo.env`，从 [v1.2.3 Release](https://github.com/WangJinyangX/CampusEats/releases/tag/v1.2.3) 复制 Server、Web 各自完整的 `sha256:` 镜像摘要。脚本为数据库、Redis、管理员签名和初始口令分别生成随机值。默认演示为 `APP_MODE=demo`、`MOCK_PAYMENT_ENABLED=true`、回环监听，不需要真实支付或云端凭据。
-
-v1.2.3 的两个正式应用镜像（以对应 Release 的完整摘要为准）：
-
-- `ghcr.io/wangjinyangx/campuseats-server@sha256:4d88a798151e6b718fc36289c90970dae1314aec3f59d0362d8ccb0c1e284c23`
-- `ghcr.io/wangjinyangx/campuseats-web@sha256:ec8e00005f8c53635c7dfae4dde4b545d28e07356d2584d4e18335cecca48a3c`
+按[GHCR 演示配置](docs/platform-deployment.md#ghcr-start)生成受保护的 `.local/ghcr-demo/demo.env`。从[正式版本列表](https://github.com/WangJinyangX/CampusEats/releases)选择与检出标签完全相同的版本，分别填入 `ghcr.io/wangjinyangx/campuseats-server` 和 `ghcr.io/wangjinyangx/campuseats-web` 的完整 `sha256:` 摘要。脚本为数据库、Redis、签名和初始口令生成随机值。
 
 不要在宿主设置覆盖所选环境文件的同名配置；如果该演示环境已有配置，沿用原项目名及原口令，不重新生成。
 
@@ -153,23 +150,13 @@ docker @composeArgs stop --timeout 60
 
 ## 验收与维护
 
-| v1.2.3 已核实范围 | 结果 |
-| --- | --- |
-| 构建与测试 | 正式来源主线、标签 CI 与安全检查通过；主线 377 项 Java 测试、四服务系统包与 Java 依赖五项扫描、浏览器流程与独立恢复检查通过 |
-| 公共交付 | Server/Web 两个 `linux/amd64` 镜像和两个 Release 附件已匿名获取并核对身份；全新空卷安装四服务健康 |
-| 合成业务 | 宿主浏览器 3/3、正常合成业务 11/11；覆盖权限、跨校区订单、模拟支付、自取、部分退款与评价 |
-| 数据与恢复 | 独立环境核对 69 表数据、合成上传文件与独立恢复；原有环境升级保留业务卷、Flyway V25 及数据完整性 |
-| 发布后直接启动 | 2026-12-24 两轮现有日常四服务直接启动、健康与只读页面/接口检查通过，随后恢复停机；MySQL 逻辑内容与上传摘要一致，Redis 原逻辑状态恢复 |
-
-这些是对应时间和制品的验收结果，不是当前容器在线状态，也不意味着生产容量或真实微信付款已验证。[完整版本验收](docs/verification/current.md)
-
-按上面的命令取得的 **v1.2.3 标签仍带旧恢复脚本**，可能在备份内留下上传副本，加密或解密失败时也可能留下临时明文。首次备份、解密或独立复验前，先按[取得修正后的恢复工具](docs/operations.md#取得修正后的恢复工具)切到已验证的主线提交。保留正式镜像、原配置和数据卷，无需重建服务。
-
-正式版本的应用源码与两个镜像以 [v1.2.3 标签及 Release](https://github.com/WangJinyangX/CampusEats/releases/tag/v1.2.3) 为准。后续主线修正 Alpine `apk-tools` 对应源码获取与校验，未替换原 Release、正式镜像或另行发版；正式版历史与当前主线的区别见[后续交付记录](docs/verification/current.md#发布后的主线交付维护未另行发布)。Actions 的临时制品保留期不影响公开 GHCR 与正式 Release 附件。
+- [核验发布内容与业务场景](docs/verification.md)　从标签、成功构建和镜像摘要确认应用身份，区分真实页面操作与模拟资金流程。
+- [备份与独立恢复](docs/operations.md#检查与备份)　先验证原数据和上传文件，再升级。v1.2.4 已纳入 [#17](https://github.com/WangJinyangX/CampusEats/pull/17) 和 [#19](https://github.com/WangJinyangX/CampusEats/pull/19) 的宿主工具修复。仅拉取镜像不会更新脚本。
+- [升级或回退](docs/platform-deployment.md#ghcr-演示升级)　沿用原项目名、配置和持久卷。旧版本按原部署方式选择对应步骤。
 
 ## 开发与其他部署方式
 
-需要改代码时按实际源码版本开发，不把当前 master 当成 v1.2.3 已发布制品：
+开发时以检出提交和锁文件为准。
 
 - [源码 Docker 构建、独立环境配置及升级恢复](docs/platform-deployment.md#source-start)
 - [Java、Maven 和双客户端宿主开发](docs/development.md#host-source)

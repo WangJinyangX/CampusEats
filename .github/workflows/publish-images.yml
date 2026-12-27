@@ -46,6 +46,7 @@ jobs:
       - name: Validate exact material inputs
         shell: pwsh
         run: |
+          if ($env:GITHUB_REF -cne 'refs/heads/master') { throw 'Use the master workflow for release operations.' }
           if ($env:SOURCE_SHA -cnotmatch '^[a-f0-9]{40}$' -or $env:RUN_ID -notmatch '^[0-9]+$' -or $env:MANIFEST_SHA256 -notmatch '^[a-fA-F0-9]{64}$' -or $env:RELEASE_VERSION -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+$' -or $env:DRAFT_RELEASE_ID -notmatch '^[0-9]+$') { throw 'Exact release inputs and draft ID are required.' }
       - uses: actions/checkout@v7.0.1
         with:
@@ -85,6 +86,7 @@ jobs:
       - name: Validate exact promotion inputs
         shell: pwsh
         run: |
+          if ($env:GITHUB_REF -cne 'refs/heads/master') { throw 'Use the master workflow for release operations.' }
           if ($env:SOURCE_SHA -cnotmatch '^[a-f0-9]{40}$' -or $env:RUN_ID -notmatch '^[0-9]+$' -or $env:MANIFEST_SHA256 -notmatch '^[a-fA-F0-9]{64}$' -or $env:RELEASE_VERSION -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Exact release inputs are required.' }
       - uses: actions/checkout@v7.0.1
         with:

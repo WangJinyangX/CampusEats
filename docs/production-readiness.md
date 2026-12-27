@@ -92,7 +92,7 @@ npm run build:mp-weixin:production --prefix frontend/client
 - **连通验证通过（`CONNECTIVITY_VERIFIED`）：**当前数据库已有对应渠道记录，例如非零微信预支付/成功支付、带渠道编号的业务短信、受理的订阅消息或 `COS READY` 文件。状态按记录产生的环境解读：本地签名 HTTP 记录对应适配器契约验证，真实云记录对应外部连通验证。
 - **真实业务验收通过（`BUSINESS_VERIFIED`）：**已有渠道记录，并存在平台管理员为当前 `APP_REVISION` 登记的人工验收报告。报告须来自真实账号、设备和已授权商家的本次业务旅程，记录时间、结果及证据。
 
-当前本地适配器、状态流程和部署验证结果见[验证记录](verification/current.md)。
+当前本地适配器、状态流程和部署验证结果见[验证记录](verification.md)。
 
 平台工作台“渠道收款与对账”展示 `GET /api/v1/platform/integrations` 的逐项状态。`provider` 使用 `WECHAT_PAY/TENCENT_SMS/WECHAT_SUBSCRIPTION/COS`。真实生产环境完成验收后，平台管理员通过 `POST /api/v1/platform/integrations/{provider}/acceptance` 提交 `evidenceReference`，登记本版本的人工验收报告位置。该操作要求已有渠道记录；微信还要求四种非零付款场景、成功退款和匹配账单，COS要求商品与举证文件，短信要求业务通知的送达回执。验证码发送不写入业务通知投递表，因此仅验证码登录成功不会满足短信验收门槛。
 

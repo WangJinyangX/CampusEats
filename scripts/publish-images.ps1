@@ -13,10 +13,15 @@ $api = 'https://api.github.com'
 $release = Invoke-RestMethod "$api/repos/WangJinyangX/CampusEats/releases/tags/$Version" -Headers $headers
 $tag = Invoke-RestMethod "$api/repos/WangJinyangX/CampusEats/git/ref/tags/$Version" -Headers $headers
 if ($release.draft -or $release.prerelease -or $tag.object.type -cne 'commit' -or $tag.object.sha -cne $SourceSha) { throw 'Published stable release and exact source tag must match.' }
-$sources = Join-Path $BundleDirectory 'runtime-sources.tar.gz'
 $sourceEntry = @($manifest.files | Where-Object path -CEQ 'runtime-sources.tar.gz')
-$sourceAsset = @($release.assets | Where-Object name -CEQ 'runtime-sources.tar.gz')
-if ($sourceEntry.Count -ne 1 -or $sourceAsset.Count -ne 1 -or $sourceAsset[0].digest -ine ('sha256:' + $sourceEntry[0].sha256)) { throw 'Matching runtime sources must be available with the release before package publication.' }
+if ($sourceEntry.Count -ne 1) { throw 'Expected one runtime source archive in the tested bundle.' }
+$required = @{'runtime-sources.tar.gz' = $sourceEntry[0].sha256; 'release-manifest.json' = $ManifestSha256}
+foreach ($name in $required.Keys) {
+  $assets = @($release.assets | Where-Object name -CEQ $name)
+  if ($assets.Count -ne 1 -or $assets[0].state -cne 'uploaded' -or $assets[0].digest -ine ('sha256:' + $required[$name])) {
+    throw "Expected one completed release asset matching the tested bundle: $name"
+  }
+}
 # Enumerate every existing version before publishing; never overwrite a release or source tag.
 foreach ($service in @('server', 'web')) {
   $name = 'campuseats-' + $service

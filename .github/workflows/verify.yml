@@ -19,6 +19,23 @@ jobs:
       - uses: actions/setup-node@v7.1.0
         with:
           node-version: '24.22.3'
+      - name: Check release versions and tag
+        shell: pwsh
+        run: |
+          $pom = ([xml](Get-Content pom.xml -Raw)).project
+          $version = $pom.version
+          if ($version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Expected a release version in pom.xml.' }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$version") { throw 'Tag and Maven release versions differ.' }
+          foreach ($module in $pom.modules.module) {
+            if (([xml](Get-Content "$module/pom.xml" -Raw)).project.parent.version -cne $version) { throw "$module version differs." }
+          }
+          foreach ($app in 'admin','client') {
+            $package = Get-Content "frontend/$app/package.json" -Raw | ConvertFrom-Json
+            $lock = Get-Content "frontend/$app/package-lock.json" -Raw | ConvertFrom-Json -AsHashtable
+            if ($package.version -cne $version -or $lock.version -cne $version -or $lock.packages[''].version -cne $version) { throw "$app version differs." }
+          }
+          $manifest = Get-Content frontend/client/src/manifest.json -Raw | ConvertFrom-Json
+          if ($manifest.versionName -cne $version) { throw 'Client manifest version differs.' }
       - name: Verify bounded pinned-tool HTTP downloads on Windows
         shell: pwsh
         run: ./scripts/tests/test-tool-download.ps1
@@ -75,7 +92,7 @@ jobs:
       - name: Verify bounded pinned-tool HTTP downloads
         shell: pwsh
         run: ./scripts/tests/test-tool-download.ps1
-      - run: mvn -B -ntp clean verify
+      - run: mvn -B -ntp --show-version clean verify
       - name: Verify stable runtime artifact names
         run: test -s campuseats-server/target/campuseats-server.jar && test -s campuseats-server/target/bom.json
       - name: Verify shared cursor lifecycle
@@ -190,7 +207,15 @@ jobs:
       - name: Verify independent backup restore
         shell: pwsh
         run: |
-          ./scripts/safe-backup.ps1 -Destination (Join-Path $PWD '.local/backups/ci-restore')
+          docker compose exec -T server sh -ec 'mkdir /app/uploads/ci-restore && printf %s nested-upload > /app/uploads/ci-restore/sha256.json'
+          if ($LASTEXITCODE) { throw 'Cannot prepare nested upload in the isolated CI volume.' }
+          $backup = Join-Path $PWD '.local/backups/ci-restore'
+          ./scripts/safe-backup.ps1 -Destination $backup
+          $upload = 'uploads/ci-restore/sha256.json'
+          $files = Get-Content -LiteralPath (Join-Path $backup 'sha256.json') -Raw | ConvertFrom-Json
+          if ($upload -cnotin $files.path -or [IO.File]::ReadAllText((Join-Path $backup $upload)) -cne 'nested-upload') {
+            throw 'The nested upload must survive the verified backup unchanged.'
+          }
           docker compose stop web server
           if ($LASTEXITCODE) { throw 'Cannot pause CI writers for fingerprint verification.' }
           try {
@@ -251,4 +276,5 @@ jobs:
             .local/audit-client.json
             .local/backups/ci-restore/restore-check.txt
             .local/security/
+            !.local/security/mysql-patch-sources/*.src.rpm
           retention-days: 7

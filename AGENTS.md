@@ -1,6 +1,6 @@
 # CampusEats
 
-CampusEats is a multi-campus, multi-store ordering application. It supports joint checkout, simulated payment and refunds, fulfillment, after-sales, and separate staff and customer clients. Real payment, notification and production deployment boundaries are documented in [current verification](docs/verification/current.md).
+CampusEats is a multi-campus, multi-store ordering application. It supports joint checkout, simulated payment and refunds, fulfillment, after-sales, and separate staff and customer clients. Real payment, notification and production deployment boundaries are documented in [current verification](docs/verification.md).
 
 ## Development entry points
 
