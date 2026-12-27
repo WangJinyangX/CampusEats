@@ -89,7 +89,7 @@ jobs:
       - name: Verify bounded pinned-tool HTTP downloads
         shell: pwsh
         run: ./scripts/tests/test-tool-download.ps1
-      - run: mvn -B -ntp clean verify
+      - run: mvn -B -ntp --show-version clean verify
       - name: Verify stable runtime artifact names
         run: test -s campuseats-server/target/campuseats-server.jar && test -s campuseats-server/target/bom.json
       - name: Verify shared cursor lifecycle
