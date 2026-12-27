@@ -72,6 +72,8 @@ pwsh -NoProfile -File ./scripts/ops-check.ps1 -ProjectName campuseats-ghcr-demo 
 
 v1.2.4 包含下述修复，使用同版工具可直接进入[执行备份与复验](#执行备份与复验)。旧版 `v1.2.3` 标签的恢复检查可能在备份目录下留下 `restore-files-*`，容器清理异常时还可能留下临时配置。加密或解密中断时还可能留下明文临时目录。[恢复检查修正](https://github.com/WangJinyangX/CampusEats/pull/17)与[加解密修正](https://github.com/WangJinyangX/CampusEats/pull/19)随仓库的 `scripts/` 分发，拉取 Server 或 Web 镜像不会更新宿主脚本。`safe-backup.ps1` 和 `decrypt-backup.ps1 -VerifyDatabase` 都会调用同目录的 `restore-check.ps1`。
 
+以下步骤要求 v1.2.4 已正式发布。若正式版仍是 v1.2.3，先按[原版本的宿主工具修复说明](https://github.com/WangJinyangX/CampusEats/blob/861a963f5489e5b9458392ebcc6a4422ccb74d2b/docs/operations.md#取得修正后的恢复工具)完成备份与复验。
+
 从 `v1.2.3` 演示环境取得新版工具时，先确认 `origin` 指向本项目，没有其他运维任务运行，并在[正式版本列表](https://github.com/WangJinyangX/CampusEats/releases)核对 v1.2.4 的完整提交号。下列命令也适用于浅克隆。其他版本需先核对原有部署和备份格式。
 
 ```powershell

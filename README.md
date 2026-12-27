@@ -6,7 +6,7 @@
 
 学生在不同校区选餐，一次付款。每家店只处理自己的备餐、配送或自取订单，售后可以按商品退款。CampusEats 把学生点餐、商户履约、配送和平台对账放在同一套应用中。
 
-**[获取正式版](https://github.com/WangJinyangX/CampusEats/releases/latest)** · 本页对应 v1.2.4，安装前核对 Release 中的版本和两个应用镜像摘要。默认演示使用模拟支付和退款，不发生真实扣款。
+**[获取正式版](https://github.com/WangJinyangX/CampusEats/releases/latest)** · 本页说明 v1.2.4 的功能。正式版本以 Releases 为准，安装时使用对应标签的配置和镜像摘要。默认演示使用模拟支付和退款，不发生真实扣款。
 
 [启动正式版](#前置条件) · [首次点餐](#首次使用) · [角色与权限](#可以完成什么) · [架构与源码](#架构与源码入口) · [验证记录](#验收与维护)
 
@@ -92,10 +92,12 @@ Java 21 / Spring Boot 4.1、MySQL 8.4、Redis 7.4；员工端为 Vue 3、Pinia�
 
 ## 配置
 
-在新的 PowerShell 7 会话中克隆准确的正式标签：
+在新的 PowerShell 7 会话中输入[最新正式版](https://github.com/WangJinyangX/CampusEats/releases/latest)的标签。若所选版本与本页不同，克隆后按该标签内的 README 继续。
 
 ```powershell
-git clone --depth 1 --branch v1.2.4 https://github.com/WangJinyangX/CampusEats.git
+$release = Read-Host '正式版本标签（vX.Y.Z）'
+if ($release -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw '请填写正式版本标签。' }
+git clone --depth 1 --branch $release https://github.com/WangJinyangX/CampusEats.git
 if ($LASTEXITCODE -ne 0) { throw '无法取得正式版本源码。' }
 Set-Location CampusEats
 ```
