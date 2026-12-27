@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import re
+import shlex
 import subprocess
 import time
 import unicodedata
@@ -72,6 +73,16 @@ def download(url):
 # The dependency image is built from the pinned Oracle Linux BaseOS/MySQL base;
 # bind the new patch SRPMs to actual installed packages before accepting evidence.
 ORACLE_MYSQL_PATCHES = (
+    ("glib2", "2.68.4-29.el9_9.2", ("glib2",),
+     "97625b6538ab37d9a9b826b9325f9f53313f755ba032fa8ee13b804667bfdc4d", "ELSA-2026-109517"),
+    ("gnupg2", "2.3.3-6.el9_9", ("gnupg2",),
+     "e61c4f175088afe8884e59925872aa32947b3723e762bfd17507a28968e550ec", "ELSA-2026-113965"),
+    ("zstd", "1.5.5-1.el9_9.1", ("zstd", "libzstd"),
+     "c44934931ffb8dea68babb8293db4d277c95719326cf139d24657b93bda4bf2c", "ELSA-2026-109348"),
+    ("openssl", "3.5.10-1.0.1.el9_9", ("openssl", "openssl-libs"),
+     "fceca4feea5b7a3c8ebeaa270d303069f9c95fe4defae65a91aa07177684d2ce", "ELSA-2026-111466"),
+    ("rpm", "4.16.1.3-45.el9_9", ("rpm", "rpm-libs"),
+     "c253bd101420f6df29763caf282248e38cd36f4b633b3d31ad69d45cda8e365a", "ELSA-2026-111400"),
     ("glibc", "2.34-290.0.1.el9_9.3", ("glibc", "glibc-common", "glibc-minimal-langpack"),
      "1cb2b9b12797c50453e181556d7aad216f94f1aefcd1ba203e64ec10131aae6f", "ELSA-2026-115930"),
     ("libxml2", "2.9.13-18.el9_9.2", ("libxml2",),
@@ -86,22 +97,75 @@ ORACLE_MYSQL_PATCHES = (
 ORACLE_SOURCE_BASE = "https://yum.oracle.com/repo/OracleLinux/OL9/baseos/latest/x86_64/getPackageSource/"
 
 
-DOCKERFILE_PATHS = {
-    "server": "campuseats-server/Dockerfile",
-    "web": "deploy/docker/web.Dockerfile",
-    "mysql": "deploy/docker/mysql.Dockerfile",
-    "redis": "deploy/docker/redis.Dockerfile",
-}
+ROOT = Path(__file__).resolve().parents[1]
+SERVICES = {"mysql", "redis", "server", "web"}
 
 
-def dockerfile_evidence(service):
-    relative = DOCKERFILE_PATHS[service]
-    content = (Path(__file__).resolve().parents[1] / relative).read_bytes()
-    return {"path": relative, "sha256": hashlib.sha256(content).hexdigest()}
+def build_recipes():
+    config = subprocess.run(
+        ["docker", "compose", "--env-file", ".env.example", "-f", "compose.yaml", "config", "--format", "json"],
+        cwd=ROOT, check=True, stdout=subprocess.PIPE,
+    )
+    services = json.loads(config.stdout)["services"]
+    if set(services) != SERVICES:
+        raise ValueError("Expected the four release services")
+    recipes = {}
+    for service, settings in services.items():
+        build = settings["build"]
+        context = Path(build["context"]).resolve()
+        recipe = (context / build.get("dockerfile", "Dockerfile")).resolve()
+        if context != ROOT or not recipe.is_relative_to(ROOT) or not recipe.is_file():
+            raise ValueError(f"Invalid build context or recipe for {service}")
+        recipes[service] = {"path": recipe.relative_to(ROOT).as_posix(),
+                            "sha256": hashlib.sha256(recipe.read_bytes()).hexdigest()}
+    return recipes
+
+
+def tested_images(revision):
+    # Bind running Compose services to the exact local images, even if tags moved.
+    ids = {}
+    for service in sorted(SERVICES):
+        container = subprocess.check_output(["docker", "compose", "-f", "compose.yaml", "ps", "-q", service], cwd=ROOT).decode().strip()
+        image = subprocess.check_output(["docker", "inspect", "--format", "{{.Image}}", container]).decode().strip()
+        info, = json.loads(subprocess.check_output(["docker", "image", "inspect", f"campuseats-{service}:v1"]))
+        labels = info["Config"]["Labels"]
+        if (not re.fullmatch(r"sha256:[0-9a-f]{64}", image) or info["Id"] != image
+                or labels.get("org.opencontainers.image.revision") != revision
+                or labels.get("org.opencontainers.image.source") != "https://github.com/WangJinyangX/CampusEats"
+                or labels.get("org.opencontainers.image.title") != f"campuseats-{service}"
+                or (info["Os"], info["Architecture"]) != ("linux", "amd64")):
+            raise ValueError(f"Runtime image identity differs for {service}")
+        ids[service] = image
+    return ids
+
+
+def verify_mysql_downloads(recipe):
+    # The supplier and checksum pin are part of the audited distribution contract.
+    # Compare ADD arguments, independent of whitespace and instruction ordering.
+    base = ORACLE_SOURCE_BASE.replace("/getPackageSource/", "/getPackage/")
+    expected = {f"{package}-{version}.x86_64.rpm"
+                for _, version, packages, _, _ in ORACLE_MYSQL_PATCHES for package in packages}
+    downloads = {}
+    for instruction in recipe.replace("\\\n", " ").splitlines():
+        if not re.match(r"(?i)^\s*ADD\s", instruction):
+            continue
+        args = shlex.split(instruction)
+        if len(args) != 4 or not re.fullmatch(r"--checksum=sha256:[0-9a-f]{64}", args[1]):
+            raise ValueError("Expected checksum-pinned MySQL package")
+        filename = PurePosixPath(args[3]).name
+        if (args[2] != base + filename or args[3] != "/runtime-rpms/" + filename
+                or filename in downloads):
+            raise ValueError("Unexpected MySQL package origin or destination")
+        downloads[filename] = args[1].split(":", 1)[1]
+    if expected != set(downloads):
+        raise ValueError("MySQL binary package set differs from source inventory")
+    return downloads
+
 
 def verify_mysql_patch_sources(image, output):
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", image):
         raise ValueError("Expected the tested MySQL image ID")
+    recipe = build_recipes()["mysql"]
     output = output.resolve()
     output.mkdir(parents=True)
     inventory = []
@@ -132,12 +196,12 @@ def verify_mysql_patch_sources(image, output):
             raise ValueError(f"MySQL source RPM header differs: {filename}")
         inventory.append({"source": filename, "url": url, "sha256": checksum, "advisory": advisory,
                           "installed": sorted(installed), "signatureVerified": True})
-    (output / "inventory.json").write_text(json.dumps({"mysqlImageId": image, "dockerfile": dockerfile_evidence("mysql"), "sources": inventory}, indent=2) + "\n", encoding="utf-8")
+    (output / "inventory.json").write_text(json.dumps({"mysqlImageId": image, "dockerfile": recipe, "sources": inventory}, indent=2) + "\n", encoding="utf-8")
 
 
 def run(image, *command):
     return subprocess.check_output([
-        "docker", "run", "--rm", "--network", "none", "--entrypoint", command[0],
+        "docker", "run", "--rm", "--pull", "never", "--network", "none", "--entrypoint", command[0],
         image, *command[1:],
     ])
 
@@ -404,7 +468,7 @@ def collect(server, web, output):
     components = {(c.get("group"), c["name"], c["version"]): c for c in sbom["components"]}
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(java_component, components.values()))
-    (output / "inventory.json").write_text(json.dumps({"images": inventory, "buildRecipes": {service: dockerfile_evidence(service) for service in DOCKERFILE_PATHS}, "aports": results, "temurinAsset": asset["browser_download_url"]}, indent=2))
+    (output / "inventory.json").write_text(json.dumps({"images": inventory, "buildRecipes": build_recipes(), "aports": results, "temurinAsset": asset["browser_download_url"]}, indent=2))
     (output / "README.txt").write_text(
         "Corresponding runtime sources and build recipes for the exact images in inventory.json.\n"
         "The CI dependency patch sources and verified MySQL image identity are in mysql-baseos-patches/inventory.json.\n"
@@ -419,17 +483,14 @@ def collect(server, web, output):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--server")
-    parser.add_argument("--web")
-    parser.add_argument("--mysql-patch-image")
+    parser.add_argument("--tested-revision", required=True)
+    parser.add_argument("--mysql-patches", action="store_true")
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
-    if args.mysql_patch_image:
-        if args.server or args.web:
-            parser.error("Choose either --mysql-patch-image or both application images")
-        verify_mysql_patch_sources(args.mysql_patch_image, args.output)
-    elif args.server and args.web:
-        collect(args.server, args.web, args.output)
+    recipe = build_recipes()["mysql"]
+    verify_mysql_downloads((ROOT / recipe["path"]).read_text(encoding="utf-8"))
+    images = tested_images(args.tested_revision)
+    if args.mysql_patches:
+        verify_mysql_patch_sources(images["mysql"], args.output)
     else:
-        parser.error("Specify --mysql-patch-image or both --server and --web")
-    print(f"Matching runtime sources collected: {args.output}")
+        collect(images["server"], images["web"], args.output)

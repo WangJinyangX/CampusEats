@@ -12,7 +12,7 @@ export function demoImage() {
         ): void;
       };
     }) {
-      const image = readFileSync(new URL('../deploy/dish.svg', import.meta.url));
+      const image = readFileSync(new URL('./dish.svg', import.meta.url));
       server.middlewares.use((request, response, next) => {
         if (
           !['GET', 'HEAD'].includes(request.method || '') ||

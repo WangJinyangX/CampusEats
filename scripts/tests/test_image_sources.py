@@ -5,7 +5,7 @@ import tarfile
 import warnings
 import importlib.util
 import json
-import re
+import subprocess
 import http.client
 import urllib.error
 from pathlib import Path
@@ -23,7 +23,9 @@ class SourceCollectionTest(unittest.TestCase):
         # Keep disposable source fixtures under the project's normal ignored workspace.
         root = Path(__file__).parents[2] / ".local"
         root.mkdir(exist_ok=True)
-        self.output = Path(tempfile.mkdtemp(prefix="image-sources-test-", dir=root))
+        workspace = tempfile.TemporaryDirectory(prefix="image-sources-test-", dir=root)
+        self.addCleanup(workspace.cleanup)
+        self.output = Path(workspace.name)
 
     def test_java_notices_keep_real_text_without_copying_program_members(self):
         original = {
@@ -120,33 +122,67 @@ class SourceCollectionTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "legal text checksum mismatch"):
                     collector.collect_cos_sdk_legal(collector.COS_SDK_VERSION, pom, sources, self.output / "corrupt")
 
-    def test_current_dockerfile_inventory_binds_all_service_recipe_paths(self):
-        root = Path(__file__).parents[2]
-        expected = {
-            "server": "campuseats-server/Dockerfile",
-            "web": "deploy/docker/web.Dockerfile",
-            "mysql": "deploy/docker/mysql.Dockerfile",
-            "redis": "deploy/docker/redis.Dockerfile",
-        }
-        self.assertEqual(collector.DOCKERFILE_PATHS, expected)
-        compose = (root / "compose.yaml").read_text(encoding="utf-8")
-        for service, path in expected.items():
-            evidence = collector.dockerfile_evidence(service)
-            self.assertIn("dockerfile: " + path, compose)
-            self.assertEqual(evidence, {"path": path, "sha256": hashlib.sha256((root / path).read_bytes()).hexdigest()})
+    def test_resolved_build_inputs_cover_all_services(self):
+        recipes = collector.build_recipes()
+        self.assertEqual(set(recipes), {"server", "web", "mysql", "redis"})
+        self.assertEqual(len({item["path"] for item in recipes.values()}), 4)
+        for recipe in recipes.values():
+            source = collector.ROOT / recipe["path"]
+            self.assertEqual(recipe["sha256"], hashlib.sha256(source.read_bytes()).hexdigest())
 
-    def test_oracle_source_inventory_has_exact_corresponding_binary_recipe(self):
-        root = Path(__file__).parents[2]
-        recipe = (root / collector.DOCKERFILE_PATHS["mysql"]).read_text(encoding="utf-8")
+    def test_build_context_outside_checkout_is_rejected(self):
+        services = {name: {"build": {"context": str(collector.ROOT.parent)}} for name in collector.SERVICES}
+        with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess(
+                [], 0, stdout=json.dumps({"services": services}))):
+            with self.assertRaisesRegex(ValueError, "Invalid build context"):
+                collector.build_recipes()
+
+    def test_running_images_must_match_release_identity(self):
+        revision = "a" * 40
+        image = "sha256:" + "b" * 64
+        def inspect(args, **kwargs):
+            if args[1] == "compose":
+                return b"container"
+            if args[1] == "inspect":
+                return image.encode()
+            title = args[-1].split(":")[0]
+            labels = {"org.opencontainers.image.title": title,
+                      "org.opencontainers.image.source": "https://github.com/WangJinyangX/CampusEats",
+                      "org.opencontainers.image.revision": revision}
+            if title == "campuseats-redis":
+                labels.update(changed)
+            return json.dumps([{"Id": actual, "Os": "linux", "Architecture": "amd64", "Config": {"Labels": labels}}])
+        actual, changed = image, {}
+        with patch.object(subprocess, "check_output", side_effect=inspect):
+            self.assertEqual(set(collector.tested_images(revision)), {"mysql", "redis", "server", "web"})
+            for label in ("title", "source", "revision"):
+                changed = {"org.opencontainers.image." + label: "other"}
+                with self.assertRaisesRegex(ValueError, "identity differs for redis"):
+                    collector.tested_images(revision)
+            actual, changed = "sha256:" + "c" * 64, {}
+            with self.assertRaisesRegex(ValueError, "identity differs"):
+                collector.tested_images(revision)
+
+    def test_oracle_sources_identify_distinct_binary_packages(self):
+        binaries = set()
         for name, version, packages, checksum, advisory in collector.ORACLE_MYSQL_PATCHES:
             self.assertRegex(checksum, r"^[0-9a-f]{64}$")
             self.assertRegex(advisory, r"^ELSA-[0-9]{4}-[0-9]+$")
+            self.assertTrue(name and version and packages)
             for package in packages:
-                filename = f"{package}-{version}.x86_64.rpm"
-                url = "https://yum.oracle.com/repo/OracleLinux/OL9/baseos/latest/x86_64/getPackage/" + filename
-                matching = [line for line in recipe.splitlines() if url in line]
-                self.assertEqual(len(matching), 1, filename)
-                self.assertRegex(matching[0], r"^ADD --checksum=sha256:[0-9a-f]{64} " + re.escape(url) + r" /runtime-rpms/" + re.escape(filename) + r"$")
+                self.assertNotIn(package, binaries)
+                binaries.add(package)
+        recipe = collector.ROOT / collector.build_recipes()["mysql"]["path"]
+        pins = collector.verify_mysql_downloads(recipe.read_text(encoding="utf-8"))
+        for _, version, packages, _, _ in collector.ORACLE_MYSQL_PATCHES:
+            for package in packages:
+                self.assertIn(f"{package}-{version}.x86_64.rpm", pins)
+
+    def test_package_pins_reject_wrong_supplier_and_missing_checksum(self):
+        with self.assertRaisesRegex(ValueError, "origin"):
+            collector.verify_mysql_downloads("ADD --checksum=sha256:" + "1" * 64 + " https://example.invalid/a /runtime-rpms/a")
+        with self.assertRaisesRegex(ValueError, "checksum"):
+            collector.verify_mysql_downloads("ADD https://example.invalid/a /runtime-rpms/a")
 
     def test_mysql_patch_source_binds_installed_packages_and_signed_header(self):
         source = b"fixture source RPM bytes"
@@ -164,7 +200,7 @@ class SourceCollectionTest(unittest.TestCase):
         self.assertEqual((output / "fixture-1-2.src.rpm").read_bytes(), source)
         report = json.loads((output / "inventory.json").read_text(encoding="utf-8"))
         self.assertEqual(report["mysqlImageId"], image)
-        self.assertEqual(report["dockerfile"], collector.dockerfile_evidence("mysql"))
+        self.assertEqual(report["dockerfile"], collector.build_recipes()["mysql"])
         self.assertTrue(report["sources"][0]["signatureVerified"])
         self.assertEqual(report["sources"][0]["sha256"], checksum)
         self.assertEqual(report["sources"][0]["installed"], sorted(installed.decode().splitlines()))

@@ -28,7 +28,7 @@ try {
     $response = Invoke-WebRequest ($origin + $path) -TimeoutSec 10
     if ($response.StatusCode -ne 200) { throw "Static route failed: $path" }
     if ($path -eq '/demo-images/dish.svg') {
-      if ([string]$response.Content -cne (Get-Content (Join-Path $root 'deploy/dish.svg') -Raw)) { throw 'Demo image content differs from source.' }
+      if ([string]$response.Content -cne (Get-Content (Join-Path $root 'frontend/shared/dish.svg') -Raw)) { throw 'Demo image content differs from source.' }
     } elseif ($response.Headers['Content-Type'] -notmatch 'text/plain') { throw "License route is not plain text: $path" }
   }
   foreach ($path in @('/demo-images/missing.svg', '/actuator/health', '/v3/api-docs')) {

@@ -175,7 +175,7 @@ npm run dev:h5 --prefix frontend/client
 
 终端二清除进程中的 `VITE_API_BASE`，让 H5 的 API、上传与演示图片保持同源；如本机 `.env.local` 另有该配置，也应相应调整。API 与上传通过 `API_PROXY` 转发。若选择独立 GHCR 后端，将代理改为 `http://127.0.0.1:28104`，仅在该项目的 `.local/ghcr-demo/demo.env` 中为 `ALLOWED_ORIGINS` 加入前端地址，再以相同环境文件和 `campuseats-ghcr-demo` 项目名执行 `up -d --no-build server`。不要修改日常 `.env` 或用日常库做写入式自动测试，见[独立验收](platform-deployment.md#独立验收)。
 
-工作台与 H5 开发服务器直接读取仓库的 `deploy/dish.svg`，提供 `/demo-images/dish.svg`，无需为演示图片启动后端或 Docker。API 与上传文件仍通过 `API_PROXY` 访问所选后端；不要将日常库用于写入式自动测试。
+工作台与 H5 开发服务器直接读取仓库的 `frontend/shared/dish.svg`，提供 `/demo-images/dish.svg`，无需为演示图片启动后端或 Docker。API 与上传文件仍通过 `API_PROXY` 访问所选后端；不要将日常库用于写入式自动测试。
 
 ### Docker 浏览器回归
 

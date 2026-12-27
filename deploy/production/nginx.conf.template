@@ -30,7 +30,7 @@ server {
     charset utf-8;
     try_files $uri =404;
   }
-  location /demo-images/ { try_files $uri =404; }
+  location ^~ /demo-images/ { try_files $uri =404; }
   location /admin/ { try_files $uri $uri/ /admin/index.html; }
   location /app/ { try_files $uri $uri/ /app/index.html; }
   location ~ ^/(admin|app)/assets/ { try_files $uri =404; expires 7d; }

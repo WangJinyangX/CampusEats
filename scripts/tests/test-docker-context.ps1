@@ -13,8 +13,8 @@ try {
     'application-production-local.yml', 'campuseats-server/src/main/resources/application-local.yml',
     'campuseats-server/src/main/resources/application-private.yaml', 'other/application-prod.yml',
     'campuseats-server/target/app.jar', 'frontend/admin/node_modules/package/index.js',
-    'frontend/client/dist/app.js', 'deploy/uploads/private.txt', 'deploy/admin/index.html')
-  $included = @('README.md', 'AGENTS.md', 'LICENSE', '.env.example', 'campuseats-server/.env.example', 'campuseats-server/src/main/example.java',
+    'frontend/client/dist/app.js', 'deploy/uploads/private.txt', 'deploy/admin/index.html', 'deploy/source-materials/archive.tar.gz', 'frontend/admin/test-results/log')
+  $included = @('frontend/shared/dish.svg', 'frontend/shared/vite-demo-image.mts', 'README.md', 'AGENTS.md', 'LICENSE', '.env.example', 'campuseats-server/.env.example', 'campuseats-server/src/main/example.java',
     'campuseats-server/src/main/resources/application.yml', 'campuseats-server/src/main/resources/application-docker.yml',
     'campuseats-server/src/main/resources/application-prod.yml')
   foreach ($relative in @($excluded) + @($included)) {
@@ -22,14 +22,26 @@ try {
     [void][IO.Directory]::CreateDirectory((Split-Path $path -Parent))
     [IO.File]::WriteAllText($path, 'Synthetic context fixture; contains no credentials.')
   }
-  $dockerfiles = @('campuseats-server/Dockerfile', 'deploy/docker/web.Dockerfile')
+  $raw = & docker compose --env-file (Join-Path $root '.env.example') -f (Join-Path $root 'compose.yaml') config --format json
+  if ($LASTEXITCODE) { throw 'Cannot resolve Compose build inputs.' }
+  $services = ($raw | ConvertFrom-Json -AsHashtable).services
+  $dockerfiles = foreach ($name in 'mysql', 'redis', 'server', 'web') {
+    $build = $services[$name].build
+    if ($build.context -ne $root) { throw "Unexpected context for $name" }
+    $recipe = [IO.Path]::GetFullPath($build.dockerfile, $root)
+    if (!$recipe.StartsWith($root + [IO.Path]::DirectorySeparatorChar) -or !(Test-Path -LiteralPath $recipe -PathType Leaf)) {
+      throw "Invalid recipe for $name"
+    }
+    [IO.Path]::GetRelativePath($root, $recipe).Replace('\', '/')
+  }
   foreach ($dockerfile in $dockerfiles) {
     $path = Join-Path $fixture $dockerfile
     [void][IO.Directory]::CreateDirectory((Split-Path $path -Parent))
+    $ignore = Join-Path $root "$dockerfile.dockerignore"
+    if (Test-Path -LiteralPath $ignore) { Copy-Item -LiteralPath $ignore -Destination "$path.dockerignore" }
     [IO.File]::WriteAllText($path, "FROM scratch`nCOPY . /`n")
   }
-  # The archives live outside their own build context. Both relocated recipes
-  # use the root ignore file, not their enclosing directory as a context.
+  # The archives live outside their own build context.
   $context = Join-Path $fixture 'input'
   New-Item -ItemType Directory -Path $context | Out-Null
   Get-ChildItem -LiteralPath $fixture -Force | Where-Object Name -NE 'input' | Move-Item -Destination $context

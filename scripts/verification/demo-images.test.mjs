@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { test } from 'node:test';
 
 const root = resolve(import.meta.dirname, '../..');
-const expected = await readFile(resolve(root, 'deploy/dish.svg'), 'utf8');
+const expected = await readFile(resolve(root, 'frontend/shared/dish.svg'), 'utf8');
 
 for (const [app, cli, port] of [
   ['admin', 'vite/bin/vite.js', 15173],

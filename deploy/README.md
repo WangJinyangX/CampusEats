@@ -9,7 +9,6 @@
 | `docker/redis.Dockerfile`                 | 保留官方 Redis 7.4.12 二进制、入口及许可，在固定 Alpine 3.24 基础镜像上安装修复后的 zlib 与 OpenSSL 库 |
 | `docker/nginx.conf`、`docker/proxy-headers.conf` | 页面路由、API代理与可信代理头                                                                                                                                           |
 | [后端专属 Maven 构建配置](../campuseats-server/maven-settings.xml)               | 后端源码镜像的Maven镜像源配置                                                                                                                                           |
-| `dish.svg`                         | 默认演示餐品图片                                                                                                                                                        |
 | `ops-config.example.json`          | 运维接入模板；复制到 `.local/ops-config.json` 后配置副本目录和告警地址                                                                                                  |
 | [`production/`](production/)       | 生产环境变量与云接入模板、可信代理配置，以及 Prometheus/Grafana/Alertmanager 模板；使用 `compose/compose.production.yaml`，见[生产部署](../docs/production-deployment.md) |
 

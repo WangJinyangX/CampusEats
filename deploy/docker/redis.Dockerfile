@@ -15,6 +15,8 @@ ADD --checksum=sha256:a225a3c89b998b276a8ec942f34dc2f6552a931422a1db0fe122c72a61
     https://raw.githubusercontent.com/redis/docker-library-redis/786872f8c248c1f0990f93244cbcb3949329016d/LICENSE /usr/local/share/licenses/redis/docker-LICENSE
 ARG SOURCE_REVISION=unknown
 LABEL org.opencontainers.image.revision=$SOURCE_REVISION
+LABEL org.opencontainers.image.title="campuseats-redis"
+LABEL org.opencontainers.image.source="https://github.com/WangJinyangX/CampusEats"
 ENV REDIS_VERSION=7.4.12
 VOLUME /data
 WORKDIR /data
