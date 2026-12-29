@@ -9,7 +9,6 @@ import json
 from pathlib import Path
 import re
 import subprocess
-import sys
 from urllib.request import Request, build_opener
 
 from audit_maven_advisories import NoRedirect, public_coords
@@ -44,7 +43,11 @@ def owned_source(root,revision):
 def profile(scope,spec,raw,project):
     mods=scope["reactorModules"];p=scope["packagedInputs"]
     def material(ident):
-        return ("project",mods[ident]["module"],mods[ident]["version"]) if ident in mods else ("external",ident)
+        # The JSON identity is a tagged array: a project component has module and version,
+        # whereas external material has one content digest. Arrays sort and serialize
+        # identically to the historical tuple representation without ambiguous tuple arity.
+        if ident in mods:return ["project",mods[ident]["module"],mods[ident]["version"]]
+        return ["external",ident]
     return {
         "upstreamRules":record(spec),"ownedInputs":project,"advisoryPairs":record(raw["affected"]),
         "artifactLedger":record(sorted(scope["ledger"],key=canonical)),
