@@ -1,4 +1,7 @@
 import hashlib
+import json
+import os
+import xml.etree.ElementTree as ET
 from io import BytesIO
 from pathlib import Path
 import sys
@@ -7,7 +10,7 @@ import unittest
 from zipfile import ZipFile
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"verification"))
-from maven_binary_scope import collect,jar_index
+from maven_binary_scope import collect,jar_index,bind_scopes
 
 REV="5"*40
 def pack(entries):
@@ -61,6 +64,28 @@ class ActualMavenBinaryCoverage(unittest.TestCase):
     def test_alien_path_cannot_satisfy_real_input(self):
         self.boms["resolver"]["components"][0]["properties"][0]["value"]="../launcher.jar"
         with self.assertRaisesRegex(ValueError,"input path"):self.run_collect()
+    def test_real_fork_classpath_reactor_bytes_and_unknown_dependency(self):
+        ws=self.root/"project";ws.mkdir()
+        (ws/"pom.xml").write_text('<project xmlns="http://maven.apache.org/POM/4.0.0"><version>1</version></project>')
+        boms={}
+        for role,doc in self.boms.items():
+            f=self.root/(role+".json");f.write_text(json.dumps(doc));boms[role]=f
+        for module in ("campuseats-common","campuseats-api"):
+            t=ws/module/"target";t.mkdir(parents=True)
+            (t/(module+"-1.jar")).write_bytes(pack([("com/campuseats/"+module+".class",b"abc")]))
+        target=ws/"campuseats-server"/"target";reports=target/"surefire-reports";reports.mkdir(parents=True);cd=target/"classes";cd.mkdir()
+        f=self.roots["resolver"]/"x/plugin.jar";report=reports/"TEST-Real.xml"
+        def record(physical):
+            test=ET.Element("testsuite",name="Real");pr=ET.SubElement(test,"properties")
+            ET.SubElement(pr,"property",name="java.class.path",value=os.pathsep.join(map(str,physical)))
+            report.write_bytes(ET.tostring(test))
+        record([cd,f]);bound=bind_scopes(self.run_collect(),ws,boms)
+        self.assertEqual(len(bound["testClasspath"]),1);self.assertEqual(bound["surefireSuites"]["Real"]["size"],2)
+        self.assertEqual(set(v["module"] for v in bound["reactorModules"].values()),{"campuseats-api","campuseats-common"})
+        foreign_t=self.root/"foreign.jar";foreign_t.write_bytes(pack([("Foreign.class",b"z")]))
+        record([cd,foreign_t])
+        with self.assertRaisesRegex(ValueError,"physical closure"):bind_scopes(self.run_collect(),ws,boms)
+
     def test_old_embedded_count_cannot_disappear(self):
         self.goals["embeddedComponents"]=1
         with self.assertRaisesRegex(ValueError,"denominator"):self.run_collect()

@@ -10,6 +10,8 @@ from collections import Counter, defaultdict
 import hashlib
 from io import BytesIO
 import json
+import os
+import xml.etree.ElementTree as ET
 from pathlib import Path, PurePosixPath
 import re
 from zipfile import ZipFile
@@ -149,13 +151,57 @@ def collect(boms, roots, revision, application, goals):
             "embedded":[json.loads(x) for x in sorted(actual_embedded)],
             "application":{"sha256":sha(b),"bytes":len(b),"index":product}}
 
+def bind_scopes(result, workspace, boms):
+    # Do not publish physical host paths. Report only pinned external or reactor identities.
+    workspace=workspace.resolve(strict=True)
+    for role in REALPATH:
+        result[role+"BomSha256"]=sha(boms[role].read_bytes())
+    ns="{http://maven.apache.org/POM/4.0.0}"
+    version=ET.parse(workspace/"pom.xml").getroot().findtext(ns+"version")
+    if not re.fullmatch(r"[A-Za-z0-9_.+-]+",version or ""):raise ValueError("Unknown first-party reactor version")
+    reactors={}
+    for name in ("campuseats-common","campuseats-api"):
+        f=(workspace/name/"target"/(name+"-"+version+".jar")).resolve(strict=True)
+        if not f.is_relative_to(workspace) or not f.is_file():raise ValueError("Missing built reactor module bytes")
+        raw=f.read_bytes(); ident=sha(raw)
+        reactors[ident]={"module":name,"version":version,"index":jar_index(raw)}
+    result["reactorModules"]=reactors
+    approved=set(result["archives"])|set(reactors)
+    reports=sorted(workspace.glob("campuseats-*/target/surefire-reports/TEST-*.xml"))
+    if not reports:raise ValueError("Missing real test fork classpaths")
+    actuals={}; suite_refs={}
+    for report in reports:
+        test=ET.parse(report).getroot()
+        names=test.findall('./properties/property[@name="java.class.path"]')
+        if len(names)!=1 or not names[0].get("value"):raise ValueError("Unknown test fork classpath")
+        members=[]
+        for raw in names[0].get("value").split(os.pathsep):
+            fp=Path(raw).resolve(strict=True)
+            if fp.is_dir():
+                try:rel=fp.relative_to(workspace).as_posix()
+                except ValueError:raise ValueError("External test class directory")
+                if not re.fullmatch(r"campuseats-(common|api|server)/target/(test-classes|classes)",rel):raise ValueError("Unknown test class directory")
+                members.append({"reactorClassDirectory":rel});continue
+            if not fp.is_file() or fp.suffix!=".jar":raise ValueError("Unknown test dependency input")
+            if fp not in actuals:actuals[fp]=sha(fp.read_bytes())
+            if actuals[fp] not in approved:raise ValueError("Test classpath JAR not in the original physical closure")
+            members.append({"sha256":actuals[fp]})
+        ident=test.get("name")
+        if not ident or ident in suite_refs:raise ValueError("Unknown/repeating test suite identity")
+        suite_refs[ident]={"classpathSha256":sha(canonical(members)),"size":len(members),"reportSha256":sha(report.read_bytes())}
+    if not actuals:raise ValueError("Empty test jar classpath")
+    result["testClasspath"]=[{"sha256":ident} for ident in sorted(set(actuals.values()))]
+    result["surefireSuites"]=suite_refs
+    return result
+
 def main():
     p=argparse.ArgumentParser()
-    for k in ["resolver-bom","launcher-bom","repo","home","application","goals","output"]:
+    for k in ["resolver-bom","launcher-bom","repo","home","application","goals","workspace","output"]:
         p.add_argument("--"+k,required=True,type=Path)
     p.add_argument("--sha",required=True); a=p.parse_args()
     result=collect({k:json.loads(v.read_bytes()) for k,v in {"resolver":a.resolver_bom,"launcher":a.launcher_bom}.items()},
                    {"resolver":a.repo,"launcher":a.home},a.sha,a.application,json.loads(a.goals.read_bytes()))
+    bind_scopes(result,a.workspace,{"resolver":a.resolver_bom,"launcher":a.launcher_bom})
     with a.output.open("xb") as f:f.write(canonical(result))
     print("Bound",len(result["ledger"]),"physical Maven artifacts and the executable application; raw advisory decisions unchanged.")
 if __name__=="__main__":main()

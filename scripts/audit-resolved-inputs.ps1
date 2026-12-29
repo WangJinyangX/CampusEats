@@ -15,9 +15,9 @@ try {
   $toolBom = Join-Path $out 'maven-launcher.cdx.json'
   & python3 scripts/verification/maven_toolchain.py inventory --home $env:CAMPUSEATS_MAVEN_HOME --log (Join-Path $out 'real-maven-verify.log') --sha $Revision --out $toolBom
   if ($LASTEXITCODE -ne 0) { throw 'Host Maven distribution differs from what actually ran.' }
-  & python3 -B -m unittest discover -s scripts/tests -p test_maven_binary_scope.py
+  & python3 -B -m unittest discover -s scripts/tests -p 'test_maven*.py'
   if ($LASTEXITCODE -ne 0) { $gate=$true }
-  & python3 -B scripts/verification/maven_binary_scope.py --resolver-bom $bom --launcher-bom $toolBom --repo .local/ci-build-inputs/repository --home $env:CAMPUSEATS_MAVEN_HOME --goals (Join-Path $out 'maven-executed-goals.json') --application campuseats-server/target/campuseats-server.jar --sha $Revision --output (Join-Path $out 'actual-maven-binary-scope.json')
+  & python3 -B scripts/verification/maven_binary_scope.py --resolver-bom $bom --launcher-bom $toolBom --repo .local/ci-build-inputs/repository --home $env:CAMPUSEATS_MAVEN_HOME --goals (Join-Path $out 'maven-executed-goals.json') --application campuseats-server/target/campuseats-server.jar --workspace . --sha $Revision --output (Join-Path $out 'actual-maven-binary-scope.json')
   if ($LASTEXITCODE -ne 0) { $gate=$true }
   & python3 scripts/verification/audit_maven_advisories.py $toolBom (Join-Path $out 'maven-launcher-advisories')
   if ($LASTEXITCODE -ne 0) { $gate=$true }
@@ -36,6 +36,10 @@ try {
     if ($ex -ne 0 -or $v.metadata.vulnerabilities.total -ne 0) { $gate=$true }
   }
   & python3 scripts/verification/audit_maven_advisories.py $bom (Join-Path $out 'maven-advisories')
+  if ($LASTEXITCODE -ne 0) { $gate=$true }
+  # Preserve the unsuppressed result and prior gate. This separate, candidate-bound
+  # assessment is evidence for an independent review, not a POM-wide exception.
+  & python3 -B scripts/verification/review_maven_descriptors.py --raw (Join-Path $out 'maven-advisories/result.json') --scope (Join-Path $out 'actual-maven-binary-scope.json') --spec scripts/verification/maven-descriptor-scope-r1.json --out (Join-Path $out 'maven-descriptor-applicability.json')
   if ($LASTEXITCODE -ne 0) { $gate=$true }
   if ($gate) { throw 'One or more known-advisory checks reported findings or incomplete coverage.' }
 } finally { Pop-Location }
