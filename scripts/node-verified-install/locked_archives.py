@@ -13,6 +13,7 @@ import tarfile
 from tempfile import TemporaryDirectory
 from urllib.request import HTTPRedirectHandler,Request,build_opener
 from urllib.parse import urlsplit
+from known_frontend_members import DUPLICATES,paired
 
 NAME=re.compile(r"(?:@[a-z0-9._~-]+/)?[a-z0-9._~-]+")
 VERSION=re.compile(r"[A-Za-z0-9.+_-]+")
@@ -21,6 +22,11 @@ NONSTANDARD={("@types/node","18.19.130"):"node v18.19",("buildcheck","0.0.7"):"m
 FIXTURE_HOOKS={("protobufjs","7.6.6"):{"postinstall":"node scripts/postinstall"},
                ("cpu-features","0.0.10"):{"install":"node buildcheck.js > buildcheck.gypi && node-gyp rebuild"},
                ("ssh2","1.17.0"):{"install":"node install.js"}}
+CLIENT_HOOKS={
+    ("core-js","3.50.0"):{"postinstall":"node -e \"try{require('./postinstall')}catch(e){}\""},
+    ("core-js-pure","3.50.0"):{"postinstall":"node -e \"try{require('./postinstall')}catch(e){}\""},
+    ("esbuild","0.28.2"):{"postinstall":"node install.js"},
+}
 PIN={"tool":"3513531b435d808ab09a2f9bd125535405b0fbfa2debdb10ec48205f9ec9e1d7",
      "fixture":"39123e90433ac2fe11696067d9c97c8897500d05700d764905e4b28c45a43b18"}
 RAW_CRLF={"tool":"1c8447e39fad7a89c86b7c7ef50c54dca3912063da26cb582ef717d3462cf538","fixture":"cd84c3a4426095aa8415e2c1fe1fb1fc3d4300de621032e801d6d82b0402cce5"}
@@ -85,6 +91,7 @@ def unpack(root,loc,row,cache,mode,offline):
             raise ValueError("Unexpected type or size of official package")
         tops={PurePosixPath(m.name).parts[0] for m in members}
         if len(tops)!=1 or next(iter(tops)) not in {"package",name.split("/")[-1],NONSTANDARD.get((name,ver))}:raise ValueError("Unexpected vendor archive root")
+        members,equivalent=paired(t,members,DUPLICATES.get((name,ver,hexsha)) if mode in {"admin","client"} else None)
         names=set(); normalized={}
         for m in members:
             if "\\" in m.name or ":" in m.name or m.name.startswith("/") or any(x in (".","..","") for x in m.name.rstrip("/").split("/")):
@@ -103,20 +110,26 @@ def unpack(root,loc,row,cache,mode,offline):
         for key in ("dependencies","optionalDependencies","peerDependencies","peerDependenciesMeta","engines","os","cpu","libc"):
             if (row.get(key) or None)!=(meta.get(key) or None):raise ValueError("Unbound package manifest property "+key)
         hooks={k:meta.get("scripts",{}).get(k) for k in ("preinstall","install","postinstall") if meta.get("scripts",{}).get(k)}
-        expected=FIXTURE_HOOKS.get((name,ver),{}) if mode=="fixture" else {}
+        expected=({"fixture":FIXTURE_HOOKS,"client":CLIENT_HOOKS}.get(mode,{})).get((name,ver),{})
         if (hooks!=expected or (hooks and row.get("hasInstallScript") is not True) or
             ("binding.gyp" in normalized and not hooks)):raise ValueError("Unreviewed hook or implicit native build")
-        h=hashlib.sha256();license_files=[]
-        for rel,m in sorted(normalized.items()):
+        h=hashlib.sha256();license_files=[];digests={}
+        # Deflate is sequential. Repeated backwards seeks for JS archives with thousands
+        # of files cost quadratic work. Keep archive offset order for extraction, then
+        # canonicalize the *same* path/size/file-digest records for the signed identity.
+        for rel,m in sorted(normalized.items(),key=lambda entry:entry[1].offset_data):
             f=dest.joinpath(*rel.split("/"));f.parent.mkdir(parents=True,exist_ok=True)
             data=t.extractfile(m).read();content=hashlib.sha256(data).hexdigest()
             with f.open("xb") as out:out.write(data)
             if os.name!="nt":f.chmod(0o755 if m.mode&0o111 else 0o644)
             if hash_file(f,"sha256")!=content:raise ValueError("Physical package write differs")
-            h.update((rel+"\0"+str(len(data))+"\0"+content+"\n").encode())
+            if len(data)!=m.size:raise ValueError("Short archive member")
+            digests[rel]=(len(data),content)
+        for rel,(size,content) in sorted(digests.items()):
+            h.update((rel+"\0"+str(size)+"\0"+content+"\n").encode())
             if re.search(r"(?:^|/)(?:licen[sc]e|notice|copying)(?:[.-]|$)",rel,re.I):license_files.append(rel)
     return {"name":name,"version":ver,"archiveSha512":hexsha,"files":len(normalized),"treeSha256":h.hexdigest(),
-            "license":meta.get("license"),"licenseFiles":license_files,"hooks":hooks,"native":("binding.gyp" in normalized)}
+            "equivalentArchiveMembers":equivalent,"license":meta.get("license"),"licenseFiles":license_files,"hooks":hooks,"native":("binding.gyp" in normalized)}
 
 def hydrate(root,cache,mode,paths,offline):
     root=root.resolve(strict=True)

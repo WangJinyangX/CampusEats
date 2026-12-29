@@ -333,6 +333,39 @@ jobs:
           node -e 'const d=JSON.parse(require("node:fs").readFileSync(process.argv[1]));if(d.error||d.metadata?.vulnerabilities?.total!==0)process.exit(1)' "$out/test-adapter-npm-audit.json" || gate=1
           python3 -B scripts/verification/audit_maven_advisories.py --ecosystem npm "$out/npm-launcher.cdx.json" "$out/npm-launcher-advisories" || gate=1
           exit "$gate"
+      - name: Compare maintained npm advisory and physical SBOM readers with the original CLI
+        if: ${{ !cancelled() && steps.fixture_install.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tool=scripts/node-verified-install
+          helper="$RUNNER_TEMP/campuseats-verified-installer/tool"
+          out=.local/security/resolved
+          test "$(node -p process.versions.node)" = 24.24.0
+          test "$(npm --version)" = 11.21.3
+          node --test "$tool/npm_core_sbom.test.cjs" "$tool/frontend_plan.test.cjs"
+          python3 -B "$tool/prepare_renderer.py" --tool "$helper"
+          gate=0
+          for scope in fixture admin client; do
+            root="frontend/$scope"
+            if [ "$scope" = fixture ]; then root=scripts/test-fixtures; fi
+            test -d "$root/node_modules"
+            old="$out/$scope-reader-original"; new="$out/$scope-reader-maintained"
+            npm sbom --prefix "$root" --sbom-format=cyclonedx --include=dev --include=optional > "$old.cdx.json" || gate=1
+            node "$tool/npm_core_sbom.cjs" "$helper" "$root" "$scope" "$new.cdx.json" "$old.cdx.json" || gate=1
+            if [ "$scope" = fixture ]; then
+              python3 -B scripts/verification/fixture_install_coverage.py "$root" "$new.cdx.json" "$new-physical.json" || gate=1
+            fi
+            before="$RUNNER_TEMP/campuseats-$scope-prior-reader"; after="$RUNNER_TEMP/campuseats-$scope-new-reader"
+            test ! -e "$before"; test ! -e "$after"
+            old_rc=0; new_rc=0
+            npm audit --prefix "$root" --cache "$before" --registry=https://registry.npmjs.org --include=dev --include=optional --include=peer --audit-level=info --json > "$old-audit.json" || old_rc=$?
+            node "$tool/npm_core_audit.cjs" "$helper" "$root" "$scope" "$after" "$new-audit.json" || new_rc=$?
+            node "$tool/compare_audit.cjs" "$old-audit.json" "$new-audit.json" || gate=1
+            printf '%s original status %s; maintained status %s\n' "$scope" "$old_rc" "$new_rc"
+            if [ "$old_rc" -ne "$new_rc" ] || [ "$old_rc" -ne 0 ]; then gate=1; fi
+          done
+          exit "$gate"
       - name: Collect matching application runtime sources and notices
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         env:

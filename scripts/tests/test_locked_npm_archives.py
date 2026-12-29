@@ -28,6 +28,15 @@ class ReviewedArchives(unittest.TestCase):
         row=self.pkg();a=unpack(self.root,"node_modules/demo",row,self.cache,"tool",True)
         self.assertEqual(a["files"],3);self.assertEqual(a["licenseFiles"],["LICENSE"]);self.assertEqual(a["hooks"],{})
         self.assertEqual((self.root/"node_modules/demo/index.js").read_bytes(),b"module.exports=1")
+    def test_layout_hash_remains_canonical_after_reading_archive_in_physical_order(self):
+        row=self.pkg()
+        actual=unpack(self.root,"node_modules/demo",row,self.cache,"tool",True)
+        pkg=self.root/"node_modules/demo"
+        canonical=hashlib.sha256()
+        for rel in ("LICENSE","index.js","package.json"):
+            data=(pkg/rel).read_bytes()
+            canonical.update((rel+"\0"+str(len(data))+"\0"+hashlib.sha256(data).hexdigest()+"\n").encode())
+        self.assertEqual(actual["treeSha256"],canonical.hexdigest())
     def test_refuse_overwrite_verified_install(self):
         row=self.pkg();unpack(self.root,"node_modules/demo",row,self.cache,"tool",True)
         with self.assertRaisesRegex(ValueError,"fresh"):unpack(self.root,"node_modules/demo",row,self.cache,"tool",True)
