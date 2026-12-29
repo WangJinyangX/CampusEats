@@ -26,7 +26,7 @@ class PrefixProvenance(unittest.TestCase):
             samples[h]={"source":"https://"+h+"/maven2/.meta/prefixes.txt","sha256":sha(b),"bytes":len(b),"fetchedFromMs":102,"fetchedUntilMs":132,"serverDateMs":110,"lastModifiedMs":101}
             (self.p/(phase+"-"+h+".txt")).write_bytes(b)
         j(phase+".json",{**self.ident,"samples":samples})
-    (self.p/"effective-origins.tsv").write_text("campuseats-effective-repository-origins-v1\n"+"".join(f"{t}\t{a}\t{self.origin}\n" for a in IDS for t in ("effective","transfer")))
+    (self.p/"effective-origins.tsv").write_text("campuseats-effective-repository-origins-v2\n"+"".join(f"{t}\t{a}\t{self.origin}\n" for a in IDS for t in ("effective","observed")))
     self.rel="org/example/example/1/example-1.pom";self.art=self.repo/self.rel;self.art.parent.mkdir(parents=True);self.art.write_bytes(b"<project/>")
     self.marker=self.art.parent/"_remote.repositories"
     self.marker.write_text(self.art.name+">"+route_identifier("central",self.origin)+"=\n")
@@ -49,9 +49,17 @@ class PrefixProvenance(unittest.TestCase):
     self.assertFalse(self.out.exists())
  def test_only_observed_trailing_slash_variants_may_bind_a_physical_marker(self):
     q=self.p/"effective-origins.tsv"
-    with q.open("a") as f:f.write("transfer\tcentral\t"+self.origin+"/\n")
+    with q.open("a") as f:f.write("observed\tcentral\t"+self.origin+"/\n")
     self.marker.write_text(self.art.name+">"+route_identifier("central",self.origin+"/")+"=\n")
     proof=self.validate();self.assertEqual(len(proof["aliases"]["central"]["observedSpellings"]),2)
+ def test_observed_route_is_not_claimed_as_successful_download(self):
+    result=self.validate();self.assertEqual(result["aliases"]["central"]["successfulDownloadOriginSpellings"],0)
+    q=self.p/"effective-origins.tsv"
+    with q.open("a") as f:f.write("downloaded\tcentral\t"+self.origin+"/\n")
+    with self.assertRaisesRegex(ValueError,"unobserved"):self.validate()
+ def test_distinct_downloaded_spellings_are_not_artifact_counts(self):
+    with (self.p/"effective-origins.tsv").open("a") as f:f.write(("downloaded\tcentral\t"+self.origin+"\n")*2)
+    result=self.validate();self.assertEqual(result["aliases"]["central"]["successfulDownloadOriginSpellings"],1)
  def test_unapproved_event_or_foreign_source_never_passes(self):
     q=self.p/"effective-origins.tsv";q.write_text(q.read_text().replace(self.origin,"unapproved"))
     with self.assertRaisesRegex(ValueError,"Unverified"):self.validate()

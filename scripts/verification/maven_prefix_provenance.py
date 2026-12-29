@@ -72,19 +72,20 @@ def capture_local(directory,repo):
             with (captures/name).open("xb") as f:f.write(b)
 def routed(directory):
     lines=(directory/"effective-origins.tsv").read_text().splitlines()
-    if not lines or lines[0]!="campuseats-effective-repository-origins-v1":raise ValueError("Missing live Maven source observer")
-    claims={a:{"effective":set(),"transfer":set()} for a in IDS}
+    if not lines or lines[0]!="campuseats-effective-repository-origins-v2":raise ValueError("Missing live Maven source observer")
+    claims={a:{"effective":set(),"observed":set(),"downloaded":set()} for a in IDS}
     for line in lines[1:]:
         fields=line.split("\t")
         if len(fields)!=3:raise ValueError("Malformed Maven origin event")
         phase,alias,url=fields
-        if phase not in {"effective","transfer"} or alias not in IDS or url.rstrip("/") not in ENDPOINTS or url not in {url.rstrip("/"),url.rstrip("/")+"/"}:
+        if phase not in {"effective","observed","downloaded"} or alias not in IDS or url.rstrip("/") not in ENDPOINTS or url not in {url.rstrip("/"),url.rstrip("/")+"/"}:
             raise ValueError("Unverified Maven repository origin")
         claims[alias][phase].add(url)
     for item in claims.values():
-        if len({v.rstrip("/") for v in item["effective"]|item["transfer"]})!=1 or not item["transfer"]:
+        if (not item["observed"] or not item["downloaded"].issubset(item["observed"]) or
+            len({v.rstrip("/") for v in item["effective"]|item["observed"]})!=1):
             raise ValueError("Missing, ambiguous or unobserved repository endpoint")
-    return {a:sorted(xs["transfer"]|xs["effective"]) for a,xs in claims.items()}
+    return {a:sorted(xs["observed"]|xs["effective"]) for a,xs in claims.items()}, {a:len(xs["downloaded"]) for a,xs in claims.items()}
 def route_identifier(alias,url):
     return alias+"-"+hashlib.sha1(url.encode("ascii"),usedforsecurity=False).hexdigest()
 def path_applies(rel,prefixes):
@@ -95,7 +96,7 @@ def check(directory,repo,prefix_rows,components,who,export):
     for d in (spec,end):
         if any(d[k]!=v for k,v in who.items()):raise ValueError("Foreign source sample")
     if not typesafe(spec["ms"]) or not typesafe(end["ms"]) or spec["ms"]>end["ms"]:raise ValueError("Unbound build time")
-    sources=routed(directory);private=directory/"resolver-originals"
+    sources,successful=routed(directory);private=directory/"resolver-originals"
     status=(private/"resolver-status.properties").read_text(encoding="ascii")
     revisions={}
     public_material={};prefixes={};sources_summary={}
@@ -124,7 +125,7 @@ def check(directory,repo,prefix_rows,components,who,export):
                           "serverDate":meta["serverDateMs"],"lastModified":meta["lastModifiedMs"]})
         if not valid:raise ValueError("No independently observed live HTTPS original matches the exact Resolver snapshot")
         prefixes[alias]=set(raw);public_material[alias]=body.decode("ascii")
-        sources_summary[alias]={"origin":origin,"observedSpellings":sources[alias],"capturedMs":int(times[0]),"checkedPublicSha256":digest,
+        sources_summary[alias]={"origin":origin,"observedSpellings":sources[alias],"successfulDownloadOriginSpellings":successful[alias],"capturedMs":int(times[0]),"checkedPublicSha256":digest,
                 "bytes":len(body),"entries":len(raw),"unique":len(set(raw)),"setSha256":byteset(set(raw)),"publicMatches":valid}
     ids={route_identifier(name,spelling):name for name,spellings in sources.items() for spelling in spellings};index={};track=[]
     for row in components:

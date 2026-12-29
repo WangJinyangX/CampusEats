@@ -16,7 +16,8 @@ import org.eclipse.aether.repository.RemoteRepository;
 /** Read-only observer. Do not read credentials, system properties, payloads, or print repository URLs. */
 public final class PrefixSourceSpy extends AbstractEventSpy {
     private final Map<String, Set<String>> effective = new TreeMap<>();
-    private final Map<String, Set<String>> transferred = new TreeMap<>();
+    private final Map<String, Set<String>> observed = new TreeMap<>();
+    private final Map<String, Set<String>> downloaded = new TreeMap<>();
     private static final Set<String> IDS = Set.of("central", "maven-central");
     private static final Set<String> ORIGINS = Set.of("https://repo.maven.apache.org/maven2",
         "https://repo.maven.apache.org/maven2/", "https://repo1.maven.org/maven2", "https://repo1.maven.org/maven2/");
@@ -32,13 +33,18 @@ public final class PrefixSourceSpy extends AbstractEventSpy {
             e.getProject().getRemotePluginRepositories().forEach(r -> register(effective, r));
         }
         if (event instanceof RepositoryEvent e && e.getRepository() instanceof RemoteRepository r) {
-            register(transferred, r);
+            // A resolving or unsuccessful event identifies the observed endpoint, not a successful transfer.
+            register(observed, r);
+            if (e.getException() == null && (e.getType() == RepositoryEvent.EventType.ARTIFACT_DOWNLOADED
+                    || e.getType() == RepositoryEvent.EventType.METADATA_DOWNLOADED)) {
+                register(downloaded, r);
+            }
         }
     }
     @Override public synchronized void close() throws Exception {
         Path privateRoot = Path.of(System.getenv("CAMPUSEATS_MAVEN_PREFIX_PRIVATE")).toRealPath();
-        StringBuilder receipt = new StringBuilder("campuseats-effective-repository-origins-v1\n");
-        for (var pair : Map.of("effective",effective,"transfer",transferred).entrySet()) {
+        StringBuilder receipt = new StringBuilder("campuseats-effective-repository-origins-v2\n");
+        for (var pair : Map.of("effective",effective,"observed",observed,"downloaded",downloaded).entrySet()) {
             for (var row : pair.getValue().entrySet()) for (String origin : row.getValue())
                 receipt.append(pair.getKey()).append('\t').append(row.getKey()).append('\t').append(origin).append('\n');
         }
