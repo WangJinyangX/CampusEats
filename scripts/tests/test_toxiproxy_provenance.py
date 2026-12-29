@@ -68,6 +68,19 @@ class Proxy(unittest.TestCase):
             with self.assertRaises(ValueError):source_tree(z,path,"public.git/repo","v1.0.0")
             file.write_bytes(b"public");(path/"extra.go").write_bytes(b"new")
             with self.assertRaises(ValueError):source_tree(z,path,"public.git/repo","v1.0.0")
+    def test_real_descriptor_only_input_retained_and_bad_archive_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);p=root/"github.com/!shopify/toxiproxy/v2/@v";p.mkdir(parents=True)
+            (p/"v2.13.0.mod").write_bytes(b"module spec")
+            (p/"v2.13.0.info").write_text('{"Version":"v2.13.0"}')
+            obs=t.module_cache(root);self.assertEqual(set(obs),{("github.com/Shopify/toxiproxy/v2","v2.13.0")})
+            t.bind_cache(obs,obs,{},self.spec)
+            (p/"v2.13.0.zip").write_bytes(b"unexpected")
+            with self.assertRaises(ValueError):t.bind_cache(obs,t.module_cache(root),{},self.spec)
+            (p/"v2.13.0.mod").write_bytes(b"mutated")
+            with self.assertRaises(ValueError):t.bind_cache(obs,t.module_cache(root),{},self.spec)
+            (p/"v2.13.0.info").write_text('{"Version":"v2.13.1"}')
+            with self.assertRaises(ValueError):t.module_cache(root)
     def test_private_modules_not_uploaded(self):
         for name in ("internal.example/a","../project","github.com/../../user"):
             with self.assertRaises(ValueError): public_coords([{"name":name,"version":"v1.0.0"}],"Go")

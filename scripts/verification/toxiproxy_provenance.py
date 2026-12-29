@@ -16,10 +16,12 @@ def sha(path):
 
 def many(body):
     decoder = json.JSONDecoder()
-    while body.strip():
-        obj, end = decoder.raw_decode(body.lstrip())
+    pos=0
+    while pos<len(body):
+        while pos<len(body) and body[pos].isspace():pos+=1
+        if pos==len(body):break
+        obj,pos=decoder.raw_decode(body,pos)
         yield obj
-        body = body.lstrip()[end:]
 
 
 def public_mod(name, version):
@@ -112,3 +114,48 @@ def actual_packages(stream, downloads, spec):
     if not rows or not all(meta["package"] in rows for meta in spec["binary"].values()):
         raise ValueError("Both programs must appear in the real package graph")
     return rows
+
+
+def module_cache(root):
+    """Observe the actual fresh module fetch cache. Never silently omit descriptor-only versions."""
+    result={}
+    for path in root.rglob("*"):
+        if path.is_symlink():raise ValueError("Link in public module cache")
+        if path.is_dir():continue
+        rel=path.relative_to(root).as_posix()
+        if rel.startswith("sumdb/"):continue  # authenticated public SumDB checkpoint/tiles, not application modules
+        if "/@v/" not in rel:raise ValueError("Unrecognized resolver cache record")
+        encoded, fname=rel.rsplit("/@v/",1)
+        if fname=="list" or fname.endswith(".lock"):continue  # Go serialisation/index housekeeping only
+        version,sep,ext=fname.rpartition(".")
+        if ext not in {"zip","ziphash","mod","info"} or not sep:raise ValueError("Unreviewed resolver input")
+        def decode(value):
+            decoded=re.sub(r"!([a-z])",lambda m:m[1].upper(),value)
+            if "!" in decoded or re.sub(r"[A-Z]",lambda m:"!"+m[0].lower(),decoded)!=value:raise ValueError("Noncanonical Go path")
+            return decoded
+        key=public_mod(decode(encoded),decode(version))
+        record=result.setdefault(key,{})
+        if ext in record:raise ValueError("Repeated actual input")
+        record[ext]={"bytes":path.stat().st_size,"sha256":sha(path)}
+        if ext=="info" and json.loads(path.read_bytes()).get("Version")!=key[1]:raise ValueError("Metadata/file version mismatch")
+        if ext=="ziphash":
+            content=path.read_text().strip()
+            if not CHECK_SUM.fullmatch(content):raise ValueError("Invalid actual Go checksum record")
+            record[ext]["sum"]=content
+    if not result:raise ValueError("No real Go module cache material")
+    return result
+
+
+def bind_cache(before,after,downloads,spec):
+    for coord,types in before.items():
+        for name,record in types.items():
+            if after.get(coord,{}).get(name)!=record:raise ValueError("Existing verified material changed")
+    for coord,files in after.items():
+        if "zip" not in files:continue # still recorded & audited as actual descriptor inputs
+        if not {"mod","ziphash"}<=set(files):raise ValueError("Cannot bind actual source module")
+        wanted=downloads.get(coord)
+        if coord==(spec["module"],spec["version"]):
+            if files["zip"]["sha256"]!=spec["sourceArchiveSha256"] or files["ziphash"]["sum"]!=spec["sourceSum"]:raise ValueError("Changed upstream")
+        elif not wanted or files["zip"]["sha256"]!=wanted["archiveSha256"] or files["mod"]["sha256"]!=wanted["goModSha256"] or files["ziphash"]["sum"]!=wanted["Sum"]:
+            raise ValueError("Observed extra compiler/test archive not authenticated in the actual graph")
+    if not set(downloads)<=set(after):raise ValueError("Actual download artifacts missing")

@@ -14,7 +14,7 @@ import hashlib
 
 from stage_archive import export
 from toxiproxy_provenance import (
-    REF, SPEC, actual_packages, linked, sha, tool_modules, verified_downloads,
+    REF, SPEC, actual_packages, bind_cache, linked, module_cache, sha, tool_modules, verified_downloads,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -113,8 +113,8 @@ def main():
          "GOROOT":str(gohome),"GOTOOLCHAIN":"local","GOPATH":str(work/"gopath"),"GOCACHE":str(work/"gocache"),
          "GOPROXY":"https://proxy.golang.org","GOSUMDB":"sum.golang.org","GONOPROXY":"","GONOSUMDB":"",
          "GOPRIVATE":"","GOVCS":"*:off","CGO_ENABLED":"0","GOOS":"linux","GOARCH":"amd64","GOAMD64":"v1","GOBIN":str(work/"bin")}
-    def run(args,cwd=work,timeout=300):
-        return subprocess.check_output(args,cwd=cwd,env=env,text=True,timeout=timeout)
+    def run(args,cwd=work,timeout=300,process_env=env):
+        return subprocess.check_output(args,cwd=cwd,env=process_env,text=True,timeout=timeout)
     if run([go,"version"]).strip()!=("go version "+spec["tool"]["version"]+" linux/amd64"):raise ValueError("Wrong compiler")
     rec=json.loads(run([go,"mod","download","-json",spec["module"]+"@"+spec["version"]]))
     src,root_meta=source_proof(spec,rec)
@@ -122,17 +122,14 @@ def main():
     write(reports/"source.json",root_meta)
     downloads=verified_downloads(run([go,"mod","download","-json","all"],src),spec)
     run([go,"mod","verify"],src)
-    packages=actual_packages(run([go,"list","-mod=readonly","-deps","-test","-json","./..."],src),downloads,spec)
+    compile_graph=actual_packages(run([go,"list","-mod=readonly","-deps","-json",*[x["package"] for x in spec["binary"].values()]],src),downloads,spec)
     vendors=tool_modules(gohome)
-    coords=set(downloads)|vendors|{(spec["module"],spec["version"]),("stdlib",spec["tool"]["version"][2:])}
-    write(reports/"build-inputs.json",{"source":args.source,"distribution":spec["tool"],"toolVendors":sorted(vendors),"packages":packages,
-                                       "downloads":[{"module":list(k),**v} for k,v in sorted(downloads.items())]})
-    write(reports/"build-inputs.cdx.json",{"bomFormat":"CycloneDX","specVersion":"1.6","version":1,
-         "metadata":{"component":{"type":"application","name":"B2-test-proxy-build","version":args.source}},
-         "components":[{"type":"library","name":k,"version":v,"purl":"pkg:golang/"+k+"@"+v} for k,v in sorted(coords)]})
-    # Run all upstream tests, fail on a nonzero status; only sanitized package/counts leave this runner.
     cc=Path("/usr/bin/gcc").resolve(strict=True)
     race_env=dict(env,CGO_ENABLED="1",CC=str(cc))
+    race_graph=actual_packages(run([go,"list","-mod=readonly","-race","-deps","-test","-json","./..."],src,process_env=race_env),downloads,spec)
+    cache=work/"gopath/pkg/mod/cache/download"
+    before=module_cache(cache)
+    # Execute the original Makefile unit/race contract; CI still exercises real application disruption separately.
     race_tools={"compilerSha256":sha(cc),"compilerVersion":run([str(cc),"--version"]).splitlines()[0],
                 "compilerPackage":run(["dpkg-query","-S",str(cc)]).strip()}
     proc=subprocess.run([go,"test","-mod=readonly","-race","-timeout","1m","-json","-count=1","./..."],cwd=src,env=race_env,stdout=subprocess.PIPE,text=True,timeout=600)
@@ -161,6 +158,16 @@ def main():
         leaves[name]=sha(exe);shutil.copy2(exe,ctx/name)
         check=subprocess.run([str(exe),"-version" if name=="toxiproxy" else "--version"],env=env,cwd=work,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=10)
         if check.returncode or spec["version"][1:] not in check.stdout:raise ValueError("Actual helper version did not match")
+    after=module_cache(cache);bind_cache(before,after,downloads,spec)
+    raw_cache=lambda data:[{"module":list(k),"files":v} for k,v in sorted(data.items())]
+    write(reports/"build-inputs.json",{"source":args.source,"distribution":spec["tool"],"toolVendors":sorted(vendors),
+           "normalCompilePackages":compile_graph,"raceTestPackages":race_graph,
+           "cacheBeforeTestsAndInstalls":raw_cache(before),"cacheAfterTestsAndInstalls":raw_cache(after),
+           "downloads":[{"module":list(k),**v} for k,v in sorted(downloads.items())]})
+    coords=set(after)|set(downloads)|vendors|{(spec["module"],spec["version"]),("stdlib",spec["tool"]["version"][2:])}
+    write(reports/"build-inputs.cdx.json",{"bomFormat":"CycloneDX","specVersion":"1.6","version":1,
+           "metadata":{"component":{"type":"application","name":"B2-test-proxy-build","version":args.source}},
+           "components":[{"type":"library","name":k,"version":v,"purl":"pkg:golang/"+k+"@"+v} for k,v in sorted(coords)]})
     leaves["licenses/toxiproxy-LICENSE"]=spec["licenseSha256"];shutil.copyfile(src/"LICENSE",ctx/"LICENSE")
     subprocess.run(["docker","build","--pull=false","--network=none","--platform=linux/amd64","--file",str(RECIPE),"--tag",REF,"--iidfile",str(work/"iid"),str(ctx)],check=True,timeout=180)
     config=(work/"iid").read_text().strip()
