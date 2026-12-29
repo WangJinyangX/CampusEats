@@ -1,0 +1,32 @@
+# The dated raw responses are part of candidate evidence; a missing/partial service result fails closed.
+param([Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$Revision)
+$ErrorActionPreference = 'Stop'
+$root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+if ((& git -C $root rev-parse HEAD) -cne $Revision) { throw 'Dependency evidence must match this checkout.' }
+$out = Join-Path $root '.local/security/resolved'
+$bom = Join-Path $out 'maven.cdx.json'
+if (Test-Path -LiteralPath $bom) { throw 'Refusing to overwrite an existing dated resolution.' }
+[void][IO.Directory]::CreateDirectory($out)
+Push-Location $root
+try {
+  & python3 scripts/verification/actual_maven_inputs.py --repo .local/ci-build-inputs/repository --log .local/security/resolved/real-maven-verify.log --bom $bom --receipt (Join-Path $out 'maven-executed-goals.json') --sha $Revision
+  if ($LASTEXITCODE -ne 0) { throw 'Could not prove every active Maven goal and actual resolved artifact.' }
+  $gate = $false
+  foreach ($app in 'admin','client') {
+    $prefix = "frontend/$app"
+    $sbom = Join-Path $out "$app-installed.cdx.json"
+    & npm sbom --prefix $prefix --sbom-format=cyclonedx --include=dev --include=optional > $sbom
+    if ($LASTEXITCODE -ne 0) { throw 'Installed npm inventory is incomplete.' }
+    $data = Get-Content -LiteralPath $sbom -Raw | ConvertFrom-Json
+    if ($data.bomFormat -cne 'CycloneDX' -or !@($data.components | Where-Object { $_.purl -like 'pkg:npm/*' }).Count) { throw 'Missing npm components.' }
+    $audit = Join-Path $out "$app-advisories.json"
+    & npm audit --prefix $prefix --include=dev --include=optional --registry=https://registry.npmjs.org --json > $audit
+    $ex = $LASTEXITCODE
+    $v = Get-Content -LiteralPath $audit -Raw | ConvertFrom-Json
+    if ($null -eq $v.metadata.vulnerabilities.total -or $v.error) { throw 'npm audit coverage is unknown.' }
+    if ($ex -ne 0 -or $v.metadata.vulnerabilities.total -ne 0) { $gate=$true }
+  }
+  & python3 scripts/verification/audit_maven_advisories.py $bom (Join-Path $out 'maven-advisories')
+  if ($LASTEXITCODE -ne 0) { $gate=$true }
+  if ($gate) { throw 'One or more known-advisory checks reported findings or incomplete coverage.' }
+} finally { Pop-Location }

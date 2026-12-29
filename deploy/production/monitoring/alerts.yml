@@ -21,6 +21,14 @@ groups:
         for: 1m
         labels: { severity: critical }
         annotations: { summary: 'Refund task requires intervention' }
+      # Both replicas sample the same database; counters of local work may be summed, queue states may not.
+      - record: campus:outbox_events:shared
+        expr: max by (job, cluster, phase) (campus_outbox_events and on (job, cluster, instance) (campus_metrics_valid == 1))
+      - alert: CampusEatsOutboxTerminalFailure
+        expr: campus:outbox_events:shared{phase="failed"} > 0
+        for: 1m
+        labels: { severity: warning }
+        annotations: { summary: 'Outbox retries exhausted; inspect before manual retry' }
       - alert: CampusEatsOutboxStalled
         expr: max(campus_outbox_oldest_wait_seconds) > 120
         for: 2m

@@ -1,0 +1,185 @@
+# Audit the immutable original parents and the exact intermediate objects linked by Bake.
+# The final runtime/JAR gates remain independent. A partial run is never accepted as clean.
+param(
+  [Parameter(Mandatory)][ValidateSet('Parents','Stages','Helpers')][string]$Scope,
+  [Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$Revision,
+  [string]$TrivyExecutable = ''
+)
+$ErrorActionPreference = 'Stop'
+$root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+. (Join-Path $PSScriptRoot 'secure-files.ps1')
+. (Join-Path $PSScriptRoot 'lib/tool-download.ps1')
+. (Join-Path $PSScriptRoot 'lib/pinned-trivy.ps1')
+. (Join-Path $PSScriptRoot 'lib/vulnerability-gate.ps1')
+if ((& git -C $root rev-parse HEAD) -cne $Revision) { throw 'The revision is not this checkout.' }
+$scanner = Get-PinnedProjectTrivy $root $TrivyExecutable
+$work = Join-Path $root '.local/build-inputs'
+$reportRoot = Join-Path $root '.local/security/stages'
+$out = Join-Path $reportRoot $Scope.ToLowerInvariant()
+if (Test-Path -LiteralPath $out) { throw 'Never overwrite an earlier set of stage reports.' }
+[void][IO.Directory]::CreateDirectory($out)
+$cache = Join-Path $root '.local/trivy-cache'
+$recipes = [ordered]@{server='campuseats-server/Dockerfile';web='deploy/docker/web.Dockerfile';
+                     mysql='deploy/docker/mysql.Dockerfile';redis='deploy/docker/redis.Dockerfile'}
+$results = [Collections.Generic.List[object]]::new()
+$dbHashes = @{}
+function Invoke-InputScan([string]$Name, [string]$Kind, [array]$Source, [hashtable]$Identity, [string]$ExpectedClass='os-pkgs') {
+  $report = Join-Path $out "$Name.json"
+  $log = Join-Path $out "$Name.log"
+  $entry = [ordered]@{name=$Name; sourceRevision=$Revision; scanner='Trivy 0.76.0'; identity=$Identity;
+    started=[DateTimeOffset]::UtcNow.ToString('o'); finished=$null; status='incomplete'; reason=$null}
+  try {
+    & $scanner $Kind --cache-dir $cache --timeout 12m --no-progress --scanners vuln,license --pkg-types os,library --list-all-pkgs --format json --output $report @Source *> $log
+    if ($LASTEXITCODE -ne 0) { throw 'Scanner execution or database acquisition failed.' }
+    $data = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
+    if ($Kind -ceq 'image') {
+      $wanted = if ($Identity.ContainsKey('config')) { $Identity.config } else { $Identity.inputConfig }
+      if ($wanted -cnotmatch '^sha256:[0-9a-f]{64}$' -or $data.Metadata.ImageID -cne $wanted) { throw 'Scan report image ID differs from the actual recorded input.' }
+    }
+    if ($ExpectedClass -ceq 'lang-pkgs') {
+      $go=@($data.Results | Where-Object { $_.Class -ceq 'lang-pkgs' -and $_.Type -ceq 'gobinary' })
+      if (!$go.Count -or !@($go | ForEach-Object { $_.Packages } | Where-Object { $_.Name -and $_.Version }).Count) { throw 'The real Go helper executable or its linked module inventory is missing.' }
+      if ($data.Metadata.OS.Family -and !@($data.Results | Where-Object { $_.Class -ceq 'os-pkgs' -and $_.Packages.Count }).Count) { throw 'Recognized OS does not have a package inventory.' }
+    }
+    $dbMeta = Join-Path $cache 'db/metadata.json'
+    if (!(Test-Path -LiteralPath $dbMeta)) { throw 'Scanner DB date missing.' }
+    $meta = Get-Content -LiteralPath $dbMeta -Raw | ConvertFrom-Json
+    if (!$meta.UpdatedAt) { throw 'Scanner DB version not recorded.' }
+    $database = Join-Path $cache 'db/trivy.db'
+    if (!(Test-Path -LiteralPath $database -PathType Leaf)) { throw 'Missing scanner database bytes.' }
+    # Retain material identity once per distinct content timestamp/length in this process.
+    $item=Get-Item -LiteralPath $database
+    $key=$item.FullName+'|'+$item.Length+'|'+$item.LastWriteTimeUtc.Ticks
+    if (!$dbHashes.ContainsKey($key)) { $dbHashes[$key]=(Get-FileHash -LiteralPath $database -Algorithm SHA256).Hash }
+    $entry.databaseSha256=$dbHashes[$key]
+    $entry.databaseUpdatedAt = $meta.UpdatedAt
+    $javaDatabase=Join-Path $cache 'java-db/trivy-java.db'
+    $javaMeta=Join-Path $cache 'java-db/metadata.json'
+    if ((Test-Path -LiteralPath $javaDatabase) -or (Test-Path -LiteralPath $javaMeta)) {
+      $item=Get-Item -LiteralPath $javaDatabase -ErrorAction Stop
+      $j=get-content -LiteralPath $javaMeta -Raw -ErrorAction Stop|ConvertFrom-Json
+      if(!$j.UpdatedAt){throw 'Java advisory index date absent'}
+      $key=$item.FullName+'|'+$item.Length+'|'+$item.LastWriteTimeUtc.Ticks
+      if(!$dbHashes.ContainsKey($key)){ $dbHashes[$key]=(Get-FileHash -LiteralPath $javaDatabase -Algorithm SHA256).Hash }
+      $entry.javaArtifactDatabase=@{sha256=$dbHashes[$key];metadataSha256=(Get-FileHash $javaMeta -Algorithm SHA256).Hash;updatedAt=$j.UpdatedAt}
+    }
+    $entry.databaseMetadataSha256 = (Get-FileHash -LiteralPath $dbMeta -Algorithm SHA256).Hash
+    & $scanner convert --format cyclonedx --output (Join-Path $out "$Name.cdx.json") $report *>> $log
+    if ($LASTEXITCODE -ne 0) { throw 'Could not derive a component inventory.' }
+    $gate = Test-VulnerabilityGate -Report $report -Gate (Join-Path $out "$Name-findings.json") -ExpectedClass $ExpectedClass
+    if ($gate -ne 0) { $entry.status='findings'; throw 'Open findings require remediation and a matching re-scan.' }
+    $entry.status = 'passed'
+  } catch {
+    $entry.reason = $_.Exception.Message
+  } finally {
+    $entry.finished = [DateTimeOffset]::UtcNow.ToString('o')
+    $results.Add($entry)
+  }
+}
+
+Push-Location $root
+try {
+  if ($Scope -eq 'Helpers') {
+    $fixtures=Get-Content -LiteralPath (Join-Path $root '.local/security/resolved/actual-fixture-identities.json') -Raw|ConvertFrom-Json
+    if($fixtures.source -cne $Revision -or $fixtures.errors.Count -ne 0 -or !$fixtures.instances.Count){throw 'Actual CI test container capture is incomplete.'}
+    $i=0
+    foreach($batch in @($fixtures.instances|Group-Object config)){
+      $items=@($batch.Group);$ref=$items[0].requested;$config=$batch.Name
+      if($config -cnotmatch '^sha256:[a-f0-9]{64}$' -or $items[0].platform -cne 'linux/amd64'){throw 'Unsupported test image platform/config.'}
+      $class=if($ref -like 'testcontainers/ryuk:*' -or $ref -like 'ghcr.io/shopify/toxiproxy@*'){'lang-pkgs'}else{'os-pkgs'}
+      $identity=@{config=$config;requested=$ref;platform=$items[0].platform;registryRefs=$items[0].registryRefs;uses=$items.Count}
+      Invoke-InputScan "fixture-$i" image @('--image-src','docker',$config) $identity $class
+      $i++
+    }
+    # Only a pinned reference qualifies; this is the exact helper that just ran the rules.
+    $compose=Get-Content -LiteralPath (Join-Path $root 'deploy/compose/compose.production.yaml') -Raw
+    $prom=[regex]::Match($compose,'\$\{PROMETHEUS_IMAGE:-([^}]+)\}').Groups[1].Value
+    if($prom -cnotmatch '@sha256:[a-f0-9]{64}$'){throw 'Prometheus must be pinned.'}
+    $cfg=(& docker image inspect --format '{{.Id}}' $prom) -join ''
+    if($LASTEXITCODE -ne 0 -or $cfg -cnotmatch '^sha256:[a-f0-9]{64}$'){throw 'The actual Prometheus test image could not be found.'}
+    Invoke-InputScan 'prometheus-rules' image @('--image-src','docker',$cfg) @{config=$cfg;requested=$prom;platform='linux/amd64'} 'lang-pkgs'
+  } elseif ($Scope -eq 'Parents') {
+    foreach ($component in $recipes.Keys) {
+      $path = $recipes[$component]
+      $recipeHash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+      $i = 0
+      foreach ($line in (Get-Content -LiteralPath $path | Where-Object { $_ -match '(?i)^\s*FROM\s+' })) {
+        if ($line -match '(?i)^\s*FROM\s+scratch(?:\s+AS\s+[\w-]+)?\s*$') { continue }
+        if ($line -cnotmatch '^FROM\s+([^\s]+@sha256:[a-f0-9]{64})(?:\s+AS\s+[\w-]+)?\s*$') {
+          throw "Unreviewed input in ${path}: name an immutable parent or document a linked stage."
+        }
+        $ref = $Matches[1]
+        $raw = (& docker buildx imagetools inspect --raw $ref) -join "`n"
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot resolve pinned registry parent.' }
+        $descriptor = $raw | ConvertFrom-Json
+        $child = $ref
+        if ($descriptor.manifests) {
+          $linux = @($descriptor.manifests | Where-Object { $_.platform.os -ceq 'linux' -and $_.platform.architecture -ceq 'amd64' })
+          if ($linux.Count -ne 1 -or $linux[0].digest -cnotmatch '^sha256:[a-f0-9]{64}$') { throw 'No unique target platform.' }
+          $child = ($ref -split '@')[0]+'@'+$linux[0].digest
+          $raw = (& docker buildx imagetools inspect --raw $child) -join "`n"
+          if ($LASTEXITCODE -ne 0) { throw 'No target manifest.' }
+          $descriptor = $raw | ConvertFrom-Json
+        }
+        if ($descriptor.config.digest -cnotmatch '^sha256:[a-f0-9]{64}$') { throw 'Missing parent config.' }
+        $identity = @{parent=$ref; manifest=$child; config=$descriptor.config.digest; platform='linux/amd64'; recipeSha256=$recipeHash}
+        Invoke-InputScan "$component-parent-$i" image @('--image-src','remote','--platform','linux/amd64',$child) $identity
+        $i++
+      }
+      if ($i -eq 0) { throw "No original parents recorded for $component." }
+    }
+  } else {
+    $rows = @(Get-Content -LiteralPath (Join-Path $reportRoot 'candidate-inputs.json') -Raw | ConvertFrom-Json)
+    if ($rows.Count -ne $recipes.Count) { throw 'The same-build receipt is incomplete.' }
+    foreach ($name in $recipes.Keys) {
+      $matches = @($rows | Where-Object { $_.service -ceq $name }); $row = $matches[0]
+      $archive = Join-Path $work "$name.tar"
+      if ($matches.Count -ne 1 -or $row.source -cne $Revision -or $row.platform -cne 'linux/amd64' -or
+          $row.recipeSha256 -cne (Get-FileHash -LiteralPath $recipes[$name] -Algorithm SHA256).Hash -or
+          $row.archiveSha256 -cne (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash) { throw 'Export identity mismatch.' }
+      $params = @($archive, $row.inputConfig, '--output', (Join-Path $out "$name-inventory.json"))
+      if ($name -ceq 'mysql') { $params += @('--rpm-recipe', $recipes.mysql, '--rpm-dir', (Join-Path $work 'scratch-rpms')) }
+      & python3 scripts/verification/stage_archive.py @params
+      if ($LASTEXITCODE -ne 0) { throw 'Invalid archive platform, config, or RPM bytes.' }
+      $id = @{stage=$row.stage; inputConfig=$row.inputConfig; archiveSha256=$row.archiveSha256; finalConfig=$row.finalConfig}
+      if ($name -ne 'mysql') {
+        & python3 scripts/verification/verify_stage_copies.py $name $archive $row.inputConfig $row.finalConfig $out
+        if ($LASTEXITCODE -ne 0) { throw 'Could not bind actual copied bytes and required build ledgers.' }
+        Invoke-InputScan $name image @('--input',$archive) $id
+        if ($name -ceq 'server') {
+          $bom = Join-Path $out 'baked-server-full.cdx.json'
+          & python3 scripts/verification/actual_maven_inputs.py --repo (Join-Path $work 'baked-server-resolver') --log (Join-Path $out 'baked-server-package.log') --bom $bom --receipt (Join-Path $out 'baked-server-goals.json') --sha $Revision
+          if ($LASTEXITCODE -ne 0) { throw 'Baked Maven component inventory is incomplete.' }
+          & python3 scripts/verification/audit_maven_advisories.py $bom (Join-Path $out 'baked-server-advisories')
+          if ($LASTEXITCODE -ne 0) { throw 'Maven stage has findings or an incomplete original.' }
+        } elseif ($name -ceq 'web') {
+          foreach ($app in 'admin','client') {
+            $bom=Join-Path $out "baked-web-$app-installed.cdx.json"
+            $doc=Get-Content -LiteralPath $bom -Raw | ConvertFrom-Json
+            if ($doc.bomFormat -cne 'CycloneDX' -or !@($doc.components | Where-Object { $_.purl -like 'pkg:npm/*' }).Count) { throw 'Missing actual installed npm component inventory.' }
+            & $scanner sbom --cache-dir $cache --timeout 10m --no-progress --scanners vuln --format json --output (Join-Path $out "baked-web-$app-advisories.json") $bom
+            if ($LASTEXITCODE -ne 0) { throw 'Installed platform SBOM scan did not finish.' }
+            $gate = Test-VulnerabilityGate -Report (Join-Path $out "baked-web-$app-advisories.json") -Gate (Join-Path $out "baked-web-$app-findings.json") -ExpectedClass 'lang-pkgs'
+            if ($gate -ne 0) { throw 'Installed platform dependencies have findings or incomplete evidence.' }
+          }
+        }
+        continue
+      }
+      # Scratch has no OS DB: query the actual RPM bytes with the exact final Oracle RPM tools,
+      # then scan a minimal advisory root for these inputs, separate from the final image scan.
+      $installed = Join-Path $work 'rpm-input-root'
+      [void][IO.Directory]::CreateDirectory($installed)
+      $rpms = Join-Path $work 'scratch-rpms'
+      $shell = 'set -eu; rpm --checksig /inputs/*.rpm; mkdir -p /out/etc /out/var/lib/rpm; cp -L /etc/os-release /out/etc/os-release; rpm --dbpath /out/var/lib/rpm --initdb; for key in /etc/pki/rpm-gpg/RPM-GPG-KEY*; do if test -f "$key"; then rpm --dbpath /out/var/lib/rpm --import "$key"; fi; done; rpm --dbpath /out/var/lib/rpm -i --justdb --noscripts --notriggers --nodeps /inputs/*.rpm; rpm --dbpath /out/var/lib/rpm -qa --qf "%{NAME} %{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n"'
+      & docker run --rm --network none --read-only --tmpfs /tmp --label campuseats.purpose=inspect-scratch-rpms --user 0 --mount "type=bind,src=$installed,dst=/out" --mount "type=bind,src=$rpms,dst=/inputs,readonly" --entrypoint /bin/sh $row.finalConfig -c $shell *> (Join-Path $out 'mysql-rpm-query.txt')
+      if ($LASTEXITCODE -ne 0) { throw 'The actual RPM inventory/signature check failed.' }
+      Invoke-InputScan 'mysql' rootfs @($installed) $id
+    }
+  }
+} finally {
+  $results.ToArray() | ConvertTo-Json -AsArray -Depth 8 | Set-Content -LiteralPath (Join-Path $out 'summary.json') -Encoding utf8
+  Pop-Location
+}
+if (!$results.Count -or @($results | Where-Object status -ne 'passed').Count) {
+  throw "$Scope inputs have findings or incomplete evidence; retain every original report."
+}

@@ -22,6 +22,7 @@ public class TaskRunner {
   private final TransactionTemplate tx;
   private final Audit audit;
   private final OrderEvents events;
+  private final io.micrometer.core.instrument.MeterRegistry meters;
 
   public TaskRunner(
       Db db,
@@ -32,7 +33,9 @@ public class TaskRunner {
       MenuCache cache,
       PlatformTransactionManager manager,
       Audit audit,
-      OrderEvents events) {
+      OrderEvents events,
+      io.micrometer.core.instrument.MeterRegistry meters) {
+    this.meters = meters;
     this.events = events;
     this.db = db;
     this.clock = clock;
@@ -103,8 +106,12 @@ public class TaskRunner {
   public boolean runEvent(java.util.function.BiConsumer<Exception, Object> onFailure) {
     var task = claim("outbox_event");
     if (task == null) return false;
+    String action = "CACHE_INVALIDATE".equals(task.get("event_type")) ? "cache" : "publish";
+    String outcome = "unknown";
+    String reason = "none";
+    var sample = io.micrometer.core.instrument.Timer.start(meters);
     try {
-      if (task.get("event_type").equals("CACHE_INVALIDATE"))
+      if (action.equals("cache"))
         cache.retry(json.map(String.valueOf(task.get("payload"))).get("key").toString());
       else
         // Local sender acceptance is best effort, not a client delivery acknowledgement.
@@ -115,15 +122,19 @@ public class TaskRunner {
                     task.get("id").toString(),
                     "event",
                     json.map(String.valueOf(task.get("payload"))))));
-      db.update(
+      int updated = db.update(
           "UPDATE outbox_event SET"
               + " state='SUCCEEDED',lease_until=NULL,lease_token=NULL,last_error=NULL WHERE id=?"
               + " AND state='PROCESSING' AND lease_token=?",
           task.get("id"),
           task.get("lease_token"));
+      outcome = updated == 1 ? "accepted" : "lease_lost";
     } catch (Exception ex) {
+      reason = ex instanceof com.campuseats.common.BusinessException ? "business" : "execution";
       onFailure.accept(ex, task.get("id"));
-      failure("outbox_event", task, ex);
+      outcome = failure("outbox_event", task, ex);
+    } finally {
+      sample.stop(meters.timer("campus.outbox.attempt", "action", action, "outcome", outcome, "reason", reason));
     }
     return true;
   }
@@ -154,10 +165,10 @@ public class TaskRunner {
         });
   }
 
-  private void failure(String table, Map<String, Object> task, Exception ex) {
+  private String failure(String table, Map<String, Object> task, Exception ex) {
     int attempts = Db.integer(task, "attempts") + 1;
     String error = ex instanceof com.campuseats.common.BusinessException b ? b.code() : "DELIVERY_FAILED";
-    db.update(
+    int updated = db.update(
         "UPDATE "
             + table
             + " SET state=?,attempts=?,next_attempt_at=?,lease_until=NULL,lease_token=NULL,last_error=?"
@@ -168,6 +179,7 @@ public class TaskRunner {
         error,
         task.get("id"),
         task.get("lease_token"));
+    return updated != 1 ? "lease_lost" : attempts >= 5 ? "terminal" : "backoff";
   }
 
   public List<Map<String, Object>> tasks(String type) {

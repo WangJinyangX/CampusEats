@@ -10,6 +10,11 @@ RUN --mount=type=cache,target=/root/.npm cd frontend/admin \
 RUN --mount=type=cache,target=/root/.npm cd frontend/client \
     && npm ci --no-audit --no-fund --prefer-offline \
       --maxsockets=5 --fetch-retries=2 --fetch-timeout=120000 --include=optional
+# Record Linux build-time development/optional dependencies before compiling, not only the final static files.
+RUN mkdir -p /workspace/build-evidence && \
+    npm sbom --prefix frontend/admin --sbom-format=cyclonedx --include=dev --include=optional > /workspace/build-evidence/admin-installed.cdx.json && \
+    npm sbom --prefix frontend/client --sbom-format=cyclonedx --include=dev --include=optional > /workspace/build-evidence/client-installed.cdx.json && \
+    node --version > /workspace/build-evidence/node-version.txt && npm --version > /workspace/build-evidence/npm-version.txt
 COPY frontend/contracts frontend/contracts
 COPY frontend/admin frontend/admin
 COPY frontend/client frontend/client

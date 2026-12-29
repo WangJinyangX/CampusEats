@@ -9,9 +9,14 @@ COPY campuseats-server/pom.xml campuseats-server/pom.xml
 COPY campuseats-common/src campuseats-common/src
 COPY campuseats-api/src campuseats-api/src
 COPY campuseats-server/src/main campuseats-server/src/main
-RUN --mount=type=cache,target=/root/.m2 \
+# Isolate the repository of the real package operation. Never resolve optional goals
+# merely to scan the builder: that would add code the candidate did not need.
+RUN mkdir -p /workspace/build-evidence && test ! -e /workspace/build-evidence/repository && \
     mvn -s /workspace/maven-settings.xml -Dmaven.mirror.url=$MAVEN_MIRROR_URL -U -B -ntp \
-      -Dmaven.test.skip=true -Dmaven.wagon.http.retryHandler.count=3 package
+      -Dmaven.repo.local=/workspace/build-evidence/repository -Dmaven.test.skip=true \
+      -Dmaven.wagon.http.retryHandler.count=3 package > /workspace/build-evidence/package.log 2>&1 \
+      || { cat /workspace/build-evidence/package.log; exit 1; }
+RUN mvn -o -B -ntp -version > /workspace/build-evidence/maven-version.txt
 RUN cd /workspace/campuseats-server/target && test -s bom.json && \
     sha256sum campuseats-server.jar bom.json | \
     sed 's/campuseats-server.jar/app.jar/; s/bom.json/sbom.cdx.json/' > runtime-manifest.sha256

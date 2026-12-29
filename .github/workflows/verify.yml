@@ -92,13 +92,22 @@ jobs:
       - name: Verify bounded pinned-tool HTTP downloads
         shell: pwsh
         run: ./scripts/tests/test-tool-download.ps1
-      - run: mvn -B -ntp --show-version clean verify
+      - name: Run the real clean/verify lifecycle with a dedicated previously empty resolver
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -e .local/ci-build-inputs
+          mkdir -p .local/ci-build-inputs .local/security/resolved
+          mvn -B -ntp --show-version "-Dmaven.repo.local=$PWD/.local/ci-build-inputs/repository" clean verify 2>&1 | python3 -u scripts/verification/fixture_identity.py .local/security/resolved/actual-fixture-identities.json | tee .local/security/resolved/real-maven-verify.log
       - name: Verify stable runtime artifact names
         run: test -s campuseats-server/target/campuseats-server.jar && test -s campuseats-server/target/bom.json
       - name: Verify shared cursor lifecycle
         run: node --test frontend/contracts/paged-list.test.mjs
       - run: npm ci --prefix frontend/admin && npm run test:toolchain --prefix frontend/admin && npm run build --prefix frontend/admin
       - run: npm ci --prefix frontend/client --include=optional && npm run test:toolchain --prefix frontend/client && npm run typecheck --prefix frontend/client && npm run build:h5 --prefix frontend/client && npm run build:mp-weixin --prefix frontend/client
+      - name: Audit actual installed npm trees and resolved Maven application and plugin inputs
+        shell: pwsh
+        run: ./scripts/audit-resolved-inputs.ps1 -Revision $env:GITHUB_SHA
       - name: Verify demo images on both development servers
         run: node --test scripts/verification/demo-images.test.mjs
       - name: Check generated API types
@@ -113,10 +122,19 @@ jobs:
       - name: Verify isolated target and performance fixture boundaries
         run: node --test scripts/verification/isolated-target.test.mjs scripts/performance/prepare-performance.test.mjs scripts/performance/measure-performance.test.mjs
       - name: Verify matching source inventory and checksum gates
-        run: python3 -m unittest discover -s scripts/tests -p test_image_sources.py
+        run: |
+          python3 -B -m unittest discover -s scripts/tests -p test_image_sources.py
+          python3 -B -m unittest discover -s scripts/tests -p test_stage_archive.py
+          python3 -B -m unittest discover -s scripts/tests -p test_stage_copies.py
+          python3 -B -m unittest discover -s scripts/tests -p test_fixture_identity.py
+          python3 -B -m unittest discover -s scripts/tests -p test_maven_build_inventory.py
+          python3 -B -m unittest discover -s scripts/tests -p test_actual_maven_inputs.py
+          python3 -B -m unittest discover -s scripts/tests -p test_sealed_build_reports.py
       - name: Verify Prometheus alert rules
         shell: pwsh
-        run: ./scripts/tests/test-prometheus-rules.ps1
+        run: |
+          ./scripts/tests/test-prometheus-rules.ps1
+          ./scripts/scan-build-inputs.ps1 -Scope Helpers -Revision $env:GITHUB_SHA
       - name: Start source-built demo
         shell: pwsh
         run: |
@@ -140,7 +158,7 @@ jobs:
           ./scripts/tests/test-docker-context.ps1
           if (Test-Path -LiteralPath .env) { throw 'Expected a clean CI workspace.' }
           (Get-Content .env.example -Raw).Replace('18083','18183') | Set-Content .env -NoNewline
-          ./scripts/start.ps1 -SkipVerify
+          ./scripts/start.ps1 -SkipVerify -CaptureCandidateInputs
           'BASE_URL=http://127.0.0.1:18183' >> $env:GITHUB_ENV
       - name: Verify static resources through the production Nginx template
         shell: pwsh
@@ -262,6 +280,22 @@ jobs:
           path: .local/release-bundle/
           if-no-files-found: error
           retention-days: 7
+      - name: Seal original dependency/stage evidence for the reviewed project recipient
+        id: seal-originals
+        if: always()
+        shell: bash
+        env:
+          PREVIOUS_STATUS: ${{ job.status }}
+        run: |
+          python3 -B scripts/verification/sealed_build_reports.py seal --source "$GITHUB_SHA" --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --state "$PREVIOUS_STATUS" --reports .local/security --out "$RUNNER_TEMP/campuseats-sealed-inputs"
+      - name: Transfer ciphertext and receipt only
+        if: always() && steps.seal-originals.outcome == 'success'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: sealed-build-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/campuseats-sealed-inputs/
+          if-no-files-found: error
+          retention-days: 7
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
@@ -277,4 +311,6 @@ jobs:
             .local/backups/ci-restore/restore-check.txt
             .local/security/
             !.local/security/mysql-patch-sources/*.src.rpm
+            !.local/security/stages/**
+            !.local/security/resolved/**
           retention-days: 7

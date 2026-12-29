@@ -10,48 +10,9 @@ $taskRoot = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'lib/tool-download.ps1')
 $outputRoot = [IO.Path]::GetFullPath($OutputDirectory, $taskRoot)
 [void][IO.Directory]::CreateDirectory($outputRoot)
+. (Join-Path $PSScriptRoot 'lib/pinned-trivy.ps1')
 $version = '0.76.0'
-if (!$TrivyExecutable) {
-  if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne [Runtime.InteropServices.Architecture]::X64) {
-    throw 'Pinned Trivy bootstrap supports x64 Windows/Linux only; provide a verified executable on other platforms.'
-  }
-  $tools = Join-Path $taskRoot ('.local/tools/trivy/' + $version + $(if ($IsWindows) {
-        '-windows'
-      } else {
-        '-linux'
-      }))
-  [void][IO.Directory]::CreateDirectory($tools)
-  $asset = if ($IsWindows) {
-    "trivy_${version}_windows-64bit.zip"
-  } elseif ($IsLinux) {
-    "trivy_${version}_Linux-64bit.tar.gz"
-  } else {
-    throw 'Provide a verified Trivy executable on this platform.'
-  }
-  $expected = if ($IsWindows) {
-    '7b4762a5a5326cb4b83dfd2bb5d9aaf15a1ed867c75cad7dd8b38840a28e7be6'
-  } else {
-    'e24b1c51293c1b15e4ba8d45bbc7891ba053f90278ec2698f3562c993e145fe7'
-  }
-  $archive = Join-Path $tools $asset
-  # Always verify the pinned archive before extracting, including cached installations.
-  Receive-PinnedToolArchive -Uri "https://github.com/aquasecurity/trivy/releases/download/v$version/${asset}?download=1" -Path $archive -ExpectedSha256 $expected
-  if ($IsWindows) {
-    Expand-Archive -LiteralPath $archive -DestinationPath $tools -Force
-    $TrivyExecutable = Join-Path $tools 'trivy.exe'
-  }
-  else {
-    & tar -xzf $archive -C $tools trivy
-    if ($LASTEXITCODE -ne 0) {
-      throw 'Cannot extract pinned Trivy.'
-    }
-    $TrivyExecutable = Join-Path $tools 'trivy'
-  }
-}
-$detected = & $TrivyExecutable --version 2>&1
-if ($LASTEXITCODE -ne 0 -or ($detected -join "`n") -notmatch ('(?m)^Version:\s*' + [regex]::Escape($version) + '\s*$')) {
-  throw 'The scanner must be the pinned Trivy version.'
-}
+$TrivyExecutable = Get-PinnedProjectTrivy $taskRoot $TrivyExecutable
 $cache = Join-Path $taskRoot '.local/trivy-cache'
 function Invoke-VulnerabilityScan([string]$Kind, [string]$Target, [string]$Report, [string]$Log) {
   for ($attempt = 1; $attempt -le 2; $attempt++) {
@@ -68,34 +29,7 @@ function Invoke-VulnerabilityScan([string]$Kind, [string]$Target, [string]$Repor
   return $code
 }
 
-function Test-VulnerabilityGate([string]$Report, [string]$Gate, [string]$ExpectedClass) {
-  $data = Get-Content -LiteralPath $Report -Raw | ConvertFrom-Json
-  if ($null -eq $data.Results -or !@($data.Results | Where-Object { $_.Class -eq $ExpectedClass }).Count) {
-    throw 'Required package class is missing from the full scan report.'
-  }
-  if ($ExpectedClass -eq 'os-pkgs' -and !@($data.Results | Where-Object Class -EQ 'os-pkgs' | ForEach-Object { $_.Packages } | Where-Object { $null -ne $_ }).Count) {
-    throw 'Required OS package inventory is missing from the full scan report.'
-  }
-  $findings = @(foreach ($result in $data.Results) { foreach ($finding in @($result.Vulnerabilities)) {
-        if ($finding -and ($finding -is [string] -or !$finding.VulnerabilityID -or $finding.Severity -notin @('UNKNOWN', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL'))) {
-          throw 'Invalid vulnerability record.'
-        }
-        if ($finding) {
-          [ordered]@{target = $result.Target; class = $result.Class; type = $result.Type; id = $finding.VulnerabilityID; package = $finding.PkgName; severity = $finding.Severity; installedVersion = $finding.InstalledVersion; fixedVersion = $finding.FixedVersion }
-        }
-      }
-      # Upstream still lists all Expat releases as affected; some distribution feeds omit this CVE.
-      foreach ($package in @($result.Packages)) {
-        if ($result.Class -eq 'os-pkgs' -and $package.Name -in @('expat', 'libexpat', 'libexpat1') -and !@($result.Vulnerabilities | Where-Object VulnerabilityID -CEQ 'CVE-2025-66382').Count) {
-          [ordered]@{target = $result.Target; class = $result.Class; type = $result.Type; id = 'CVE-2025-66382'; package = $package.Name; severity = 'MEDIUM'; installedVersion = $package.Version; fixedVersion = ''; source = 'https://github.com/libexpat/libexpat/issues/1076' }
-        }
-      } })
-  [ordered]@{policy = 'All reported vulnerabilities, including unfixed, plus unresolved Expat CVE-2025-66382 inventory'; count = $findings.Count; findings = $findings } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $Gate -Encoding utf8
-  if ($findings.Count) {
-    return 1
-  }
-  return 0
-}
+. (Join-Path $PSScriptRoot 'lib/vulnerability-gate.ps1')
 
 function Export-ImageRuntimeBom([string]$ImageId, [string]$Log) {
   $containerId = $null
