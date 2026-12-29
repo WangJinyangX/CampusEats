@@ -1,0 +1,320 @@
+--- a/interfaces.go
++++ b/interfaces.go
+@@ -6,5 +6,5 @@
+-	"github.com/docker/docker/api/types"
+-	"github.com/docker/docker/api/types/container"
+-	"github.com/docker/docker/api/types/image"
+-	"github.com/docker/docker/api/types/network"
+-	"github.com/docker/docker/api/types/volume"
++	"github.com/moby/moby/api/types/container"
++	"github.com/moby/moby/api/types/image"
++	"github.com/moby/moby/api/types/network"
++	"github.com/moby/moby/api/types/volume"
++	"github.com/moby/moby/client"
+@@ -15,5 +15,5 @@
+-	ContainerList(ctx context.Context, options container.ListOptions) ([]container.Summary, error)
+-	ContainerRemove(ctx context.Context, containerID string, options container.RemoveOptions) error
+-	ImageList(ctx context.Context, options image.ListOptions) ([]image.Summary, error)
+-	ImageRemove(ctx context.Context, imageID string, options image.RemoveOptions) ([]image.DeleteResponse, error)
+-	NetworkList(ctx context.Context, options network.ListOptions) ([]network.Summary, error)
++	ContainerList(ctx context.Context, options client.ContainerListOptions) ([]container.Summary, error)
++	ContainerRemove(ctx context.Context, containerID string, options client.ContainerRemoveOptions) error
++	ImageList(ctx context.Context, options client.ImageListOptions) ([]image.Summary, error)
++	ImageRemove(ctx context.Context, imageID string, options client.ImageRemoveOptions) ([]image.DeleteResponse, error)
++	NetworkList(ctx context.Context, options client.NetworkListOptions) ([]network.Summary, error)
+@@ -21 +21 @@
+-	VolumeList(ctx context.Context, options volume.ListOptions) (volume.ListResponse, error)
++	VolumeList(ctx context.Context, options client.VolumeListOptions) (volume.ListResponse, error)
+@@ -23 +23 @@
+-	Ping(ctx context.Context) (types.Ping, error)
++	Ping(ctx context.Context) (client.PingResult, error)
+--- a/mock_test.go
++++ b/mock_test.go
+@@ -6,5 +6,5 @@
+-	"github.com/docker/docker/api/types"
+-	"github.com/docker/docker/api/types/container"
+-	"github.com/docker/docker/api/types/image"
+-	"github.com/docker/docker/api/types/network"
+-	"github.com/docker/docker/api/types/volume"
++	"github.com/moby/moby/api/types/container"
++	"github.com/moby/moby/api/types/image"
++	"github.com/moby/moby/api/types/network"
++	"github.com/moby/moby/api/types/volume"
++	"github.com/moby/moby/client"
+@@ -20 +20 @@
+-func (c *mockClient) ContainerList(ctx context.Context, options container.ListOptions) ([]container.Summary, error) {
++func (c *mockClient) ContainerList(ctx context.Context, options client.ContainerListOptions) ([]container.Summary, error) {
+@@ -25 +25 @@
+-func (c *mockClient) ContainerRemove(ctx context.Context, containerID string, options container.RemoveOptions) error {
++func (c *mockClient) ContainerRemove(ctx context.Context, containerID string, options client.ContainerRemoveOptions) error {
+@@ -30 +30 @@
+-func (c *mockClient) ImageList(ctx context.Context, options image.ListOptions) ([]image.Summary, error) {
++func (c *mockClient) ImageList(ctx context.Context, options client.ImageListOptions) ([]image.Summary, error) {
+@@ -35 +35 @@
+-func (c *mockClient) ImageRemove(ctx context.Context, imageID string, options image.RemoveOptions) ([]image.DeleteResponse, error) {
++func (c *mockClient) ImageRemove(ctx context.Context, imageID string, options client.ImageRemoveOptions) ([]image.DeleteResponse, error) {
+@@ -40 +40 @@
+-func (c *mockClient) NetworkList(ctx context.Context, options network.ListOptions) ([]network.Summary, error) {
++func (c *mockClient) NetworkList(ctx context.Context, options client.NetworkListOptions) ([]network.Summary, error) {
+@@ -50 +50 @@
+-func (c *mockClient) VolumeList(ctx context.Context, options volume.ListOptions) (volume.ListResponse, error) {
++func (c *mockClient) VolumeList(ctx context.Context, options client.VolumeListOptions) (volume.ListResponse, error) {
+@@ -60 +60 @@
+-func (c *mockClient) Ping(ctx context.Context) (types.Ping, error) {
++func (c *mockClient) Ping(ctx context.Context) (client.PingResult, error) {
+@@ -62 +62 @@
+-	return args.Get(0).(types.Ping), args.Error(1)
++	return args.Get(0).(client.PingResult), args.Error(1)
+--- a/reaper.go
++++ b/reaper.go
+@@ -5,0 +6 @@
++	"encoding/json"
+@@ -16,6 +17 @@
+-	"github.com/docker/docker/api/types/container"
+-	"github.com/docker/docker/api/types/filters"
+-	"github.com/docker/docker/api/types/image"
+-	"github.com/docker/docker/api/types/network"
+-	"github.com/docker/docker/api/types/volume"
+-	"github.com/docker/docker/client"
++	"github.com/moby/moby/client"
+@@ -30 +26 @@
+-	containerRemoveOptions = container.RemoveOptions{RemoveVolumes: true, Force: true}
++	containerRemoveOptions = client.ContainerRemoveOptions{RemoveVolumes: true, Force: true}
+@@ -33 +29 @@
+-	imageRemoveOptions = image.RemoveOptions{PruneChildren: true}
++	imageRemoveOptions = client.ImageRemoveOptions{PruneChildren: true}
+@@ -51 +47 @@
+-	filters      map[string]filters.Args
++	filters      map[string]client.Filters
+@@ -95 +91 @@
+-		filters:      make(map[string]filters.Args),
++		filters:      make(map[string]client.Filters),
+@@ -114 +110 @@
+-		r.client, err = client.NewClientWithOpts(client.FromEnv)
++		r.client, err = newSDK()
+@@ -439 +435 @@
+-func (r *reaper) affectedContainers(since time.Time, args filters.Args) ([]string, error) {
++func (r *reaper) affectedContainers(since time.Time, args client.Filters) ([]string, error) {
+@@ -444 +440 @@
+-	options := container.ListOptions{All: true, Filters: args}
++	options := client.ContainerListOptions{All: true, Filters: args}
+@@ -493 +489 @@
+-func (r *reaper) affectedNetworks(since time.Time, args filters.Args) ([]string, error) {
++func (r *reaper) affectedNetworks(since time.Time, args client.Filters) ([]string, error) {
+@@ -497 +493 @@
+-	options := network.ListOptions{Filters: args}
++	options := client.NetworkListOptions{Filters: args}
+@@ -533 +529 @@
+-func (r *reaper) affectedVolumes(since time.Time, args filters.Args) ([]string, error) {
++func (r *reaper) affectedVolumes(since time.Time, args client.Filters) ([]string, error) {
+@@ -537 +533 @@
+-	options := volume.ListOptions{Filters: args}
++	options := client.VolumeListOptions{Filters: args}
+@@ -580 +576 @@
+-func (r *reaper) affectedImages(since time.Time, args filters.Args) ([]string, error) {
++func (r *reaper) affectedImages(since time.Time, args client.Filters) ([]string, error) {
+@@ -584 +580 @@
+-	options := image.ListOptions{Filters: args}
++	options := client.ImageListOptions{Filters: args}
+@@ -626 +622 @@
+-	args := filters.NewArgs()
++	args := make(client.Filters)
+@@ -637 +633 @@
+-	data, err := args.MarshalJSON()
++	data, err := json.Marshal(args)
+@@ -660 +656 @@
+-func (r *reaper) filterArgs() []filters.Args {
++func (r *reaper) filterArgs() []client.Filters {
+@@ -664 +660 @@
+-	filters := make([]filters.Args, 0, len(r.filters))
++	filters := make([]client.Filters, 0, len(r.filters))
+--- a/reaper_test.go
++++ b/reaper_test.go
+@@ -20,9 +19,0 @@
+-	"github.com/docker/docker/api/types"
+-	"github.com/docker/docker/api/types/build"
+-	"github.com/docker/docker/api/types/container"
+-	"github.com/docker/docker/api/types/filters"
+-	"github.com/docker/docker/api/types/image"
+-	"github.com/docker/docker/api/types/network"
+-	"github.com/docker/docker/api/types/volume"
+-	"github.com/docker/docker/client"
+-	"github.com/docker/docker/pkg/jsonmessage"
+@@ -29,0 +21,9 @@
++	"github.com/moby/go-archive/compression"
++	"github.com/moby/moby/api/types/build"
++	"github.com/moby/moby/api/types/container"
++	"github.com/moby/moby/api/types/image"
++	"github.com/moby/moby/api/types/jsonstream"
++	"github.com/moby/moby/api/types/network"
++	"github.com/moby/moby/api/types/volume"
++	"github.com/moby/moby/client"
++	"github.com/moby/moby/client/pkg/jsonmessage"
+@@ -110 +110 @@
+-		cli.On("Ping", mockContext).Return(types.Ping{}, nil)
++		cli.On("Ping", mockContext).Return(client.PingResult{}, nil)
+@@ -188,2 +188,2 @@
+-func filterArgs(labels map[string]string) filters.Args {
+-	args := filters.NewArgs()
++func filterArgs(labels map[string]string) client.Filters {
++	args := make(client.Filters)
+@@ -200 +200 @@
+-	cli.On("Ping", mock.Anything).Return(types.Ping{}, tc.pingErr)
++	cli.On("Ping", mock.Anything).Return(client.PingResult{}, tc.pingErr)
+@@ -207 +207 @@
+-	cli.On("ContainerList", mockContext, container.ListOptions{All: true, Filters: filters1}).Return([]container.Summary{
++	cli.On("ContainerList", mockContext, client.ContainerListOptions{All: true, Filters: filters1}).Return([]container.Summary{
+@@ -213 +213 @@
+-			Ports: []container.Port{{
++			Ports: []container.PortSummary{{
+@@ -222 +222 @@
+-	cli.On("ContainerList", mockContext, container.ListOptions{All: true, Filters: filters2}).Return([]container.Summary{
++	cli.On("ContainerList", mockContext, client.ContainerListOptions{All: true, Filters: filters2}).Return([]container.Summary{
+@@ -228 +228 @@
+-			Ports: []container.Port{{
++			Ports: []container.PortSummary{{
+@@ -244 +244 @@
+-	cli.On("NetworkList", mockContext, network.ListOptions{Filters: filters1}).
++	cli.On("NetworkList", mockContext, client.NetworkListOptions{Filters: filters1}).
+@@ -246 +246 @@
+-			{ID: networkID1, Created: tc.createdAt1},
++			{Network: network.Network{ID: networkID1, Created: tc.createdAt1}},
+@@ -248 +248 @@
+-	cli.On("NetworkList", mockContext, network.ListOptions{Filters: filters2}).
++	cli.On("NetworkList", mockContext, client.NetworkListOptions{Filters: filters2}).
+@@ -250 +250 @@
+-			{ID: networkID2, Created: tc.networkCreated2},
++			{Network: network.Network{ID: networkID2, Created: tc.networkCreated2}},
+@@ -258 +258 @@
+-	cli.On("VolumeList", mockContext, volume.ListOptions{Filters: filters1}).
++	cli.On("VolumeList", mockContext, client.VolumeListOptions{Filters: filters1}).
+@@ -260 +260 @@
+-			Volumes: []*volume.Volume{
++			Volumes: []volume.Volume{
+@@ -264 +264 @@
+-	cli.On("VolumeList", mockContext, volume.ListOptions{Filters: filters2}).
++	cli.On("VolumeList", mockContext, client.VolumeListOptions{Filters: filters2}).
+@@ -266 +266 @@
+-			Volumes: []*volume.Volume{
++			Volumes: []volume.Volume{
+@@ -276 +276 @@
+-	cli.On("ImageList", mockContext, image.ListOptions{Filters: filters1}).Return([]image.Summary{
++	cli.On("ImageList", mockContext, client.ImageListOptions{Filters: filters1}).Return([]image.Summary{
+@@ -279 +279 @@
+-	cli.On("ImageList", mockContext, image.ListOptions{Filters: filters2}).Return([]image.Summary{
++	cli.On("ImageList", mockContext, client.ImageListOptions{Filters: filters2}).Return([]image.Summary{
+@@ -743 +743 @@
+-		resp, err := cli.ContainerCreate(ctx, config, nil, nil, nil, testID())
++		resp, err := cli.ContainerCreate(ctx, client.ContainerCreateOptions{Config: config, Name: testID()})
+@@ -748 +748 @@
+-			rc, err = cli.ImagePull(ctx, testImage, image.PullOptions{})
++			rc, err = cli.ImagePull(ctx, testImage, client.ImagePullOptions{})
+@@ -756 +756 @@
+-			resp, err = cli.ContainerCreate(ctx, config, nil, nil, nil, testID())
++			resp, err = cli.ContainerCreate(ctx, client.ContainerCreateOptions{Config: config, Name: testID()})
+@@ -765 +765 @@
+-			err = cli.ContainerRemove(ctx, resp.ID, container.RemoveOptions{})
++			err = cli.ContainerRemove(ctx, resp.ID, client.ContainerRemoveOptions{})
+@@ -792 +792 @@
+-		resp, err := cli.NetworkCreate(ctx, testID(), network.CreateOptions{
++		resp, err := cli.NetworkCreate(ctx, testID(), client.NetworkCreateOptions{
+@@ -823 +823 @@
+-		resp, err := cli.VolumeCreate(ctx, volume.CreateOptions{
++		resp, err := cli.VolumeCreate(ctx, client.VolumeCreateOptions{
+@@ -828 +828 @@
+-		ids[i] = resp.Name
++		ids[i] = resp.Volume.Name
+@@ -832 +832 @@
+-			err = cli.VolumeRemove(ctx, resp.Name, false)
++			err = cli.VolumeRemove(ctx, resp.Volume.Name, false)
+@@ -854 +854 @@
+-		context, err := archive.Tar("testdata", archive.Uncompressed)
++		context, err := archive.Tar("testdata", compression.None)
+@@ -858 +858 @@
+-		resp, err := cli.ImageBuild(ctx, context, build.ImageBuildOptions{
++		resp, err := cli.ImageBuild(ctx, context, client.ImageBuildOptions{
+@@ -874 +874 @@
+-		auxCallback := func(msg jsonmessage.JSONMessage) {
++		auxCallback := func(msg jsonstream.Message) {
+@@ -893 +893 @@
+-			resp, errc := cli.ImageRemove(ctx, imageID, image.RemoveOptions{})
++			resp, errc := cli.ImageRemove(ctx, imageID, client.ImageRemoveOptions{})
+@@ -912 +912 @@
+-func testClient(t *testing.T) *client.Client {
++func testClient(t *testing.T) *sdkAdapter {
+@@ -915,4 +915 @@
+-	cli, err := client.NewClientWithOpts(
+-		client.FromEnv,
+-		client.WithAPIVersionNegotiation(),
+-	)
++	cli, err := newSDK()
+--- /dev/null
++++ b/sdk_adapter.go
+@@ -0,0 +1,67 @@
++package main
++
++import (
++	"context"
++
++	"github.com/moby/moby/api/types/container"
++	"github.com/moby/moby/api/types/image"
++	"github.com/moby/moby/api/types/network"
++	"github.com/moby/moby/api/types/volume"
++	"github.com/moby/moby/client"
++)
++
++// sdkAdapter preserves the released reaper's interface and unwraps only the
++// result envelopes introduced by the supported Moby SDK. Selection, deadlines,
++// retries and removal decisions stay in the original reaper.
++type sdkAdapter struct{ *client.Client }
++
++func newSDK() (*sdkAdapter, error) {
++	cli, err := client.New(client.FromEnv)
++	if err != nil {
++		return nil, err
++	}
++	return &sdkAdapter{Client: cli}, nil
++}
++
++var _ dockerClient = (*sdkAdapter)(nil)
++
++func (s *sdkAdapter) NegotiateAPIVersion(ctx context.Context) {
++	// The released SDK's no-return negotiate call ignored a failed ping, then
++	// the reaper performed its separate timeout-bound health ping.
++	_, _ = s.Client.Ping(ctx, client.PingOptions{NegotiateAPIVersion: true})
++}
++func (s *sdkAdapter) Ping(ctx context.Context) (client.PingResult, error) {
++	return s.Client.Ping(ctx, client.PingOptions{})
++}
++func (s *sdkAdapter) ContainerList(ctx context.Context, opt client.ContainerListOptions) ([]container.Summary, error) {
++	r, e := s.Client.ContainerList(ctx, opt)
++	return r.Items, e
++}
++func (s *sdkAdapter) ContainerRemove(ctx context.Context, id string, opt client.ContainerRemoveOptions) error {
++	_, e := s.Client.ContainerRemove(ctx, id, opt)
++	return e
++}
++func (s *sdkAdapter) ImageList(ctx context.Context, opt client.ImageListOptions) ([]image.Summary, error) {
++	r, e := s.Client.ImageList(ctx, opt)
++	return r.Items, e
++}
++func (s *sdkAdapter) ImageRemove(ctx context.Context, id string, opt client.ImageRemoveOptions) ([]image.DeleteResponse, error) {
++	r, e := s.Client.ImageRemove(ctx, id, opt)
++	return r.Items, e
++}
++func (s *sdkAdapter) NetworkList(ctx context.Context, opt client.NetworkListOptions) ([]network.Summary, error) {
++	r, e := s.Client.NetworkList(ctx, opt)
++	return r.Items, e
++}
++func (s *sdkAdapter) NetworkRemove(ctx context.Context, id string) error {
++	_, e := s.Client.NetworkRemove(ctx, id, client.NetworkRemoveOptions{})
++	return e
++}
++func (s *sdkAdapter) VolumeList(ctx context.Context, opt client.VolumeListOptions) (volume.ListResponse, error) {
++	r, e := s.Client.VolumeList(ctx, opt)
++	return volume.ListResponse{Volumes: r.Items, Warnings: r.Warnings}, e
++}
++func (s *sdkAdapter) VolumeRemove(ctx context.Context, id string, force bool) error {
++	_, e := s.Client.VolumeRemove(ctx, id, client.VolumeRemoveOptions{Force: force})
++	return e
++}

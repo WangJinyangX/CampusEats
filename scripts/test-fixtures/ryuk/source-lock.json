@@ -1,0 +1,545 @@
+{
+  "goModSum": "h1:xLGMhuMBCpZ5/knvGt26d0gSqmc9VU5XVJAx1C/FeRE=",
+  "kind": "CampusEats test-only maintained source, not official upstream release",
+  "licenseSha256": "c6c6340d7962d2d1239a0bd8c43d48b2a7cfe377de2fad6ad72588903cd68a0d",
+  "module": "github.com/testcontainers/moby-ryuk",
+  "origin": {
+    "Hash": "b3726afd6cc2c36628abcc08e9cabac43f587384",
+    "URL": "https://github.com/testcontainers/moby-ryuk",
+    "VCS": "git"
+  },
+  "originalLiteralSubtests": [
+    "bad-config",
+    "basic",
+    "container-created",
+    "container-list-error",
+    "container-remove-error",
+    "custom",
+    "defaults",
+    "end-to-end",
+    "fast-client-disconnect",
+    "image-created",
+    "image-list-error",
+    "image-remove-error",
+    "immediate-no-clients",
+    "invalid-",
+    "network-created",
+    "network-list-error",
+    "network-remove-error",
+    "not-found",
+    "shutdown-timeout",
+    "slow-timeout",
+    "volume-created",
+    "volume-list-error",
+    "volume-remove-error",
+    "with-client",
+    "with-config"
+  ],
+  "originalTopLevelTests": [
+    "TestAbortedClient",
+    "TestReapContainer",
+    "TestReapImage",
+    "TestReapNetwork",
+    "TestReapVolume",
+    "TestShutdownSignal",
+    "Test_loadConfig",
+    "Test_newReaper",
+    "Test_newReaper_Run"
+  ],
+  "prepared": {
+    ".dockerignore": "25df7daad66c30594d3150c0fa61244ef8013651a236f3cc1a5c1923094a2e1b",
+    ".github/CODEOWNERS": "b62c7cc3a2161394cba2f03b681fbb7dd1746cd3e2409b7a7696f5020c52cdfc",
+    ".github/dependabot.yml": "46bc69879969620d146ee7b37313817b0eb3dca6fb5879b34d78e62360145a2c",
+    ".github/release-drafter.yml": "84db2e088f2685a02d71c371b7173ddaefe0a8ab0e7dcc3a2afc16a6cc1dd56b",
+    ".github/settings.yml": "cb1c825d11e0656d4a313908f0a6c740264bd247347b52f9dd82491e62506c5d",
+    ".github/workflows/build-docker-image.yml": "1bb798618f424ca51fd9814bdbd1e488fb43331593cdb96424dc2121e37013e0",
+    ".github/workflows/golangci-lint.yml": "0d931801cd7e0765b1ff604737a345f54e7da13056311ca43ba069a6d28febb2",
+    ".github/workflows/publish-docker-image.yml": "71dc43a4a4b593487574510ab0f0bb1ba3442a89e389387318ae599e37bdea3b",
+    ".github/workflows/release-drafter.yml": "580cb972febaabc110d16e31f1b91ee1ba968178a88bf0eaeb7c60ccd3eed09b",
+    ".gitignore": "8a26b0d27d6a7bdde18a9e8d62e02627cb9bf8529a41becaeb8caa5243eff76b",
+    ".golangci.yaml": "05b47f4432f71ca2f7abed882c569a2b2ed583df127a1778b8cce75c4f7089e1",
+    "LICENSE": "c6c6340d7962d2d1239a0bd8c43d48b2a7cfe377de2fad6ad72588903cd68a0d",
+    "README.md": "05a6a9ea6e43fc53063cdd5a83c94b25016289282b735836d0fafe024bb494da",
+    "RELEASING.md": "f94e31937f60dc71c6983089322752f0c6a2b52be0eb2157b9ab8ec1710bab68",
+    "config.go": "69f4a20e6d0e5f7b82a2f8ddb22be9cfeac5f9582f501e735d604c95d10e7e21",
+    "config_test.go": "549d1399f7a6d9818e8e92e2a3bb08e269ae9e4796b42435013dd38b9404c7ba",
+    "consts.go": "0cad75fdaebd2d12368e06b285a0dfd4bc885eda98f94f83d38b4c3269f45dc7",
+    "go.mod": "c0963c51630df4cd102b642c5f6c94802948e055ac0b0bc105aa631f52b32e1c",
+    "go.sum": "23e07ff37aef7bb906a736e5995f57e7a403d59613ecc97121f5f5b1ae8edf0e",
+    "interfaces.go": "89dd9a06715638fe3dac6af68fae9edeaf38f3d9ecea62f5ba7d138d584d7f7f",
+    "linux/Dockerfile": "314508b7cf1237e7742a53a15f95602f1d2d8e6d51df85bf0bd4e1b10a8d0124",
+    "main.go": "f1bfac94dc379e237e805d1bfc469dd6dd9a9bf2cd9113a45fcf05e31ff62938",
+    "mock_test.go": "310a3f59061504bd6665e308b5e74bfb50463074ac7445516e4ecef4f04f48dc",
+    "reaper.go": "1793d53fd8dc1cac18645eb5a677c4584e80a47f4508ef197409ee24c78eea62",
+    "reaper_test.go": "24b0d07d0408703dec0bc379b5b38df64dda00e396c1386537adc82cea4df28d",
+    "sdk_adapter.go": "d395bdd84df7bcbb0066ded08fff40b265b06719da43b8b4f21e2ecc840b5e49",
+    "supported-architectures.txt": "7945829c94fdf21659b0d3a211fd19c2415b32973504915ecd3150dba1a66f2a",
+    "testdata/Dockerfile": "1ae77b12374e0c3b33b290479a77e5f090d3e66b2fb53a560b48fde14ec4c760",
+    "testresources/Dockerfile": "4a5f89e506d8128cdff30836b21ff05c6124803232f5f8bb290e7349003d95d2",
+    "windows/Dockerfile": "cfd3ef9d5850369f71e7808ffaa72bf2b1b28e62a37b35745aef0d0713bb652a"
+  },
+  "schema": 1,
+  "sdkPatchSha256": "6998e8be3920193c207e74b2c499527385e9249133ff035c389486b67602b396",
+  "selected": [
+    {
+      "goModSha256": "92f806956402ddfa00ac879314ef850a41ca9e23f6f8c6dd65b14001bef0d8a4",
+      "goModSum": "h1:8o94RPi1/7XTJvwPpRSzSUedZrtlirdB3r9Z20bi2f8=",
+      "module": "github.com/AdaLogics/go-fuzz-headers",
+      "sum": "h1:He8afgbRMd7mFxO99hRNu+6tazq8nFF9lIwo9JFroBk=",
+      "version": "v0.0.0-20240806141605-e8a1dd7889d6",
+      "zipBytes": 24343,
+      "zipSha256": "2fc1bca9461db8f106c8b73652d51ab2b7f8a2620b2d453ffcb813bbadf587b6"
+    },
+    {
+      "goModSha256": "1a695f7b7082fb87a658e43afbefc54e12a1072d6ee608af0d7d6775297c688f",
+      "goModSum": "h1:MTUE7ZuZO89FAtAwozGg6AWD83pcdefnEq5gF82MB8s=",
+      "module": "github.com/Azure/go-ansiterm",
+      "sum": "h1:m2xcjRABtG288vnlV3U/PKh/HnPURxZp50RKNUwBxM8=",
+      "version": "v0.0.0-20261006220739-8c912ac31dd4",
+      "zipBytes": 35594,
+      "zipSha256": "45663c6a24203cf66741357e00445071a705f700c01ff1e70f947114070ae28c"
+    },
+    {
+      "goModSha256": "47fb19990ebb31954f3aa784ff45f4c93a9e86ac3e1297d7ca87c614aeffe2cb",
+      "goModSum": "h1:yd8OoFMLzJbo9gZq8j5qaps8bJ9aShtEA8Ipt1oGCvU=",
+      "module": "github.com/Microsoft/go-winio",
+      "sum": "h1:F2VQgta7ecxGYO8k3ZZz3RS8fVIXVxONVUPlNERoyfY=",
+      "version": "v0.6.2",
+      "zipBytes": 158677,
+      "zipSha256": "cd007bdb877a578efde2780bf5dd2f57dd557b5b08c3614597b820d0369ebb0f"
+    },
+    {
+      "goModSha256": "a6ba06a482d3ec54f8af25460dfe0ff19f14b96e501433fa07744368604ba610",
+      "goModSum": "h1:qupehSf/Y0TUTsxKywqRt/vJjN5nz6vauiYEUUr8P4U=",
+      "module": "github.com/caarlos0/env/v11",
+      "sum": "h1:cArPWC15hWmEt+gWk7YBi7lEXTXCvpaSdCiZE2X5mCA=",
+      "version": "v11.3.1",
+      "zipBytes": 33095,
+      "zipSha256": "e86a8827e0c39e73dcd6cab45fc755186aaa77696edbffb020407d9db560f47e"
+    },
+    {
+      "goModSha256": "a090f8eaaf59cc2adf163299ebefe797e1dca3f6add2c8e88a6a3b90ba538b02",
+      "goModSum": "h1:VGX0DQ3Q6kWi7AoAeZDth3/j3BFtOZR5XLFGgcrjCOs=",
+      "module": "github.com/cespare/xxhash/v2",
+      "sum": "h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=",
+      "version": "v2.3.0",
+      "zipBytes": 17573,
+      "zipSha256": "145a26cdc7c49db566017b807c4989ee7f7ddeb569423e9cb99f995fac3621d3"
+    },
+    {
+      "goModSha256": "a353bfe4f6beb16b6df0cd2245735c0ec94a92fc40e4846dd9191f9e166c9ce7",
+      "goModSum": "h1:+YBYIdtsnF4Iw6nWZhJcqGSg/dwvV7tyJ/kCkyJ2k+M=",
+      "module": "github.com/containerd/errdefs",
+      "sum": "h1:tg5yIfIlQIrxYtu9ajqY42W3lpS19XqdxRQeEwYG8PI=",
+      "version": "v1.0.0",
+      "zipBytes": 13290,
+      "zipSha256": "b4ef42c38d00f2c81cf3e69646549b7f5dc8fb72de9402d7b391963dc0ac9162"
+    },
+    {
+      "goModSha256": "968b121c28414964a5156d18ea4546d92f8ff5674e8b346e7db9f3c350e849a4",
+      "goModSum": "h1:NJw6s9HwNuRhnjJhM7pylWwMyAkmCQvQ4GpJHEqRLVk=",
+      "module": "github.com/containerd/errdefs/pkg",
+      "sum": "h1:9IKJ06FvyNlexW690DXuQNx2KA2cUJXx151Xdx3ZPPE=",
+      "version": "v0.3.0",
+      "zipBytes": 20868,
+      "zipSha256": "593bf56f1991517e493510815d8fc6d344b8550fbfb3de56812f015096aab24f"
+    },
+    {
+      "goModSha256": "617b32e76969b2c9a09140b866b9e19549925f2fc4b5aa8a469fea35b926f512",
+      "goModSum": "h1:VRRf09a7mHDIRezVKTRCrOq78v577GXq3bSa3EhrzVo=",
+      "module": "github.com/containerd/log",
+      "sum": "h1:TCJt7ioM2cr/tfR8GPbGf9/VRAX8D2B4PjzCpfX540I=",
+      "version": "v0.1.0",
+      "zipBytes": 12939,
+      "zipSha256": "2008faf206ec820e7fc3d40baba924936c21347dafad4a7ff122fa90e26e57d7"
+    },
+    {
+      "goModSha256": "a3979fd32c00f35d17eb3b97d0b3cc6f4efb057bf78271361fa773531e601531",
+      "goModSum": "h1:08sCNb52WyoAwi2QDyzUCTgcvVFhUzewun7wtTfvcwE=",
+      "module": "github.com/creack/pty",
+      "sum": "h1:bJrF4RRfyJnbTJqzRLHzcGaZK1NeM5kTC9jGgovnR1s=",
+      "version": "v1.1.24",
+      "zipBytes": 40880,
+      "zipSha256": "754e25253e76a5583b80d57d3add3afe68fc4d9f2a490968a9d1eda8c8fd8815"
+    },
+    {
+      "goModSha256": "f58a3047216ff2a4dd996e6579a8444bc4de2de08b6cdec7429b9e3e649b9a75",
+      "goModSum": "h1:BbU0aIcezP1/5jX/8MP0YiH4SdvB5Y4f/wlDRiLyi3E=",
+      "module": "github.com/distribution/reference",
+      "sum": "h1:0IXCQ5g4/QMHHkarYzh5l+u8T3t73zM5QvfrDyIgxBk=",
+      "version": "v0.6.0",
+      "zipBytes": 42756,
+      "zipSha256": "08232852a7a908263599777daab50e4306bd877e2467df036206367496122bcc"
+    },
+    {
+      "goModSha256": "0e916bb5125b73fcf42b40d5614942299a5827a62e64afe5f8d76260b721b507",
+      "goModSum": "h1:no1qkHdjq7kLMGUXYAduOhYPSJxxvgWBh7ogVvptn3Q=",
+      "module": "github.com/docker/go-connections",
+      "sum": "h1:9d9DEokx5W7qlr0shkFXIxEA7+TTD+llwzcykSlxMNc=",
+      "version": "v0.8.2",
+      "zipBytes": 61488,
+      "zipSha256": "21a93233185080e27e212d819ccfecd98fa0b071b1de16eb64d6090bbfdcdb46"
+    },
+    {
+      "goModSha256": "ed45577dfb3562bc693dced91b172f710f1a9089c40808529f447348754e0c58",
+      "goModSum": "h1:fgPhTUdO+D/Jk86RDLlptpiXQzgHJF7gydDDbaIK4Dk=",
+      "module": "github.com/docker/go-units",
+      "sum": "h1:69rxXcBk27SvSaaxTtLh/8llcHD8vYHT7WSdRZ/jvr4=",
+      "version": "v0.5.0",
+      "zipBytes": 14824,
+      "zipSha256": "039d53ebe64af1aefa0be94ce42c621a17a3052c58ad15e5b3f357529beeaff6"
+    },
+    {
+      "goModSha256": "e6c8e044418c809ceea7acbc002c297bd433ea635e0ac9e4fc2019c9bf895b6e",
+      "goModSum": "h1:Zqxgdd+1Rkcz8euOqdr7lqgCRJztwr5hp9vDSi5UZCE=",
+      "module": "github.com/felixge/httpsnoop",
+      "sum": "h1:3YtUj32ZZkqZtt3sZZsClsymw/QDuVfpNhoA31zeORc=",
+      "version": "v1.1.0",
+      "zipBytes": 56330,
+      "zipSha256": "e3405a361843f8e69f64e41b523512925cd50fd5ea108b7912534922c31b00e7"
+    },
+    {
+      "goModSha256": "c496f30d700f02b49a1b50bc2486a27c2f74df3dce75d9db6d2d43975b381727",
+      "goModSum": "h1:9T104GzyrTigFIr8wt5mBrctHMim0Nb2HLGrmQ40KvY=",
+      "module": "github.com/go-logr/logr",
+      "sum": "h1:tG4xh9yMsRCAiodLVTxyrkzSZ9+o0L1Kg/+cPVcbP/8=",
+      "version": "v1.4.4",
+      "zipBytes": 91231,
+      "zipSha256": "3ab107c1d280ce798eaa744efd595982fa709d4023f3f38d24189827483c1710"
+    },
+    {
+      "goModSha256": "0812160f77474d8dbf692b7caaee7fd5508448c705d9b54b5a3496ac44468c2c",
+      "goModSum": "h1:mMo/vtBO5dYbehREoey6XUKy/eSumjCCveDpRre4VKE=",
+      "module": "github.com/go-logr/stdr",
+      "sum": "h1:hSWxHoqTgW2S2qGc0LTAI563KZ5YKYRhT3MFKZMbjag=",
+      "version": "v1.2.2",
+      "zipBytes": 12533,
+      "zipSha256": "9dd6893bf700198485ae699640b49bc1efbc6c73b37cb5792a0476e1fd8f7fef"
+    },
+    {
+      "goModSha256": "31c874a1d2a18e62b0550f823ce7a575c8dec7f8fd9d4fa1959bb12d7f7c0f14",
+      "goModSum": "h1:pXiqmnSA92OHEEa9HXL2W4E7lf9JzCmGVUdgjX3N/iU=",
+      "module": "github.com/google/go-cmp",
+      "sum": "h1:wk8382ETsv4JYUZwIsn6YpYiWiBsYLSJiTsyBybVuN8=",
+      "version": "v0.7.0",
+      "zipBytes": 130179,
+      "zipSha256": "64a9ce046f2c320e3783fba0d1f4a15f8a18f0b009b67bf27f7630919db3f539"
+    },
+    {
+      "goModSha256": "73da47b6338b00a082fd451aa35a3273d3adc09b8e9bba98dab01091e402af6e",
+      "goModSum": "h1:TIyPZe4MgqvfeYDBFedMoGGpEw/LqOeaOT+nhxU+yHo=",
+      "module": "github.com/google/uuid",
+      "sum": "h1:NIvaJDMOsjHA8n1jAhLSgzrAzy1Hgr+hNrb57e+94F0=",
+      "version": "v1.6.0",
+      "zipBytes": 31981,
+      "zipSha256": "d0f02f377217f42702e259684e06441edbf5140dddcc34ba9bea56038b38a6ed"
+    },
+    {
+      "goModSha256": "0d4e90d99acbc19eea5706e7390f8c925b26b1f5861385bb4f1321d454a1d48c",
+      "goModSum": "h1:LUdAzn7YLVvxLpc7y3V1m40wESHTgc1422pwwBSKYuI=",
+      "module": "github.com/klauspost/compress",
+      "sum": "h1:v5tiZvm1KGLyg5d5oXdXe3lsSPrbEUiKoXGia//I7Qo=",
+      "version": "v1.20.2",
+      "zipBytes": 40342158,
+      "zipSha256": "f85b4729a966a3d0313310482a11b585f0be445a20b2ea0c967937fe14c17acc"
+    },
+    {
+      "goModSha256": "33e250cdb2366d22879c64b08ae956c5f78b0d0910f8865cc1e9260bad64ec4b",
+      "goModSum": "h1:eKmb5VW8vQEh/BAr2yvVNvuiJuY6UIocYsFu/DxxRpo=",
+      "module": "github.com/moby/docker-image-spec",
+      "sum": "h1:jMKff3w6PgbfSa69GfNg+zN/XLhfXJGnEx3Nl2EsFP0=",
+      "version": "v1.3.1",
+      "zipBytes": 17196,
+      "zipSha256": "e3fe212be410465c0cae032baa7e2c7282b9bb878f081f00549333edc260c306"
+    },
+    {
+      "goModSha256": "5e848da6d91fd4d66420a8695dde1ea8e3747103742bba45e4d1151fc7225f7e",
+      "goModSum": "h1:Npdv43fFqlhZW7Xo8fbm3ZMYFvAGNviUPqX21VERbcE=",
+      "module": "github.com/moby/go-archive",
+      "sum": "h1:OxxR9paxsluYi+zDUEXTTaIxtkK3viymW+Ka7vRhhME=",
+      "version": "v0.3.3",
+      "zipBytes": 136422,
+      "zipSha256": "15e0fbb71e965895562ac14c94a4f10d2900850cdecb63ebdbfa5575d2d90f9f"
+    },
+    {
+      "goModSha256": "e7e98b0671e45f2e4e020774bab98e536948b1abfe7fe5e4da2bcd2f957612c0",
+      "goModSum": "h1:pRZ1QRtx6AVhdckeFYo4DUX4ASNF0SCllhyY6aj2mgg=",
+      "module": "github.com/moby/moby/api",
+      "sum": "h1:50nISqB0nEvxlxwnfqRR6yc+fB5z95SzwAl0/xHSrqA=",
+      "version": "v1.57.1",
+      "zipBytes": 3216764,
+      "zipSha256": "bf8ec2a1fc055f792738a3a68e55b5ed0cb6ab8edfd590460a2752ea6538f04c"
+    },
+    {
+      "goModSha256": "1fb7a023f00520171de99542e57f1d97159335a1a60752ac32eb9ab005c2eca5",
+      "goModSum": "h1:9Qqbq1kf2tUtpP1ceewZmeveDP4VP+ykflEzeb8/wKQ=",
+      "module": "github.com/moby/moby/client",
+      "sum": "h1:FmyT+aclYrfsI+TaajN/A8OcU3r6OlfSPNz4fdAIan0=",
+      "version": "v0.6.4",
+      "zipBytes": 294551,
+      "zipSha256": "3d4dfb7d8a47ccc5e2cd2984ece20e75ddab6a325b82ea8729d4ceaa1899c05c"
+    },
+    {
+      "goModSha256": "986b32aff211290918c8226aaa6f1993609d3b7135d7d6930e24a144603a2a83",
+      "goModSum": "h1:hDPoyOpDY7OrrMDLaYoY3hf52gNCR/YOUYxkhApJIxc=",
+      "module": "github.com/moby/patternmatcher",
+      "sum": "h1:qlhtafmr6kgMIJjKJMDmMWq7WLkKIo23hsrpR3x084U=",
+      "version": "v0.6.1",
+      "zipBytes": 15517,
+      "zipSha256": "63143eefbfab2697750be63bc4be899b2607538b3b1fb8e862ced521f7f9545f"
+    },
+    {
+      "goModSha256": "c1f3df0a1ff4d787194cb179a48d4ea13643788a37d894f2355b7d81e4aeb46e",
+      "goModSum": "h1:WUQDO+/uCiCIkIztx8SrwIDVn2dtMFRBebRhpDFT71M=",
+      "module": "github.com/moby/sys/mount",
+      "sum": "h1:eS3fsZTjHaBihwjp4/+5Z3jxqLXYsbwxqpVSfFv3M00=",
+      "version": "v0.3.5",
+      "zipBytes": 19437,
+      "zipSha256": "44fd91b502ef898dbd0bff014badde81e2496f95d32ab0c55f63a6f05192ef95"
+    },
+    {
+      "goModSha256": "a2c5ccab447263f7b912af5adf3c1586c300d9169564adcaf2d911dc17d301c4",
+      "goModSum": "h1:1YOa8w8Ih7uW0wALDUgT1dTTSBrZ+HiBLGws92L2RU4=",
+      "module": "github.com/moby/sys/mountinfo",
+      "sum": "h1:1shs6aH5s4o5H2zQLn796ADW1wMrIwHsyJ2v9KouLrg=",
+      "version": "v0.7.2",
+      "zipBytes": 39790,
+      "zipSha256": "94f79687bc3b72ca4cc60fafda851454fefc0ef04bdb4499e8c7c2b2e231b5d3"
+    },
+    {
+      "goModSha256": "3e6116c81d0d6f393eb6f8f34215752c0c9c04f64c6aa4dee3e8c64df04da11d",
+      "goModSum": "h1:EqjBg8F3X7iZe5pU6nRZnYCMUTXoxsjiIfHup5wYIN8=",
+      "module": "github.com/moby/sys/reexec",
+      "sum": "h1:RrBi8e0EBTLEgfruBOFcxtElzRGTEUkeIFaVXgU7wok=",
+      "version": "v0.1.0",
+      "zipBytes": 7144,
+      "zipSha256": "3d9e1e4628e61f0e86aab5a0f4f947396686e12102721590bd0966f3600bae22"
+    },
+    {
+      "goModSha256": "7125fdd0668258d399d40c19d702d192c92ded8e2a5caf786cd9324ffabfc61b",
+      "goModSum": "h1:NfSTAp6V3fw4tmkD62PEcOKeZKquXT8VKCkf7aVR79o=",
+      "module": "github.com/moby/sys/sequential",
+      "sum": "h1:ASQNGNROJSuOO6LL6bPHbKvuZu6NU8P4ldPWk31zj/8=",
+      "version": "v0.7.0",
+      "zipBytes": 8314,
+      "zipSha256": "7079b80c6b1ce943a924f1b6daa9fc05ba8ce1c6e37da354dca5aada6510291b"
+    },
+    {
+      "goModSha256": "b32137c4588ee86da690b1cbdd5d6d086fb2254625893b6cb590fb2c02672cb6",
+      "goModSum": "h1:E9QsW5WRe1kUAf7kW8hXKwu1uhsZEAdPLYHYSDudF4Y=",
+      "module": "github.com/moby/sys/user",
+      "sum": "h1:RgjRlaDKi/Xmyrz4t8lyzXT6v2ooFeO/7xtchmhVWE0=",
+      "version": "v0.4.1",
+      "zipBytes": 22548,
+      "zipSha256": "acfdb68bda18ee112adacf55e0b20752a1f5633c55fb020f2a10a9b2eeaec46a"
+    },
+    {
+      "goModSha256": "7466f7ad124800c57bcfdc7537542833b74aff879b8d2f6a53a6a1821862f40c",
+      "goModSum": "h1:IHUYgu/kao6N8YZlp9Cf444ySSvCmDlmzUcYfDHOl28=",
+      "module": "github.com/moby/sys/userns",
+      "sum": "h1:tVLXkFOxVu9A64/yh59slHVv9ahO9UIev4JZusOLG/g=",
+      "version": "v0.1.0",
+      "zipBytes": 7056,
+      "zipSha256": "24c102bcc418dedc378fbcaa53b10251b35042f2e86bf088f773250064fe3080"
+    },
+    {
+      "goModSha256": "69828447959873f9c825fb8d1ac4a6d068d668a2d48c8dfee673e9bec95bb22c",
+      "goModSum": "h1:d3djjFCrjnB+fl8NJux+EJzu0msscUP+f8it8hPkFLc=",
+      "module": "github.com/moby/term",
+      "sum": "h1:6qk3FJAFDs6i/q3W/pQ97SX192qKfZgGjCQqfCJkgzQ=",
+      "version": "v0.5.2",
+      "zipBytes": 22625,
+      "zipSha256": "f8d6e5c53992c640512ee45a9b6147a765bebe3d8d50e3bfe1e4ec3e052cd688"
+    },
+    {
+      "goModSha256": "8de0250a4ba6811f7703fbb499ed889672597699f335b12f47d788d1df087b4a",
+      "goModSum": "h1:0JzlMkj0TRzQZfJkVvzbP0HBR3IKzErnv2BNG4W4MAM=",
+      "module": "github.com/opencontainers/go-digest",
+      "sum": "h1:apOUWs51W5PlhuyGyz9FCeeBIOUDA/6nW8Oi/yOhh5U=",
+      "version": "v1.0.0",
+      "zipBytes": 34573,
+      "zipSha256": "615efb31ff6cd71035b8aa38c3659d8b4da46f3cd92ac807cb50449adfe37c86"
+    },
+    {
+      "goModSha256": "1905f5f90061e422d1a23a8b3becf2b8847c4ae00704d44de2bb7f585fa0fed6",
+      "goModSum": "h1:qpqAh3Dmcf36wStyyWU+kCeDgrGnAve2nCC8+7h8Q0M=",
+      "module": "github.com/opencontainers/image-spec",
+      "sum": "h1:y0fUlFfIZhPF1W537XOLg0/fcx6zcHCJwooC2xJA040=",
+      "version": "v1.1.1",
+      "zipBytes": 196183,
+      "zipSha256": "3a32eeb459719172947c20be78b5b7293c6ea84f4039184e846f6b676bc19574"
+    },
+    {
+      "goModSha256": "65bd5913b818d483bd0c92041e39a4ec17766f8907318aea02df8658f46324e8",
+      "goModSum": "h1:ftWc9WdOfJ0a92nsE2jF5u5ZwH8Bv2zdeOC42RjbV2g=",
+      "module": "github.com/sirupsen/logrus",
+      "sum": "h1:TsZE7l11zFCLZnZ+teH4Umoq5BhEIfIzfRDZ1Uzql2w=",
+      "version": "v1.9.4",
+      "zipBytes": 70579,
+      "zipSha256": "3847d00c5ee6948f1ff0d0120bc343c55ce852becb7720f8f08f53eecfe9e437"
+    },
+    {
+      "goModSha256": "6791b5edf7bd0ad12f53a046718d24b3a395191419167aa0bda604e866892cc5",
+      "goModSum": "h1:rDQraq+vQZU7Fde9LOZLr8Tax6zZvy4kuNKF+QYS+U0=",
+      "module": "github.com/stretchr/objx",
+      "sum": "h1:jmXUvGomnU1o3W/V5h2VEradbpJDwGrzugQQvL0POH4=",
+      "version": "v0.5.3",
+      "zipBytes": 44017,
+      "zipSha256": "cdc804051b06efceea75ee9b0b6349d2f92f17cd46c6193c4a8dfb0f51465a44"
+    },
+    {
+      "goModSha256": "a6aa921ea6dedc1cbb384d3c1b79c58b6e5d6ce26d13b786ec60a99809ae1daa",
+      "goModSum": "h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=",
+      "module": "github.com/stretchr/testify",
+      "sum": "h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=",
+      "version": "v1.12.1",
+      "zipBytes": 208461,
+      "zipSha256": "6874ed1c4b0b7e9feb27989b16c179b36590020633436ae260cefc5f5565589f"
+    },
+    {
+      "goModSha256": "4556d02f413a414c30020d43da875efe97d016ec83c45b0c0cfff295a490c6a5",
+      "goModSum": "h1:Ca3X8ec6gdTYjAirla//dnp05ECtQPfN4Ut74OJLVsQ=",
+      "module": "go.opentelemetry.io/auto/sdk",
+      "sum": "h1:ErNn7NW2t1F9CFBLb9iyPMyLRbcEd07l5m/StCe9AEE=",
+      "version": "v1.2.2",
+      "zipBytes": 46499,
+      "zipSha256": "16d20367c5d84dfe78844eea134c5bdd4abdf6f42a4ec2be127c22e12ef185b9"
+    },
+    {
+      "goModSha256": "8c5c62be0effb74f6b6a0ee6b13fc95c426fbdda05bdedf0ea8ef309cdc22665",
+      "goModSum": "h1:2YNorYTbKlfeMUPprpE1dtb9A2xcxD52UebsYJRVY1w=",
+      "module": "go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp",
+      "sum": "h1:WE8m2HQ/GJ4YrD6Czhz2SD8mk+pw3MDW6auqxuWZKb0=",
+      "version": "v0.73.0",
+      "zipBytes": 101537,
+      "zipSha256": "6a828e1b77f19d04dcc4c4bb4d60ac5b17ff831fa589d4d2bec1e8ef2a9d05d2"
+    },
+    {
+      "goModSha256": "c5af9f7aea16e9482cd9a50e297367e059e30d7bd26061a219df3881c64c7eb9",
+      "goModSum": "h1:eZOWPvdtyhR+5xJ4z53+JXD94Kb6ulSVbRYF5s3Ez9s=",
+      "module": "go.opentelemetry.io/otel",
+      "sum": "h1:+B+p9J2Mt8jNFzbQddQzBt5dcwIzjYZVeRE1pPaTI6Y=",
+      "version": "v1.48.0",
+      "zipBytes": 5013894,
+      "zipSha256": "9009f8ea1c6350065e55fbfa59cd7eea82429629aa94b747cc076a0cb6a229e7"
+    },
+    {
+      "goModSha256": "390fa50c532261cb314ad91e990d1abe2486a4fb17586a316314d0b78fc9cad7",
+      "goModSum": "h1:J2AqJn5ckRJ/7/gAyI1tvhuy/kjMuKrbnDZ7mkkHPE8=",
+      "module": "go.opentelemetry.io/otel/log",
+      "sum": "h1:End7kfHjTOT7m2aQxasIeXyk03VkGja8OLy/z11DzOw=",
+      "version": "v1.48.0",
+      "zipBytes": 32587,
+      "zipSha256": "6d3a4b3ebef6ac7457cfed13954a1a7427f1ffa0f5ac1f7b5ecefd46a33d153e"
+    },
+    {
+      "goModSha256": "034b73ddce62ae2321126cb4ae089a294fd5f05ba5f7f1b2c2565b7fe01eaae1",
+      "goModSum": "h1:sgzQ/mqhJzbrA2xUtO3Bh7bqoDwZxtuE1tXBJfS9Lhw=",
+      "module": "go.opentelemetry.io/otel/metric",
+      "sum": "h1:cnE2xH39/AzZLwuCs5Z8f0y92kdskuAz25cSU+tCXiA=",
+      "version": "v1.48.0",
+      "zipBytes": 38849,
+      "zipSha256": "c881d3be3164cde9daed51ac9ea6ae0d59eb8ccee487e9a6512e2e274f832597"
+    },
+    {
+      "goModSha256": "0a471963f0aa73934302c3690e4bb41c12418a7e87adb114104f661cecf7f1bb",
+      "goModSum": "h1:FrKDqW0po4chr9XJ48sR8borRbMZ/ym10xrMWQETzFM=",
+      "module": "go.opentelemetry.io/otel/sdk",
+      "sum": "h1:qlsDCB0xHG2Fp0MRlPAIoK/I7aMKKJJJCbLfY7U7uQI=",
+      "version": "v1.48.0",
+      "zipBytes": 198005,
+      "zipSha256": "ccb1ab7e1972e6bf382977c355605f5019ecd7593985faab6206b3e6058237a7"
+    },
+    {
+      "goModSha256": "bacf1f7f5bb30973b3442edd12cd072248b67a89d0a20d3c5d18a0aa1cc5ad30",
+      "goModSum": "h1:QuH0bjjuGpdityXBrF3+JmVRvyvKRJeCk3NxBgiQzCo=",
+      "module": "go.opentelemetry.io/otel/sdk/metric",
+      "sum": "h1:zu7cDV8E+M/ZMSHuG4xXp+mJerzJZ9Gvd9PVqzPPa4s=",
+      "version": "v1.48.0",
+      "zipBytes": 316855,
+      "zipSha256": "e8b1b9e57a9924b1c69c222ae3abc93c75df48e9277b1dc64f04e3d2ae2066e2"
+    },
+    {
+      "goModSha256": "5bad064c7fdac2e0d7d72c4e0d90f56ea83f67a09750dce4f1eebf91fc95f33a",
+      "goModSum": "h1:bwi5DwkYvU0t4AhGnAkfZ4YJDQosiB0zKnba7+bxvTU=",
+      "module": "go.opentelemetry.io/otel/trace",
+      "sum": "h1:iHfNaHEbGEuR+KbEI9A53POz65oqZN4Et+QcRma2iGk=",
+      "version": "v1.48.0",
+      "zipBytes": 80866,
+      "zipSha256": "f43f6417f9153874ae0b1edcbe41ede50e4f7ef593e443eab547b03a8e1588c1"
+    },
+    {
+      "goModSha256": "4bf9de8891d4d71507d92568022f8241fb828d8d0a6c9204c130bf030f3e3b2f",
+      "goModSum": "h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=",
+      "module": "go.yaml.in/yaml/v3",
+      "sum": "h1:zcDfvjXEqTQmpjniUBLc91xYJMB2c4QOFxEF/LCEckM=",
+      "version": "v3.0.6",
+      "zipBytes": 112444,
+      "zipSha256": "5ec6b154ced05b5fe8b15aef1287d647a70c9a53f43aa14e42d2bb5aee6cffac"
+    },
+    {
+      "goModSha256": "9522f4c9806d1c26586ea80fa56292929bd295865e71981927f52996c6b1c831",
+      "goModSum": "h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=",
+      "module": "golang.org/x/sys",
+      "sum": "h1:GiQbI5SIsPK6ijvHbEJTccHfVpu1NeUOzk2I0ojkU/s=",
+      "version": "v0.51.0",
+      "zipBytes": 2122536,
+      "zipSha256": "10f9cb628114e11cc863455fadc93013e1b666dc99267c37eb9125dabab4b02c"
+    },
+    {
+      "goModSha256": "8f1250ee92293d56330e0f19d72c503bb52ebb71dd754709c89603700427ab09",
+      "goModSum": "h1:CDIdPxbZBQxdj6cxyCIdrNogrJKMJ7pr37NYpMcMDSg=",
+      "module": "golang.org/x/time",
+      "sum": "h1:/bpjEDfN9tkoN/ryeYHnv5hcMlc8ncjMcM4XBk5NWV0=",
+      "version": "v0.11.0",
+      "zipBytes": 14922,
+      "zipSha256": "a94a0e3766428c1b0acb6f33d8e97f162403530d993938c1741088f6d2a4cd13"
+    },
+    {
+      "goModSha256": "e9353cd880d398afaacb0ba54e12575213b975f3cd7991d7b42aa3bfe5f6f9d6",
+      "goModSum": "h1:LtdLGcnqToBH83WByAAi/wiwSFCArdFIUV/xxN4pcjA=",
+      "module": "gotest.tools/v3",
+      "sum": "h1:7koQfIKdy+I8UTetycgUqXWSDwpgv193Ka+qRsmBY8Q=",
+      "version": "v3.5.2",
+      "zipBytes": 101104,
+      "zipSha256": "d7c40ae135e4a34dee9ca4847ad18208f138847721e693647b897259287a1d4b"
+    }
+  ],
+  "sourceBytes": 40999,
+  "sourceSha256": "5cb4641110187b81cfbad8ba56cd5d9e97882e7b1ee8883fa0a495bc4a053b70",
+  "sourceSum": "h1:kkeyKNzzdnlVIMRKpdjM9SfRBHkw6QJ2z02PlzQWm6k=",
+  "tag": "0.14.0",
+  "tool": "go1.27.5",
+  "upstream": {
+    ".dockerignore": "25df7daad66c30594d3150c0fa61244ef8013651a236f3cc1a5c1923094a2e1b",
+    ".github/CODEOWNERS": "b62c7cc3a2161394cba2f03b681fbb7dd1746cd3e2409b7a7696f5020c52cdfc",
+    ".github/dependabot.yml": "46bc69879969620d146ee7b37313817b0eb3dca6fb5879b34d78e62360145a2c",
+    ".github/release-drafter.yml": "84db2e088f2685a02d71c371b7173ddaefe0a8ab0e7dcc3a2afc16a6cc1dd56b",
+    ".github/settings.yml": "cb1c825d11e0656d4a313908f0a6c740264bd247347b52f9dd82491e62506c5d",
+    ".github/workflows/build-docker-image.yml": "1bb798618f424ca51fd9814bdbd1e488fb43331593cdb96424dc2121e37013e0",
+    ".github/workflows/golangci-lint.yml": "0d931801cd7e0765b1ff604737a345f54e7da13056311ca43ba069a6d28febb2",
+    ".github/workflows/publish-docker-image.yml": "71dc43a4a4b593487574510ab0f0bb1ba3442a89e389387318ae599e37bdea3b",
+    ".github/workflows/release-drafter.yml": "580cb972febaabc110d16e31f1b91ee1ba968178a88bf0eaeb7c60ccd3eed09b",
+    ".gitignore": "8a26b0d27d6a7bdde18a9e8d62e02627cb9bf8529a41becaeb8caa5243eff76b",
+    ".golangci.yaml": "05b47f4432f71ca2f7abed882c569a2b2ed583df127a1778b8cce75c4f7089e1",
+    "LICENSE": "c6c6340d7962d2d1239a0bd8c43d48b2a7cfe377de2fad6ad72588903cd68a0d",
+    "README.md": "05a6a9ea6e43fc53063cdd5a83c94b25016289282b735836d0fafe024bb494da",
+    "RELEASING.md": "f94e31937f60dc71c6983089322752f0c6a2b52be0eb2157b9ab8ec1710bab68",
+    "config.go": "69f4a20e6d0e5f7b82a2f8ddb22be9cfeac5f9582f501e735d604c95d10e7e21",
+    "config_test.go": "549d1399f7a6d9818e8e92e2a3bb08e269ae9e4796b42435013dd38b9404c7ba",
+    "consts.go": "0cad75fdaebd2d12368e06b285a0dfd4bc885eda98f94f83d38b4c3269f45dc7",
+    "go.mod": "414e08ff0842a4c5d607b95984cf2afec999c8ba79d7023d6b14eb7b82787eaf",
+    "go.sum": "0e13ae0d7b3dcf475a0e4ff03c39f065e6fe43ac855ad37dd3fe37907d7a275d",
+    "interfaces.go": "dc7d4af44c7bba3eacffde32463f9bdef9f6e0018cc3e46f40bc9d0f517b5fa2",
+    "linux/Dockerfile": "314508b7cf1237e7742a53a15f95602f1d2d8e6d51df85bf0bd4e1b10a8d0124",
+    "main.go": "f1bfac94dc379e237e805d1bfc469dd6dd9a9bf2cd9113a45fcf05e31ff62938",
+    "mock_test.go": "34a6be3f65804621b33bd1cfa82c2763c827a849b9364d9febc7ead1efa353f6",
+    "reaper.go": "bb395ce1df5f27aa3d187187cd52b4bb8bd7b2f271a1ef7ec9cd35ff1ea4738a",
+    "reaper_test.go": "3722609da1ff2d7e9c49d416eb155e86dd74122382f8eaba3221b261ac14d596",
+    "supported-architectures.txt": "7945829c94fdf21659b0d3a211fd19c2415b32973504915ecd3150dba1a66f2a",
+    "testdata/Dockerfile": "1ae77b12374e0c3b33b290479a77e5f090d3e66b2fb53a560b48fde14ec4c760",
+    "testresources/Dockerfile": "4a5f89e506d8128cdff30836b21ff05c6124803232f5f8bb290e7349003d95d2",
+    "windows/Dockerfile": "cfd3ef9d5850369f71e7808ffaa72bf2b1b28e62a37b35745aef0d0713bb652a"
+  },
+  "version": "v0.0.0-20250926081232-b3726afd6cc2"
+}
