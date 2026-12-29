@@ -1,5 +1,6 @@
 """Verify the fixed public Go inputs that build CampusEats' disposable test proxy."""
 import hashlib
+import base64
 import json
 from pathlib import Path
 import re
@@ -137,6 +138,10 @@ def module_cache(root):
         record=result.setdefault(key,{})
         if ext in record:raise ValueError("Repeated actual input")
         record[ext]={"bytes":path.stat().st_size,"sha256":sha(path)}
+        if ext=="mod":
+            # go.sum's /go.mod entry is Hash1 of one file named "go.mod".
+            wire=(record[ext]["sha256"]+"  go.mod\n").encode()
+            record[ext]["sum"]="h1:"+base64.b64encode(hashlib.sha256(wire).digest()).decode()
         if ext=="info" and json.loads(path.read_bytes()).get("Version")!=key[1]:raise ValueError("Metadata/file version mismatch")
         if ext=="ziphash":
             content=path.read_text().strip()
@@ -159,3 +164,35 @@ def bind_cache(before,after,downloads,spec):
         elif not wanted or files["zip"]["sha256"]!=wanted["archiveSha256"] or files["mod"]["sha256"]!=wanted["goModSha256"] or files["ziphash"]["sum"]!=wanted["Sum"]:
             raise ValueError("Observed extra compiler/test archive not authenticated in the actual graph")
     if not set(downloads)<=set(after):raise ValueError("Actual download artifacts missing")
+
+def sums(path):
+    rows={}
+    for line in path.read_text("utf-8").splitlines():
+        fields=line.split()
+        if len(fields)!=3 or not CHECK_SUM.fullmatch(fields[2]):raise ValueError("Malformed module sum")
+        name,ver,checksum=fields; coord=public_mod(name,ver.removesuffix("/go.mod"))
+        key=(coord,ver.endswith("/go.mod"))
+        if key in rows:raise ValueError("Duplicate recorded module sum")
+        rows[key]=checksum
+    if not rows:raise ValueError("Cannot substitute an empty dependency ledger")
+    return rows
+
+
+def resolution_overlay(src,work):
+    mod=work/"resolved.mod";sumfile=work/"resolved.sum"
+    for name,out in (("go.mod",mod),("go.sum",sumfile)):
+        with out.open("xb") as target:target.write((src/name).read_bytes())
+    return mod
+
+
+def overlay_proof(src,mod,cache):
+    if mod.read_bytes()!=(src/"go.mod").read_bytes():raise ValueError("Upstream Go module directives changed")
+    original=sums(src/"go.sum");actual=sums(mod.with_suffix(".sum"))
+    if not original.items()<=actual.items():raise ValueError("Original dependency checksum was modified or removed")
+    added=[]
+    for ((coord,is_mod),wanted) in sorted(actual.items()):
+        if (coord,is_mod) in original:continue
+        f=cache.get(coord,{}).get("mod" if is_mod else "ziphash",{})
+        if f.get("sum")!=wanted:raise ValueError("Additional checksum has no corresponding real input")
+        added.append({"module":list(coord),"kind":"go.mod" if is_mod else "archive","h1":wanted,"recordSha256":f["sha256"]})
+    return {"originalCount":len(original),"originalSumSha256":sha(src/"go.sum"),"effectiveSumSha256":sha(mod.with_suffix(".sum")),"officialGoModSha256":sha(mod),"additions":added}

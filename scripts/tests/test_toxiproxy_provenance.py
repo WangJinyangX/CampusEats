@@ -81,6 +81,20 @@ class Proxy(unittest.TestCase):
             with self.assertRaises(ValueError):t.bind_cache(obs,t.module_cache(root),{},self.spec)
             (p/"v2.13.0.info").write_text('{"Version":"v2.13.1"}')
             with self.assertRaises(ValueError):t.module_cache(root)
+    def test_alt_sum_preserves_every_original_and_only_adds_real_material(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);src=root/"src";src.mkdir()
+            some=self.spec["sourceSum"];other=self.spec["goModSum"];pair=("github.com/Shopify/toxiproxy/v2","v2.13.0")
+            original=f"{pair[0]} {pair[1]} {some}\n";(src/"go.sum").write_text(original);(src/"go.mod").write_text("module example\n")
+            mod=t.resolution_overlay(src,root);active=mod.with_suffix(".sum")
+            active.write_text(original+f"{pair[0]} {pair[1]}/go.mod {other}\n")
+            cache={pair:{"mod":{"sum":other,"sha256":"a"*64}}}
+            self.assertEqual(len(t.overlay_proof(src,mod,cache)["additions"]),1)
+            with self.assertRaises(ValueError):t.overlay_proof(src,mod,{})
+            active.write_text(f"{pair[0]} {pair[1]} {other}\n")
+            with self.assertRaises(ValueError):t.overlay_proof(src,mod,cache)
+            active.write_text(original);mod.write_text("module changed\n")
+            with self.assertRaises(ValueError):t.overlay_proof(src,mod,cache)
     def test_private_modules_not_uploaded(self):
         for name in ("internal.example/a","../project","github.com/../../user"):
             with self.assertRaises(ValueError): public_coords([{"name":name,"version":"v1.0.0"}],"Go")

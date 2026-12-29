@@ -2,19 +2,17 @@
 import argparse
 from pathlib import Path
 import json
-import os
 import platform
 import re
 import shutil
 import subprocess
-import sys
 import tarfile
 import zipfile
 import hashlib
 
 from stage_archive import export
 from toxiproxy_provenance import (
-    REF, SPEC, actual_packages, bind_cache, linked, module_cache, sha, tool_modules, verified_downloads,
+    REF, SPEC, actual_packages, bind_cache, linked, module_cache, overlay_proof, resolution_overlay, sha, tool_modules, verified_downloads,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -120,19 +118,20 @@ def main():
     src,root_meta=source_proof(spec,rec)
     root_meta["sourceTreeSha256"]=source_tree(Path(rec["Zip"]),src,spec["module"],spec["version"])
     write(reports/"source.json",root_meta)
-    downloads=verified_downloads(run([go,"mod","download","-json","all"],src),spec)
-    run([go,"mod","verify"],src)
-    compile_graph=actual_packages(run([go,"list","-mod=readonly","-deps","-json",*[x["package"] for x in spec["binary"].values()]],src),downloads,spec)
+    mod=resolution_overlay(src,work);alt="-modfile="+str(mod)
+    downloads=verified_downloads(run([go,"mod","download",alt,"-json","all"],src),spec)
+    run([go,"mod","verify",alt],src)
+    compile_graph=actual_packages(run([go,"list",alt,"-mod=readonly","-deps","-json",*[x["package"] for x in spec["binary"].values()]],src),downloads,spec)
     vendors=tool_modules(gohome)
     cc=Path("/usr/bin/gcc").resolve(strict=True)
     race_env=dict(env,CGO_ENABLED="1",CC=str(cc))
-    race_graph=actual_packages(run([go,"list","-mod=readonly","-race","-deps","-test","-json","./..."],src,process_env=race_env),downloads,spec)
+    race_graph=actual_packages(run([go,"list",alt,"-mod=readonly","-race","-deps","-test","-json","./..."],src,process_env=race_env),downloads,spec)
     cache=work/"gopath/pkg/mod/cache/download"
     before=module_cache(cache)
     # Execute the original Makefile unit/race contract; CI still exercises real application disruption separately.
     race_tools={"compilerSha256":sha(cc),"compilerVersion":run([str(cc),"--version"]).splitlines()[0],
                 "compilerPackage":run(["dpkg-query","-S",str(cc)]).strip()}
-    proc=subprocess.run([go,"test","-mod=readonly","-race","-timeout","1m","-json","-count=1","./..."],cwd=src,env=race_env,stdout=subprocess.PIPE,text=True,timeout=600)
+    proc=subprocess.run([go,"test",alt,"-mod=readonly","-race","-timeout","1m","-json","-count=1","./..."],cwd=src,env=race_env,stdout=subprocess.PIPE,text=True,timeout=600)
     (work/"upstream-test-private.jsonl").write_text(proc.stdout,encoding="utf-8")
     summary={}; tests=0; ran={}
     for line in proc.stdout.splitlines():
@@ -159,6 +158,7 @@ def main():
         check=subprocess.run([str(exe),"-version" if name=="toxiproxy" else "--version"],env=env,cwd=work,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=10)
         if check.returncode or spec["version"][1:] not in check.stdout:raise ValueError("Actual helper version did not match")
     after=module_cache(cache);bind_cache(before,after,downloads,spec)
+    write(reports/"effective-sum.json",overlay_proof(src,mod,after))
     raw_cache=lambda data:[{"module":list(k),"files":v} for k,v in sorted(data.items())]
     write(reports/"build-inputs.json",{"source":args.source,"distribution":spec["tool"],"toolVendors":sorted(vendors),
            "normalCompilePackages":compile_graph,"raceTestPackages":race_graph,
