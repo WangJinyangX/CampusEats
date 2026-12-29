@@ -36,6 +36,18 @@ def git(root,args,data=None):
     if res.returncode:raise ValueError("Controlled source object unavailable")
     return res.stdout
 
+def bind_baseline(root,name,data,mode):
+    original=root/name
+    if not safe_name(name) or original.resolve()!=original:raise ValueError("Baseline source path differs")
+    descriptor=os.open(original,os.O_RDONLY|getattr(os,"O_NOFOLLOW",0))
+    with os.fdopen(descriptor,"rb") as actual:
+        opened=os.fstat(actual.fileno());named=original.lstat()
+        if (not stat.S_ISREG(opened.st_mode) or not stat.S_ISREG(named.st_mode) or
+                (opened.st_dev,opened.st_ino)!=(named.st_dev,named.st_ino) or
+                (sys.platform=="linux" and bool(opened.st_mode & 0o111)!=(mode=="100755")) or
+                actual.read(len(data)+1)!=data):
+            raise ValueError("Original npm baseline inputs differ from the frozen frontend source")
+
 def export_selected(root,private,source):
     if not RELEASE.fullmatch(source) or git(root,["rev-parse","HEAD"]).decode().strip()!=source:
         raise ValueError("Not the actual checked-out source")
@@ -59,6 +71,7 @@ def export_selected(root,private,source):
         cursor+=len(expected);data=raw[cursor:cursor+size];cursor+=size
         if len(data)!=size or raw[cursor:cursor+1]!=b"\n":raise ValueError("Truncated controlled source")
         cursor+=1
+        bind_baseline(root,name,data,mode)
         dest=private/name;dest.parent.mkdir(parents=True,exist_ok=True)
         with dest.open("xb") as out:out.write(data)
         dest.chmod(0o700 if mode=="100755" else 0o600)

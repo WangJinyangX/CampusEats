@@ -21,6 +21,16 @@ class FrontendParity(unittest.TestCase):
                   "frontend/client/.env.dev/.env.example","frontend/client/temp:x","docs/README.md"):
             self.assertFalse(shadow.safe_name(s),s)
 
+    def test_changed_baseline_manifest_source_and_trailing_bytes_rejected(self):
+        with TemporaryDirectory() as t:
+            root=Path(t).resolve()
+            for name in ("frontend/admin/package.json","frontend/client/src/main.ts"):
+                dest=root/name;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(b"original")
+                shadow.bind_baseline(root,name,b"original","100644")
+                for changed in (b"altered",b"original!"):
+                    dest.write_bytes(changed)
+                    with self.assertRaises(ValueError):shadow.bind_baseline(root,name,b"original","100644")
+
     def test_three_built_outputs_cover_every_relative_byte(self):
         with TemporaryDirectory() as t:
             a=Path(t)/"old";b=Path(t)/"new";a.mkdir();b.mkdir()
