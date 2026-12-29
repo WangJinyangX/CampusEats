@@ -19,6 +19,21 @@ GOAL=re.compile(r"^\[INFO\] --- ([\w.-]+):([\w.+-]+):([\w.-]+) \(")
 ALL=re.compile(r"^[0-9a-f]{40}$")
 
 
+def central_prefixes(path):
+    """Maven Resolver 3.10 host metadata, never a Java package or a generic .meta exemption."""
+    if path.stat().st_size > 16 * 1024 * 1024:
+        raise ValueError("Oversized Central prefix metadata")
+    raw = path.read_bytes()
+    rows = raw.decode("ascii").splitlines()
+    if len(rows) < 2 or rows[0] != "## repository-prefixes/2.0":
+        raise ValueError("Invalid Central prefix metadata header")
+    for row in rows[1:]:
+        if not re.fullmatch(r"/[A-Za-z0-9_.+@/-]+", row) or any(s in ("", ".", "..") for s in row.split("/")[1:]):
+            raise ValueError("Invalid Maven Central repository prefix")
+    return {"path": ".meta/prefixes-central.txt", "entries": len(rows)-1,
+            "bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+
+
 def collect(root, log, sha):
     if not ALL.fullmatch(sha) or root.is_symlink() or not root.is_dir():
         raise ValueError("Missing immutable build or repository identity")
@@ -28,11 +43,15 @@ def collect(root, log, sha):
     if not ok or "[INFO] BUILD FAILURE" in lines: raise ValueError("Unsuccessful Maven lifecycle")
     used={m.group(1,2,3) for line in lines if (m:=GOAL.match(line))}
     if not used: raise ValueError("Maven execution headers absent; cannot prove plugin use")
-    components=[];descriptors={};aux=[]
+    components=[];descriptors={};aux=[];prefixes=[]
     for path in sorted(root.rglob("*")):
         if path.is_symlink():raise ValueError("Unexpected symlink in dedicated repository")
         if not path.is_file(): continue
         rel=path.relative_to(root);name=rel.name
+        if rel.as_posix() == ".meta/prefixes-central.txt":
+            prefixes.append(central_prefixes(path))
+            aux.append(rel.as_posix())
+            continue
         if name.startswith("maven-metadata") or name.startswith("_remote.") or name in ("resolver-status.properties","_maven.repositories") or name.endswith((".sha1",".sha256",".sha512",".md5",".lastUpdated",".asc")):
             aux.append(str(rel.as_posix()))
             continue
@@ -70,7 +89,7 @@ def collect(root, log, sha):
     return {"bomFormat":"CycloneDX","specVersion":"1.6","version":1,
             "metadata":{"component":{"type":"application","name":"campuseats-actual-build-inputs","version":sha}},
             "components":components}, {"source":sha,"successfulBuildLogSha256":hashlib.sha256(data).hexdigest(),
-                                      "executedGoals":goals,"actualArtifacts":len(components),"resolverAuxiliaryFiles":aux}
+                                      "executedGoals":goals,"actualArtifacts":len(components),"resolverAuxiliaryFiles":aux,"centralPrefixMetadata":prefixes}
 
 
 def main():

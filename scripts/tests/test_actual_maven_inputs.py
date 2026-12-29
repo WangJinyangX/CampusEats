@@ -6,7 +6,7 @@ import unittest
 from zipfile import ZipFile
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"verification"))
-from actual_maven_inputs import collect
+from actual_maven_inputs import collect, central_prefixes
 
 
 class ActualMavenInputsTest(unittest.TestCase):
@@ -38,3 +38,28 @@ class ActualMavenInputsTest(unittest.TestCase):
                             "[INFO] --- site:3.22.0:run (default) @ demo ---\n[INFO] BUILD FAILURE\n"):
                 log=base/"log";log.write_text(logdata,"utf8")
                 with self.assertRaises(ValueError):collect(root,log,"b"*40)
+
+
+    def test_official_central_prefix_set_is_evidenced_not_an_artifact(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            raw = b"## repository-prefixes/2.0\n/.meta\n/org/apache\n"
+            p = root / "prefixes-central.txt"
+            p.write_bytes(raw)
+            observed = central_prefixes(p)
+            self.assertEqual(observed["entries"], 2)
+            self.assertEqual(observed["sha256"], hashlib.sha256(raw).hexdigest())
+            for bad in (raw.replace(b"2.0", b"unknown"), raw + b"jar-without-prefix", raw + b"/../other", raw + b"\x00"):
+                p.write_bytes(bad)
+                with self.assertRaises(ValueError):
+                    central_prefixes(p)
+
+    def test_other_meta_files_are_not_accepted_as_central_prefixes(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            (root / ".meta").mkdir(parents=True)
+            (root / ".meta" / "prefixes-other.txt").write_text("## repository-prefixes/2.0\n/org", "ascii")
+            log = Path(tmp) / "log"
+            log.write_text("[INFO] --- generate:1.2:write (default) @ demo ---\n[INFO] BUILD SUCCESS\n", "utf8")
+            with self.assertRaisesRegex(ValueError, "Unrecognized resolver file"):
+                collect(root, log, "a" * 40)
