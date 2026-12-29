@@ -9,6 +9,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import struct
 import xml.etree.ElementTree as ET
 from urllib.parse import quote
 from zipfile import ZipFile
@@ -17,6 +18,65 @@ VERSION=re.compile(r"[A-Za-z0-9_.+-]+")
 NAME=re.compile(r"[A-Za-z0-9_.-]+")
 GOAL=re.compile(r"^\[INFO\] --- ([\w.-]+):([\w.+-]+):([\w.-]+) \(")
 ALL=re.compile(r"^[0-9a-f]{40}$")
+
+
+JACKSON_MARKERS = {
+    "com/fasterxml/jackson/core/json/PackageVersion.class": ("com.fasterxml.jackson.core", "jackson-core"),
+    "com/fasterxml/jackson/databind/cfg/PackageVersion.class": ("com.fasterxml.jackson.core", "jackson-databind"),
+}
+
+
+def class_utf8_constants(data):
+    """Read the typed class-file constant pool, never infer a version from unrelated bytes."""
+    if len(data) < 10 or data[:4] != bytes.fromhex("cafebabe"):
+        raise ValueError("Invalid JVM version marker")
+    count = struct.unpack_from(">H", data, 8)[0]
+    widths = {3:4, 4:4, 5:8, 6:8, 7:2, 8:2, 9:4, 10:4, 11:4, 12:4, 15:3, 16:2, 17:4, 18:4, 19:2, 20:2}
+    i, off, strings = 1, 10, set()
+    while i < count:
+        if off >= len(data):
+            raise ValueError("Truncated JVM constant pool")
+        tag = data[off]
+        off += 1
+        if tag == 1:
+            if off+2 > len(data): raise ValueError("Truncated JVM UTF8 size")
+            size = struct.unpack_from(">H", data, off)[0]; off += 2
+            strings.add(data[off:off+size])
+        elif tag in widths:
+            size = widths[tag]
+            if tag in (5, 6): i += 1
+        else:
+            raise ValueError("Unrecognized JVM constant type")
+        off += size
+        if off > len(data): raise ValueError("Truncated JVM constant")
+        i += 1
+    return strings
+
+
+def embedded_jackson(z, outer_purl, outer_hash):
+    """Track upstream PackageVersion identities even when shading removed Maven descriptors."""
+    embedded=[]
+    for member in z.infolist():
+        for suffix,(group,artifact) in JACKSON_MARKERS.items():
+            if not(member.filename==suffix or member.filename.endswith("/"+suffix)): continue
+            if member.file_size>65536: raise ValueError("Oversize Jackson version marker")
+            raw=z.read(member);strings=class_utf8_constants(raw)
+            versions={b.decode("ascii") for b in strings if re.fullmatch(rb"[0-9]+(?:\.[0-9]+){2,3}(?:[-.][A-Za-z][A-Za-z0-9.-]*)?",b)}
+            prefix = member.filename[:-len(suffix)].replace("/", ".")
+            groups = {group.encode(), (prefix+group).encode()}
+            if len(versions)!=1 or not groups.intersection(strings) or artifact.encode() not in strings:
+                raise ValueError("Cannot establish embedded Jackson identity from the actual JVM version marker")
+            version=versions.pop()
+            purl="pkg:maven/"+group+"/"+artifact+"@"+version
+            if outer_purl==purl: continue
+            marker_sha=hashlib.sha256(raw).hexdigest()
+            embedded.append({"type":"library","group":group,"name":artifact,"version":version,"purl":purl,
+                 "bom-ref":"urn:campuseats:embedded:"+outer_hash+":"+marker_sha,
+                 "properties":[{"name":"campuseats:containing-package","value":outer_purl},
+                               {"name":"campuseats:containing-jar-sha256","value":outer_hash},
+                               {"name":"campuseats:version-marker-entry","value":member.filename},
+                               {"name":"campuseats:version-marker-sha256","value":marker_sha}]})
+    return embedded
 
 
 def central_prefixes(path):
@@ -43,7 +103,7 @@ def collect(root, log, sha):
     if not ok or "[INFO] BUILD FAILURE" in lines: raise ValueError("Unsuccessful Maven lifecycle")
     used={m.group(1,2,3) for line in lines if (m:=GOAL.match(line))}
     if not used: raise ValueError("Maven execution headers absent; cannot prove plugin use")
-    components=[];descriptors={};aux=[];prefixes=[]
+    components=[];embedded=[];descriptors={};aux=[];prefixes=[]
     for path in sorted(root.rglob("*")):
         if path.is_symlink():raise ValueError("Unexpected symlink in dedicated repository")
         if not path.is_file(): continue
@@ -69,10 +129,11 @@ def collect(root, log, sha):
         components.append({"type":"library","group":g,"name":a,"version":v,"purl":purl,"bom-ref":purl,
                            "hashes":[{"alg":"SHA-256","content":digest}],
                            "properties":[{"name":"campuseats:actual-resolved-path","value":rel.as_posix()}]})
-        if typ=="jar" and not classifier:
+        if typ=="jar":
             with ZipFile(path) as z:
+                embedded.extend(embedded_jackson(z,purl,digest))
                 key="META-INF/maven/plugin.xml"
-                if key in z.namelist():
+                if not classifier and key in z.namelist():
                     ent=z.getinfo(key)
                     if ent.file_size>8*1024*1024:raise ValueError("Oversized Maven descriptor")
                     plugin=ET.fromstring(z.read(ent));prefix=plugin.findtext("goalPrefix")
@@ -88,8 +149,8 @@ def collect(root, log, sha):
         goals.append({"goal":f"{prefix}:{v}:{goal}","plugin":descriptors[prefix,v]})
     return {"bomFormat":"CycloneDX","specVersion":"1.6","version":1,
             "metadata":{"component":{"type":"application","name":"campuseats-actual-build-inputs","version":sha}},
-            "components":components}, {"source":sha,"successfulBuildLogSha256":hashlib.sha256(data).hexdigest(),
-                                      "executedGoals":goals,"actualArtifacts":len(components),"resolverAuxiliaryFiles":aux,"centralPrefixMetadata":prefixes}
+            "components":components+embedded}, {"source":sha,"successfulBuildLogSha256":hashlib.sha256(data).hexdigest(),
+                                      "executedGoals":goals,"actualArtifacts":len(components),"embeddedComponents":len(embedded),"resolverAuxiliaryFiles":aux,"centralPrefixMetadata":prefixes}
 
 
 def main():
@@ -99,7 +160,7 @@ def main():
     args=p.parse_args();bom,info=collect(args.repo,args.log,args.sha)
     for f,doc in ((args.bom,bom),(args.receipt,info)):
         with f.open("x",encoding="utf8") as handle:json.dump(doc,handle,sort_keys=True,separators=(",",":"))
-    print(f"Actual build: {len(bom['components'])} versioned artifact files; {len(info['executedGoals'])} executed plugin goals.")
+    print(f"Actual build: {info['actualArtifacts']} artifact files; {info['embeddedComponents']} independently identified embedded components; {len(info['executedGoals'])} executed plugin goals.")
 
 
 if __name__=="__main__":main()

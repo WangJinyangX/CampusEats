@@ -6,7 +6,9 @@ import unittest
 from zipfile import ZipFile
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"verification"))
-from actual_maven_inputs import collect, central_prefixes
+from actual_maven_inputs import collect, central_prefixes, embedded_jackson
+from io import BytesIO
+import struct
 
 
 class ActualMavenInputsTest(unittest.TestCase):
@@ -63,3 +65,25 @@ class ActualMavenInputsTest(unittest.TestCase):
             log.write_text("[INFO] --- generate:1.2:write (default) @ demo ---\n[INFO] BUILD SUCCESS\n", "utf8")
             with self.assertRaisesRegex(ValueError, "Unrecognized resolver file"):
                 collect(root, log, "a" * 40)
+
+
+    def test_shaded_marker_is_independently_audited_and_bound_to_real_bytes(self):
+        def jar(strings):
+            payload=bytes.fromhex("cafebabe00000041")+struct.pack(">H",len(strings)+1)
+            for text in strings:
+                word=text.encode("ascii");payload+=bytes([1])+struct.pack(">H",len(word))+word
+            stream=BytesIO()
+            with ZipFile(stream,"w") as z:
+                z.writestr("fixture/shaded/com/fasterxml/jackson/core/json/PackageVersion.class",payload)
+            return stream,payload
+        coord=["com.fasterxml.jackson.core","jackson-core","2.18.4"]
+        contents,payload=jar(coord)
+        with ZipFile(contents) as z:
+            rows=embedded_jackson(z,"pkg:maven/org.example/fixture@1","0"*64)
+            self.assertEqual(rows[0]["purl"],"pkg:maven/com.fasterxml.jackson.core/jackson-core@2.18.4")
+            self.assertIn({"name":"campuseats:version-marker-sha256","value":hashlib.sha256(payload).hexdigest()},rows[0]["properties"])
+        with ZipFile(jar(["fixture.shaded.com.fasterxml.jackson.core",*coord[1:]])[0]) as z:
+            self.assertEqual(len(embedded_jackson(z,"pkg:maven/org.example/fixture@1","0"*64)),1)
+        for invalid in (coord[:-1],coord+["2.18.12"],["wrong.group","jackson-core","2.18.4"]):
+            with ZipFile(jar(invalid)[0]) as z, self.assertRaisesRegex(ValueError,"Cannot establish"):
+                embedded_jackson(z,"pkg:maven/org.example/fixture@1","0"*64)
