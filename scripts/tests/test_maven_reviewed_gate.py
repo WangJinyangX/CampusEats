@@ -30,14 +30,17 @@ class ReviewedMavenGate(unittest.TestCase):
             with self.assertRaises(ValueError):g.queries(bom,raw,p)
 
     def test_live_upstream_bytes_revision_and_id_are_all_bound(self):
-        ident="GHSA-1111-2222-3333";doc={"id":ident,"modified":"yesterday"};b=g.canonical(doc)
-        def spec(blob=b):return {"publishedAdvisories":{ident:{"rawOfficialRecordSha256":g.sha(blob),"modified":"yesterday"}}}
-        g.metadata(spec(),ident,b)
-        with self.assertRaises(ValueError):g.metadata(spec(),ident,b+b" ")
-        changed=g.canonical({**doc,"modified":"today"})
-        with self.assertRaises(ValueError):g.metadata(spec(changed),ident,changed)
-        withdrawn=g.canonical({**doc,"withdrawn":"today"})
-        with self.assertRaises(ValueError):g.metadata(spec(withdrawn),ident,withdrawn)
+        ident="GHSA-1111-2222-3333";doc={"id":ident,"modified":"yesterday","list":["first","second"]};b=g.canonical(doc)
+        spec={"publishedAdvisories":{ident:{"rawOfficialRecordSha256":g.sha(b),"modified":"yesterday"}}}
+        old=g.record(doc);different_wire=json.dumps(dict(reversed(list(doc.items()))),indent=2).encode()
+        binding=g.metadata(spec,ident,different_wire,old)
+        self.assertNotEqual(binding["receivedRawSha256"],binding["reviewedRawSha256"])
+        self.assertEqual(binding["fullContentsSha256"],old)
+        for wrong in ({**doc,"modified":"today"},{**doc,"withdrawn":"today"},{**doc,"list":list(reversed(doc["list"]))},
+                      {**doc,"unrelated":"changed"},{**doc,"extra":None}):
+            with self.assertRaises(ValueError):g.metadata(spec,ident,g.canonical(wrong),old)
+        for raw in (b'{"x":"first","x":"last"}', b'{"x":1}', b'{"x":1.2}', b'{"x":NaN}', b'{"x":Infinity}'):
+            with self.assertRaises(ValueError):g.official_contents(raw)
 
     def test_new_binary_unknown_pairs_bad_exit_or_different_revision_cannot_pass(self):
         src="a"*40;aid="GHSA-1111-2222-3333";out=g.canonical({"id":aid,"modified":"old"})
@@ -46,11 +49,16 @@ class ReviewedMavenGate(unittest.TestCase):
         scope={"source":src,"application":{"sha256":"c"*64},"reactorModules":{"a"*64:{"module":"campuseats-api","version":"1.3.0"},"b"*64:{"module":"campuseats-common","version":"1.3.0"}}}
         review={"reviewableExactDescriptorPairs":[{"advisory":aid}],"rawPairs":1}
         baseline={"tested":"original"}
-        policy={"format":"campuseats-reviewed-maven-material-v1","projectBinaries":g.project_binaries(scope),"profile":baseline,"rawAdvisoryPairs":1,"queriedCoordinates":3}
+        policy={"format":"campuseats-reviewed-maven-material-v1","completeOfficialContents":{aid:g.sha(out)},"projectBinaries":g.project_binaries(scope),"profile":baseline,"rawAdvisoryPairs":1,"queriedCoordinates":3}
         with patch.object(g,"observations",return_value=review),patch.object(g,"profile",return_value=baseline):
             def check(rc=1,rawdoc=raw,scopedoc=scope,rules=policy,batches=1):
                 return g.adjudicate(rawdoc,scopedoc,spec,rules,"d"*64,rc,src,batches,lambda _:out)
             good=check();self.assertEqual((good["rawScannerExit"],good["rawPairs"],good["exactNotApplicablePairs"],good["applicableOrUnknownPairs"]),(1,1,1,0))
+            saved=[]
+            with self.assertRaises(ValueError):
+                g.adjudicate(raw,scope,spec,policy,"d"*64,1,src,1,lambda _:g.canonical({"id":aid,"modified":"changed"}),
+                             lambda *row:saved.append(row))
+            self.assertEqual(saved,[])
             for rc in (0,2,127):
                 with self.assertRaises(ValueError):check(rc)
             for value in ({"rawAdvisoryPairs":2},{"queriedCoordinates":4},{"profile":{"tested":"different"}}):

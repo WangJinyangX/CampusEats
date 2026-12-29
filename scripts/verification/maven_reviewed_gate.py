@@ -6,9 +6,11 @@ All raw OSV evidence/exit statuses and any failure remain available separately.
 import argparse
 from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 from urllib.request import Request, build_opener
 
 from audit_maven_advisories import NoRedirect, public_coords
@@ -107,14 +109,30 @@ def queries(bom,raw,folder):
         raise ValueError("Raw results do not match the retained batches")
     return num
 
-def metadata(spec,ident,physical):
+def official_contents(blob):
+    def unique(items):
+        obj={}
+        for key,value in items:
+            if key in obj:raise ValueError("Duplicate official JSON field")
+            obj[key]=value
+        return obj
+    def unexpected_number(_):
+        # None of the 23 reviewed records contains a JSON numeric scalar. Do not
+        # permit float coalescence, ambiguous non-finite tokens, or new numeric data.
+        raise ValueError("Unreviewed numeric field in official JSON")
+    return json.loads(blob.decode("utf-8"),object_pairs_hook=unique,parse_constant=unexpected_number,
+                      parse_int=unexpected_number,parse_float=unexpected_number)
+
+def metadata(spec,ident,physical,expected):
     rule=spec["publishedAdvisories"][ident]
-    if not IDS.fullmatch(ident) or not HEX.fullmatch(rule["rawOfficialRecordSha256"]):
+    if not IDS.fullmatch(ident) or not HEX.fullmatch(rule["rawOfficialRecordSha256"]) or not HEX.fullmatch(expected):
         raise ValueError("Unknown approved upstream identity")
-    if sha(physical)!=rule["rawOfficialRecordSha256"]:raise ValueError("Official upstream advisory bytes changed")
-    doc=json.loads(physical)
-    if doc["id"]!=ident or doc.get("withdrawn") or doc["modified"]!=rule["modified"]:
-        raise ValueError("Changed or withdrawn upstream advisory requires fresh review")
+    doc=official_contents(physical);actual=record(doc)
+    if actual!=expected or doc["id"]!=ident or doc.get("withdrawn") or doc["modified"]!=rule["modified"]:
+        raise ValueError("Changed official advisory contents require fresh review")
+    return {"endpoint":"https://api.osv.dev/v1/vulns/"+ident,"reviewedRawSha256":rule["rawOfficialRecordSha256"],
+            "receivedRawSha256":sha(physical),"fullContentsSha256":actual,"bytes":len(physical),
+            "modified":doc["modified"],"observedUtc":datetime.now(timezone.utc).isoformat()}
 
 def fetch(ident):
     if not IDS.fullmatch(ident):raise ValueError("Only exact pre-reviewed public advisory IDs")
@@ -125,7 +143,7 @@ def fetch(ident):
         if len(raw)>2*1024*1024:raise ValueError("Overlarge official response")
         return raw
 
-def adjudicate(raw,scope,spec,policy,project,scanner_exit,revision,raw_files,upstream):
+def adjudicate(raw,scope,spec,policy,project,scanner_exit,revision,raw_files,upstream,save_verified=None):
     if not SOURCE.fullmatch(revision) or revision!=raw["revision"] or scope["source"]!=revision or scanner_exit not in (0,1):
         raise ValueError("Incomplete scan or wrong candidate")
     count=raw["advisoryPackagePairs"]
@@ -140,9 +158,17 @@ def adjudicate(raw,scope,spec,policy,project,scanner_exit,revision,raw_files,ups
         raise ValueError("Physical input or original finding set changed; do not inherit previous review")
     ids={x["advisory"] for x in report["reviewableExactDescriptorPairs"]}
     if not ids or ids!=set(spec["publishedAdvisories"]):raise ValueError("Unreviewed upstream finding set")
-    for ident in sorted(ids):metadata(spec,ident,upstream(ident))
+    accepted=policy["completeOfficialContents"]
+    if set(accepted)!=ids:raise ValueError("Unbound reviewed public record")
+    bindings={}
+    for ident in sorted(ids):
+        physical=upstream(ident)
+        bindings[ident]=metadata(spec,ident,physical,accepted[ident])
+        # Only content proven identical in every field to this exact public source
+        # may be added to the existing protected archive. Unmatched data stays private.
+        if save_verified is not None:save_verified(ident,physical)
     return {**report,"evidenceStatus":"Current physical classification; independent final-candidate review remains mandatory.",
-            "rawScannerExit":scanner_exit,"completeRawBatches":raw_files,"officialAdvisoryRecordsRechecked":len(ids),
+            "officialPublicRecordBindings":bindings,"rawScannerExit":scanner_exit,"completeRawBatches":raw_files,"officialAdvisoryRecordsRechecked":len(ids),
             "rawAdvisoryPairs":count,"exactNotApplicablePairs":count,"applicableOrUnknownPairs":0,
             "currentApplicationSha256":scope["application"]["sha256"],"approvedClosureProfileSha256":record(policy["profile"]),
             "checkedUtc":datetime.now(timezone.utc).isoformat()}
@@ -152,7 +178,19 @@ def main():
     for k in ("directory","scope","spec","policy","bom","out"):p.add_argument("--"+k,type=Path,required=True)
     p.add_argument("--raw-exit",type=int,required=True);p.add_argument("--revision",required=True);a=p.parse_args()
     raw=read(a.directory/"result.json");scope=read(a.scope);spec=read(a.spec);policy=read(a.policy)
-    result=adjudicate(raw,scope,spec,policy,owned_source(Path.cwd(),a.revision),a.raw_exit,a.revision,queries(a.bom,raw,a.directory),fetch)
+    temp_root=Path(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir()).resolve(strict=True)
+    if temp_root==Path.cwd() or temp_root.is_relative_to(Path.cwd()):
+        raise ValueError("Unverified official response must not enter the checkout")
+    private=Path(tempfile.mkdtemp(prefix="campuseats-official-recheck-",dir=temp_root))
+    def get_and_preserve(ident):
+        physical=fetch(ident)
+        with (private/(ident+".json")).open("xb") as f:f.write(physical)
+        return physical
+    original_dir=a.out.parent/"verified-official-maven-advisories"
+    original_dir.mkdir(exist_ok=False)
+    def save_verified(ident,physical):
+        with (original_dir/(ident+".json")).open("xb") as f:f.write(physical)
+    result=adjudicate(raw,scope,spec,policy,owned_source(Path.cwd(),a.revision),a.raw_exit,a.revision,queries(a.bom,raw,a.directory),get_and_preserve,save_verified)
     with a.out.open("xb") as f:f.write(canonical(result))
     print("Original Maven scanner exit",a.raw_exit,"raw pairs",result["rawPairs"],"exactly inapplicable",result["exactNotApplicablePairs"],
           "unresolved/physical",result["applicableOrUnknownPairs"],"; not a release authorization")
