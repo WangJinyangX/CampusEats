@@ -1,0 +1,74 @@
+import json
+from pathlib import Path
+import sys
+import unittest
+import zipfile
+import tempfile
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"verification"))
+import toxiproxy_provenance as t
+from build_toxiproxy import source_proof, source_tree, verified_tool
+from audit_maven_advisories import public_coords
+
+
+class Proxy(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.spec=json.loads(t.SPEC.read_bytes())
+
+    def sample(self,name):
+        s=self.spec; b=s["binary"][name]
+        return "\n".join([name+": "+s["tool"]["version"],"\tpath\t"+b["package"],"\tmod\t"+"\t".join([s["module"],s["version"],s["sourceSum"]])]
+            +["\tdep\t"+"\t".join([dep,*v]) for dep,v in b["linked"].items()]
+            +["\tbuild\t"+x for x in ["-compiler=gc","-buildmode=exe","CGO_ENABLED=0","GOOS=linux","GOARCH=amd64","GOAMD64=v1"]])
+
+    def test_both_program_identities(self):
+        for n,record in self.spec["binary"].items():
+            valid=self.sample(n)
+            self.assertEqual(t.linked(valid,self.spec,n)["linked"],record["linked"])
+            for bad in (valid.replace("go1.27.5","go1.27.2"), valid.replace("CGO_ENABLED=0","CGO_ENABLED=1"),
+                        valid.replace(record["package"],"main"),valid.replace(self.spec["sourceSum"],"(devel)"),
+                        valid.replace("github.com/prometheus/common","github.com/other/project"),valid+"\n\t=>\tother@v1"):
+                with self.subTest(n=n),self.assertRaises(ValueError):t.linked(bad,self.spec,n)
+
+    def test_sources_refuse_changed_materials_and_tools(self):
+        with tempfile.TemporaryDirectory() as d:
+            work=Path(d);tar=work/"wrong.tar.gz";tar.write_bytes(b"wrong")
+            with self.assertRaises(ValueError):verified_tool(tar,work,self.spec)
+            with self.assertRaises(ValueError):source_proof(self.spec,{"Path":"x","Version":"x","Sum":"x","GoModSum":"x"})
+            # Even if the module sums are exact the official git ref must still match.
+            info=work/"info";info.write_text('{"Origin":{"Hash":"wrong"}}')
+            fake=b"public-test-source";tar.write_bytes(fake)
+            import hashlib
+            small=dict(self.spec,sourceArchiveBytes=len(fake),sourceArchiveSha256=hashlib.sha256(fake).hexdigest())
+            with self.assertRaises(ValueError):source_proof(small,{"Path":self.spec["module"],"Version":self.spec["version"],
+                   "Sum":self.spec["sourceSum"],"GoModSum":self.spec["goModSum"],"Dir":str(work),"Info":str(info),"Zip":str(tar)})
+
+    def test_tools_and_test_packages_in_scope(self):
+        s=self.spec
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            for sub,mod in [("src/cmd/vendor","rsc.io/markdown"),("src/vendor","golang.org/x/net")]:
+                path=root/sub;path.mkdir(parents=True);(path/"modules.txt").write_text("# "+mod+" v1.2.3\n")
+            self.assertEqual(t.tool_modules(root),{("rsc.io/markdown","v1.2.3"),("golang.org/x/net","v1.2.3")})
+        items=[{"ImportPath":s["binary"][n]["package"],"Module":{"Main":True,"Path":s["module"]}} for n in s["binary"]]
+        stream=lambda rows:"\n".join(json.dumps(r) for r in rows)
+        self.assertEqual(len(t.actual_packages(stream(items),{},s)),2)
+        for extra in ({"ImportPath":"unexpected"},{"ImportPath":"foo","Module":{"Path":"x","Version":"v1"}},{"ImportPath":"x","Incomplete":True}):
+            with self.assertRaises(ValueError):t.actual_packages(stream(items+[extra]),{},s)
+        self.assertEqual(public_coords([{"name":"stdlib","version":"1.27.5"},{"name":"golang.org/x/sys","version":"v0.48.0"}],"Go"),[("golang.org/x/sys","0.48.0"),("stdlib","1.27.5")])
+
+    def test_physical_source_after_build_or_tests(self):
+        with tempfile.TemporaryDirectory() as name:
+            root=Path(name); path=root/"code";path.mkdir()
+            file=path/"main.go";file.write_bytes(b"public")
+            z=root/"module.zip"
+            with zipfile.ZipFile(z,"w") as output:output.writestr("public.git/repo@v1.0.0/main.go",b"public")
+            self.assertEqual(len(source_tree(z,path,"public.git/repo","v1.0.0")),64)
+            file.write_bytes(b"change")
+            with self.assertRaises(ValueError):source_tree(z,path,"public.git/repo","v1.0.0")
+            file.write_bytes(b"public");(path/"extra.go").write_bytes(b"new")
+            with self.assertRaises(ValueError):source_tree(z,path,"public.git/repo","v1.0.0")
+    def test_private_modules_not_uploaded(self):
+        for name in ("internal.example/a","../project","github.com/../../user"):
+            with self.assertRaises(ValueError): public_coords([{"name":name,"version":"v1.0.0"}],"Go")
+if __name__=="__main__":unittest.main()

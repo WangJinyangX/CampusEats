@@ -39,7 +39,7 @@ const suite = "cluster-coordination";
 const owner = process.env.CAMPUSEATS_FIXTURE_OWNER || randomUUID();
 const owned = [];
 let ownedNetwork;
-const proxyRef="ghcr.io/shopify/toxiproxy@sha256:927c797a2115a193ae3a527e5a36782b938419904ac6706ca0efa029ebea58cb";
+const proxyRef="campuseats-fixture/toxiproxy:2.13.0-go1.27.5";
 let ending = false;
 let stopping;
 const labels = { "campuseats.test-suite": suite, "campuseats.fixture-owner": owner };
@@ -237,8 +237,12 @@ async function main({ unhealthyRedis=false }={}) {
         .withHealthCheck({test:["CMD-SHELL","REDISCLI_AUTH=redis-test-only redis-cli PING | grep -qx PONG"],interval:1000,timeout:3000,retries:40})
         .withWaitStrategy(Wait.forHealthCheck()),"redis:7.4-alpine",timeout,alias);
       const control=await startChannel("control"), cache=await startChannel("cache");
+      // This is a private, freshly built local test image, never pulled as a registry substitute.
+      const proxyID=await docker(["image","inspect","--format","{{.Id}}",proxyRef]);
+      if(!/^sha256:[a-f0-9]{64}$/.test(proxyID) || proxyID!==process.env.CAMPUSEATS_FIXTURE_PROXY_CONFIG) throw Error("Expected the verified local test proxy build");
       const proxy=await startOwned(new LocalGenericContainer(proxyRef).withNetwork(ownedNetwork).withExposedPorts(8474,8666,8667)
         .withWaitStrategy(Wait.forHttp("/version",8474).forStatusCode(200)),proxyRef,timeout,"proxy");
+      if(await docker(["container","inspect","--format","{{.Image}}",proxy.getId()])!==proxyID) throw Error("Actual fault helper differs from its verified config");
       const ph=proxy.getHost(), pp=[8474,8666,8667].map(n=>proxy.getMappedPort(n));
       if(!loopback(ph)||!pp.every(assigned)||new Set(pp).size!==3) throw Error("Unusable local proxy ports");
       fields.push(ph,...pp,control.getId(),cache.getId(),proxy.getId());

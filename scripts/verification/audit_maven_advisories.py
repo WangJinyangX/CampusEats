@@ -21,6 +21,15 @@ def public_coords(components, ecosystem):
     elif ecosystem == "npm":
         coords = sorted({(c["name"], c["version"]) for c in components})
         valid = r"(?:@[a-z0-9_.-]+/)?[a-z0-9_.-]+"
+    elif ecosystem == "Go":
+        from toxiproxy_provenance import public_mod
+        coords = sorted({(c["name"], c["version"]) for c in components})
+        for name, v in coords:
+            if name=="stdlib":
+                if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+",v):raise ValueError("Require the real fixed Go standard library")
+            else:public_mod(name,v)
+        coords = sorted({(name,v.removeprefix("v")) for name,v in coords})
+        valid = r"[a-zA-Z0-9_./-]+"
     else:
         raise ValueError("Unsupported public advisory ecosystem")
     if not coords or any(name.startswith(("com.campuseats:", "campuseats-", "@campuseats/"))
@@ -34,7 +43,7 @@ def main():
     cli = argparse.ArgumentParser(description="Audit only resolved public package/version coordinates; never upload a project file.")
     cli.add_argument("bom", type=Path)
     cli.add_argument("out", type=Path)
-    cli.add_argument("--ecosystem", choices=("Maven", "npm"), default="Maven")
+    cli.add_argument("--ecosystem", choices=("Maven", "npm", "Go"), default="Maven")
     cfg = cli.parse_args()
     raw = cfg.bom.read_bytes()
     doc = json.loads(raw)

@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+from toxiproxy_provenance import REF as PROXY_REF
 import re
 import subprocess
 import sys
@@ -15,7 +16,7 @@ import sys
 START = re.compile(r"\bContainer ([A-Za-z0-9_./:@-]+) is starting: ([a-f0-9]{64})\b")
 CONFIG = re.compile(r"sha256:[0-9a-f]{64}")
 EXPECTED = frozenset(("mysql:8.4", "redis:7.4-alpine", "testcontainers/ryuk:0.14.0",
-  "ghcr.io/shopify/toxiproxy@sha256:927c797a2115a193ae3a527e5a36782b938419904ac6706ca0efa029ebea58cb"))
+  PROXY_REF))
 
 def hosted():
     if (os.getenv("RUNNER_ENVIRONMENT"),os.getenv("GITHUB_REPOSITORY")) != ("github-hosted","WangJinyangX/CampusEats"):
@@ -31,6 +32,11 @@ def inspect(ref,cid):
     if not CONFIG.fullmatch(config):raise ValueError("Missing live fixture's image")
     raw=show("image","inspect","--format","{{.Id}} {{.Os}}/{{.Architecture}} {{json .RepoDigests}}",config)
     identity,platform,refs=raw.split(" ",2); refs=json.loads(refs)
+    if ref==PROXY_REF:
+        build=json.loads((Path(__file__).resolve().parents[2]/".local/security/resolved/toxiproxy-build/built.json").read_bytes())
+        if (identity,platform,build.get("format"),build.get("source"),build.get("config"),build.get("requested"))!=(config,"linux/amd64","campuseats-derived-toxiproxy-v1",os.environ["GITHUB_SHA"],config,PROXY_REF) or not re.fullmatch("[a-f0-9]{64}",build.get("dockerArchiveSha256","")):
+            raise ValueError("Actual disposable fault proxy differs from the same-source candidate")
+        return {"config":config,"platform":platform,"registryRefs":[], "archiveSha256":build["dockerArchiveSha256"],"container":cid,"requested":ref}
     if identity!=config or platform!="linux/amd64" or not isinstance(refs,list) or not refs:
         raise ValueError("Missing platform/config/registry identity for the actual fixture")
     if any(not re.fullmatch(r"[\w.\-/]+@sha256:[0-9a-f]{64}",r) for r in refs):

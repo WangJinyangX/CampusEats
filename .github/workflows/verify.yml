@@ -105,6 +105,21 @@ jobs:
           $homePath = Join-Path $dest 'apache-maven-3.10.3'
           (Join-Path $homePath 'bin') >> $env:GITHUB_PATH
           "CAMPUSEATS_MAVEN_HOME=$homePath" >> $env:GITHUB_ENV
+      - name: Build the disposable fault proxy from its fixed upstream release using the maintained Go toolchain
+        id: test_proxy
+        shell: pwsh
+        run: |
+          . ./scripts/lib/tool-download.ps1
+          $spec=(Get-Content scripts/test-fixtures/toxiproxy-source.json -Raw|ConvertFrom-Json).tool
+          $tool=Join-Path $env:RUNNER_TEMP 'campuseats-go1.27.5.linux-amd64.tar.gz'
+          Receive-PinnedToolArchive -Uri $spec.url -Path $tool -ExpectedSha256 $spec.sha256
+          $out='.local/security/resolved/toxiproxy-build'
+          python3 -B -m unittest discover -s scripts/tests -p test_toxiproxy_provenance.py
+          if($LASTEXITCODE -ne 0){throw 'Fault helper source contracts failed.'}
+          python3 -B scripts/verification/build_toxiproxy.py --tool $tool --work (Join-Path $env:RUNNER_TEMP 'b2-fault-proxy') --receipt-dir $out --source $env:GITHUB_SHA
+          if($LASTEXITCODE -ne 0){throw 'Toxiproxy build, upstream tests or real image identity failed.'}
+          $build=Get-Content "$out/built.json" -Raw|ConvertFrom-Json
+          "CAMPUSEATS_FIXTURE_PROXY_CONFIG=$($build.config)" >> $env:GITHUB_ENV
       - name: Install the locked Node test adapter on the ephemeral runner
         id: fixture_install
         shell: bash
@@ -202,7 +217,14 @@ jobs:
           python3 -B -m unittest discover -s scripts/tests -p test_maven_prefix_provenance.py
           python3 -B -m unittest discover -s scripts/tests -p test_sealed_build_reports.py
           python3 -B -m unittest discover -s scripts/tests -p test_public_evidence.py
+      - name: Audit actual upstream proxy build and test dependencies including the compiler distribution
+        if: ${{ !cancelled() && steps.test_proxy.outcome == 'success' }}
+        shell: bash
+        run: |
+          out=.local/security/resolved/toxiproxy-build
+          python3 -B scripts/verification/audit_maven_advisories.py "$out/build-inputs.cdx.json" "$out/public-module-advisories" --ecosystem Go
       - name: Verify Prometheus alert rules
+        if: ${{ !cancelled() && steps.test_proxy.outcome == 'success' && steps.fixture_install.outcome == 'success' }}
         shell: pwsh
         run: |
           ./scripts/tests/test-prometheus-rules.ps1
