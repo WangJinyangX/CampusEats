@@ -40,11 +40,13 @@ try {
     if ($null -eq $v.metadata.vulnerabilities.total -or $v.error) { throw 'npm audit coverage is unknown.' }
     if ($ex -ne 0 -or $v.metadata.vulnerabilities.total -ne 0) { $gate=$true }
   }
+  # The original scanner writes every successful raw query/response and its complete findings.
+  # Preserve its actual exit. Only candidate-specific, independently reviewed POM-only
+  # observations can be classified; any new byte/range, gap, failure or actual match still blocks.
   & python3 scripts/verification/audit_maven_advisories.py $bom (Join-Path $out 'maven-advisories')
-  if ($LASTEXITCODE -ne 0) { $gate=$true }
-  # Preserve the unsuppressed result and prior gate. This separate, candidate-bound
-  # assessment is evidence for an independent review, not a POM-wide exception.
-  & python3 -B scripts/verification/review_maven_descriptors.py --raw (Join-Path $out 'maven-advisories/result.json') --scope (Join-Path $out 'actual-maven-binary-scope.json') --spec scripts/verification/maven-descriptor-scope-r1.json --out (Join-Path $out 'maven-descriptor-applicability.json')
+  $rawMavenExit=$LASTEXITCODE
+  if ($rawMavenExit -notin @(0,1)) { $gate=$true }
+  & python3 -B scripts/verification/maven_reviewed_gate.py --directory (Join-Path $out 'maven-advisories') --scope (Join-Path $out 'actual-maven-binary-scope.json') --spec scripts/verification/maven-descriptor-scope-r1.json --policy scripts/verification/maven-reviewed-material-r1.json --bom $bom --out (Join-Path $out 'maven-descriptor-applicability.json') --raw-exit $rawMavenExit --revision $Revision
   if ($LASTEXITCODE -ne 0) { $gate=$true }
   if ($gate) { throw 'One or more known-advisory checks reported findings or incomplete coverage.' }
 } finally { Pop-Location }

@@ -1,0 +1,24 @@
+{
+  "format": "campuseats-reviewed-maven-material-v1",
+  "profile": {
+    "actualTestJars": "11462d014d31b826ce57931ea8d3e430e3b5095c3262ececdbd7bf96c20db17b",
+    "advisoryPairs": "e03b6cde424cc15af2abc75c8b8eb8d281cc0f4cb0db61b6da23c10004bf948b",
+    "artifactLedger": "92c2a811f356547864d7939d2ec6562b6eb6ce26ee0f55ed7b9cd58c4d44d2ad",
+    "embeddedImplementations": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "executedPluginGoals": "7d249f9e6b4f5308761ebaecc9e52bcf335b075b5ac6aff3f141e2df11919a75",
+    "externalArchives": "fe4bb3b1432d5549a077695a068047d29a5bb1dac831c7a54bb7b5a81faf4ca3",
+    "metadataOnlyStarters": "fe7647d272b5e2f36273b6273e5eff1764917ef622e6dc89655251766a6566e1",
+    "ownedInputs": "828a9d1e0d28824b985437dbfa263a6a3580c2da902f23ebb0c67cb77b33ba72",
+    "packagedMembers": "7cb2e572ea3b964376134a457d946e1b00f18568c3749e21b37395d8bd264dde",
+    "packagingTool": "16e249237237b22689895a1824bdc81d00e1817a0a3f4ad65ff9543f52bc041f",
+    "runtimeLibraries": "f93000939770774042afda45c8ba86ecf817abfad8c4630c305b444a75774b8c",
+    "upstreamRules": "98b492c83ede78d15283e77ad97d0a5018c0178c9c5ebb863675e2fb42114505"
+  },
+  "queriedCoordinates": 629,
+  "rawAdvisoryPairs": 41,
+  "reviewBasis": "Run-matched upstream POMs, official advisory records, actual launcher/build/test/packaged classes; not a categorical POM exclusion or release authorization.",
+  "reviewedAttempt": 1,
+  "reviewedHead": "be4afa7ee9aaf9a01196e15602000d4ae81187b3",
+  "reviewedRun": 52614564545,
+  "reviewedWorkflowSource": "0d40236f4ddfb1f37e0d3569387a48dd4e085f4d"
+}
