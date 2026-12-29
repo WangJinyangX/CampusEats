@@ -56,6 +56,19 @@ def profile(scope,spec,raw,project):
         "packagedMembers":record(sorted((k,material(v)) for k,v in p["packaged"].items())),
     }
 
+def project_binaries(scope):
+    # The separately reproduced application includes these exact two reactor archives.
+    # Preserve the original raw results but require a new review on any byte change.
+    application=scope["application"]["sha256"]
+    if not HEX.fullmatch(application):raise ValueError("Invalid application material identity")
+    reactors=[]
+    for digest,item in scope["reactorModules"].items():
+        if not HEX.fullmatch(digest):raise ValueError("Invalid reactor material identity")
+        reactors.append({"module":item["module"],"version":item["version"],"sha256":digest})
+    if sorted(v["module"] for v in reactors)!=["campuseats-api","campuseats-common"]:
+        raise ValueError("Incomplete or duplicated reactor material identity")
+    return {"application":application,"reactors":sorted(reactors,key=lambda v:v["module"])}
+
 def queries(bom,raw,folder):
     coords=public_coords(read(bom)["components"],"Maven")
     if raw["bomSha256"]!=sha(bom.read_bytes()) or raw["coordinatesChecked"]!=len(coords):
@@ -118,7 +131,7 @@ def adjudicate(raw,scope,spec,policy,project,scanner_exit,revision,raw_files,ups
     # Even if an upstream ID vanishes, do not carry the historical classification onto
     # different bytes/results. An intentional change of this policy gets independent review.
     if (policy["format"]!="campuseats-reviewed-maven-material-v1" or
-            policy["profile"]!=profile(scope,spec,raw,project) or count!=policy["rawAdvisoryPairs"]
+            policy["profile"]!=profile(scope,spec,raw,project) or policy["projectBinaries"]!=project_binaries(scope) or count!=policy["rawAdvisoryPairs"]
             or raw["coordinatesChecked"]!=policy["queriedCoordinates"] or
             len(report["reviewableExactDescriptorPairs"])!=count or not raw_files):
         raise ValueError("Physical input or original finding set changed; do not inherit previous review")

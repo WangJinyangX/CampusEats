@@ -14,6 +14,21 @@
     "runtimeLibraries": "f93000939770774042afda45c8ba86ecf817abfad8c4630c305b444a75774b8c",
     "upstreamRules": "98b492c83ede78d15283e77ad97d0a5018c0178c9c5ebb863675e2fb42114505"
   },
+  "projectBinaries": {
+    "application": "be6f2d17f21f7f19ce46d40678c7e03114433fb0060432f986ae4b2f60e1d8a2",
+    "reactors": [
+      {
+        "module": "campuseats-api",
+        "sha256": "7359a385df6c6f6799d58bddffdb8356d0b69a923c87685abf05b35506d66463",
+        "version": "1.3.0"
+      },
+      {
+        "module": "campuseats-common",
+        "sha256": "6505bad0819090859b6c1d4847fe9c0b0a37a021251b7a5e1edd226a75f43321",
+        "version": "1.3.0"
+      }
+    ]
+  },
   "queriedCoordinates": 629,
   "rawAdvisoryPairs": 41,
   "reviewBasis": "Run-matched upstream POMs, official advisory records, actual launcher/build/test/packaged classes; not a categorical POM exclusion or release authorization.",

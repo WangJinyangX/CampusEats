@@ -44,10 +44,10 @@ class ReviewedMavenGate(unittest.TestCase):
         src="a"*40;aid="GHSA-1111-2222-3333";out=g.canonical({"id":aid,"modified":"old"})
         spec={"publishedAdvisories":{aid:{"rawOfficialRecordSha256":g.sha(out),"modified":"old"}}}
         raw={"revision":src,"advisoryPackagePairs":1,"coordinatesChecked":3}
-        scope={"source":src,"application":{"sha256":"c"*64}}
+        scope={"source":src,"application":{"sha256":"c"*64},"reactorModules":{"a"*64:{"module":"campuseats-api","version":"1.3.0"},"b"*64:{"module":"campuseats-common","version":"1.3.0"}}}
         review={"reviewableExactDescriptorPairs":[{"advisory":aid}],"rawPairs":1}
         baseline={"tested":"original"}
-        policy={"format":"campuseats-reviewed-maven-material-v1","profile":baseline,"rawAdvisoryPairs":1,"queriedCoordinates":3}
+        policy={"format":"campuseats-reviewed-maven-material-v1","projectBinaries":g.project_binaries(scope),"profile":baseline,"rawAdvisoryPairs":1,"queriedCoordinates":3}
         with patch.object(g,"observations",return_value=review),patch.object(g,"profile",return_value=baseline):
             def check(rc=1,rawdoc=raw,scopedoc=scope,rules=policy,batches=1):
                 return g.adjudicate(rawdoc,scopedoc,spec,rules,"d"*64,rc,src,batches,lambda _:out)
@@ -59,6 +59,10 @@ class ReviewedMavenGate(unittest.TestCase):
             with self.assertRaises(ValueError):check(rawdoc={**raw,"revision":"b"*40})
             with self.assertRaises(ValueError):check(scopedoc={**scope,"source":"b"*40})
             with self.assertRaises(ValueError):check(batches=0)
+            with self.assertRaises(ValueError):check(scopedoc={**scope,"application":{"sha256":"d"*64}})
+            changed=copy.deepcopy(scope);item=changed["reactorModules"].pop("a"*64);changed["reactorModules"]["e"*64]=item
+            with self.assertRaises(ValueError):check(scopedoc=changed)
+            with self.assertRaises(ValueError):check(scopedoc={**scope,"reactorModules":{}})
 
     def test_real_workflow_retains_independent_scanners_and_never_overwrites_raw(self):
         root=Path(__file__).resolve().parents[2];s=(root/"scripts/audit-resolved-inputs.ps1").read_text(encoding="utf8")
