@@ -85,7 +85,7 @@ def unpack(root,loc,row,cache,mode,offline):
             raise ValueError("Unexpected type or size of official package")
         tops={PurePosixPath(m.name).parts[0] for m in members}
         if len(tops)!=1 or next(iter(tops)) not in {"package",name.split("/")[-1],NONSTANDARD.get((name,ver))}:raise ValueError("Unexpected vendor archive root")
-        top=next(iter(tops)); names=set(); normalized={}
+        names=set(); normalized={}
         for m in members:
             if "\\" in m.name or ":" in m.name or m.name.startswith("/") or any(x in (".","..","") for x in m.name.rstrip("/").split("/")):
                 raise ValueError("Unsafe package path")
