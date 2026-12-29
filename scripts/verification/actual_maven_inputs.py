@@ -99,7 +99,7 @@ def central_prefixes(path):
             "bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
 
 
-def collect(root, log, sha):
+def collect(root, log, sha, prefix_evidence=None):
     if not ALL.fullmatch(sha) or root.is_symlink() or not root.is_dir():
         raise ValueError("Missing immutable build or repository identity")
     data=log.read_bytes()
@@ -157,7 +157,13 @@ def collect(root, log, sha):
                         if ref in descriptors:raise ValueError("Ambiguous Maven goal")
                         descriptors[ref]=purl
     if set(notices)!={Path(x["path"]).name for x in prefixes}: raise ValueError("Missing logged Maven Central prefix metadata")
-    if len({x["sha256"] for x in prefixes})>1: raise ValueError("Maven Central aliases returned different content")
+    corroboration=None
+    if prefix_evidence is not None:
+        from maven_prefix_provenance import check
+        private,who,out=prefix_evidence
+        if who["source"]!=sha:raise ValueError("Wrong source revision for prefix observation")
+        corroboration=check(private,root,prefixes,components,who,out)
+    elif len({x["sha256"] for x in prefixes})>1:raise ValueError("Maven Central aliases returned different content without independent provenance")
     if not components:raise ValueError("Empty actual Maven repository")
     goals=[]
     for prefix,v,goal in sorted(used):
@@ -166,14 +172,21 @@ def collect(root, log, sha):
     return {"bomFormat":"CycloneDX","specVersion":"1.6","version":1,
             "metadata":{"component":{"type":"application","name":"campuseats-actual-build-inputs","version":sha}},
             "components":components+embedded}, {"source":sha,"successfulBuildLogSha256":hashlib.sha256(data).hexdigest(),
-                                      "executedGoals":goals,"actualArtifacts":len(components),"embeddedComponents":len(embedded),"resolverAuxiliaryFiles":aux,"centralPrefixMetadata":prefixes}
+                                      "executedGoals":goals,"actualArtifacts":len(components),"embeddedComponents":len(embedded),"resolverAuxiliaryFiles":aux,"centralPrefixMetadata":prefixes,"centralSourceProof":corroboration}
 
 
 def main():
     p=argparse.ArgumentParser()
     for a in ("repo","log","bom","receipt"):p.add_argument("--"+a,type=Path,required=True)
     p.add_argument("--sha",required=True)
-    args=p.parse_args();bom,info=collect(args.repo,args.log,args.sha)
+    p.add_argument("--prefix-private",type=Path);p.add_argument("--prefix-public-output",type=Path)
+    p.add_argument("--run");p.add_argument("--attempt")
+    args=p.parse_args();prefix=None
+    if any(v is not None for v in (args.prefix_private,args.prefix_public_output,args.run,args.attempt)):
+        from maven_prefix_provenance import identity
+        if not all((args.prefix_private,args.prefix_public_output,args.run,args.attempt)):raise ValueError("Incomplete prefix provenance")
+        prefix=(args.prefix_private,identity(args.sha,args.run,args.attempt),args.prefix_public_output)
+    bom,info=collect(args.repo,args.log,args.sha,prefix)
     for f,doc in ((args.bom,bom),(args.receipt,info)):
         with f.open("x",encoding="utf8") as handle:json.dump(doc,handle,sort_keys=True,separators=(",",":"))
     print(f"Actual build: {info['actualArtifacts']} artifact files; {info['embeddedComponents']} independently identified embedded components; {len(info['executedGoals'])} executed plugin goals.")

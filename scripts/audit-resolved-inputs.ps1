@@ -9,7 +9,12 @@ if (Test-Path -LiteralPath $bom) { throw 'Refusing to overwrite an existing date
 [void][IO.Directory]::CreateDirectory($out)
 Push-Location $root
 try {
-  & python3 scripts/verification/actual_maven_inputs.py --repo .local/ci-build-inputs/repository --log .local/security/resolved/real-maven-verify.log --bom $bom --receipt (Join-Path $out 'maven-executed-goals.json') --sha $Revision
+  $prefixProof = @()
+  if ($env:GITHUB_ACTIONS -eq 'true') {
+    if (-not $env:CAMPUSEATS_MAVEN_PREFIX_PRIVATE) { throw 'Missing run-private original Maven Central snapshots.' }
+    $prefixProof = @('--prefix-private',$env:CAMPUSEATS_MAVEN_PREFIX_PRIVATE,'--prefix-public-output',(Join-Path $out 'verified-public-maven-prefixes.json'),'--run',$env:GITHUB_RUN_ID,'--attempt',$env:GITHUB_RUN_ATTEMPT)
+  }
+  & python3 scripts/verification/actual_maven_inputs.py --repo .local/ci-build-inputs/repository --log .local/security/resolved/real-maven-verify.log --bom $bom --receipt (Join-Path $out 'maven-executed-goals.json') --sha $Revision @prefixProof
   if ($LASTEXITCODE -ne 0) { throw 'Could not prove every active Maven goal and actual resolved artifact.' }
   $gate = $false
   $toolBom = Join-Path $out 'maven-launcher.cdx.json'

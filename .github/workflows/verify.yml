@@ -138,7 +138,15 @@ jobs:
           set -euo pipefail
           test ! -e .local/ci-build-inputs
           mkdir -p .local/ci-build-inputs .local/security/resolved
-          mvn -B -ntp --show-version "-Dmaven.repo.local=$PWD/.local/ci-build-inputs/repository" clean verify 2>&1 | python3 -u scripts/verification/fixture_identity.py .local/security/resolved/actual-fixture-identities.json | tee .local/security/resolved/real-maven-verify.log
+          export CAMPUSEATS_MAVEN_PREFIX_PRIVATE="$RUNNER_TEMP/campuseats-maven-prefix-origin"
+          prefix=(--private "$CAMPUSEATS_MAVEN_PREFIX_PRIVATE" --repo "$PWD/.local/ci-build-inputs/repository" --source "$GITHUB_SHA" --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT")
+          python3 -B scripts/verification/maven_prefix_provenance.py begin "${prefix[@]}"
+          python3 -B scripts/verification/build_prefix_observer.py "$CAMPUSEATS_MAVEN_HOME" "$CAMPUSEATS_MAVEN_PREFIX_PRIVATE"
+          echo "CAMPUSEATS_MAVEN_PREFIX_PRIVATE=$CAMPUSEATS_MAVEN_PREFIX_PRIVATE" >> "$GITHUB_ENV"
+          build_rc=0
+          mvn -B -ntp --show-version "-Dmaven.ext.class.path=$CAMPUSEATS_MAVEN_PREFIX_PRIVATE/campuseats-source-observer.jar" "-Dmaven.repo.local=$PWD/.local/ci-build-inputs/repository" clean verify 2>&1 | python3 -u scripts/verification/fixture_identity.py .local/security/resolved/actual-fixture-identities.json | tee .local/security/resolved/real-maven-verify.log || build_rc=$?
+          python3 -B scripts/verification/maven_prefix_provenance.py finish "${prefix[@]}"
+          exit "$build_rc"
       - name: Prove unchanged business coverage and normal fixture retirement
         if: ${{ !cancelled() && steps.fixture_install.outcome == 'success' }}
         shell: bash
@@ -189,6 +197,7 @@ jobs:
           python3 -B -m unittest discover -s scripts/tests -p test_maven_build_inventory.py
           python3 -B -m unittest discover -s scripts/tests -p test_maven_toolchain.py
           python3 -B -m unittest discover -s scripts/tests -p test_actual_maven_inputs.py
+          python3 -B -m unittest discover -s scripts/tests -p test_maven_prefix_provenance.py
           python3 -B -m unittest discover -s scripts/tests -p test_sealed_build_reports.py
           python3 -B -m unittest discover -s scripts/tests -p test_public_evidence.py
       - name: Verify Prometheus alert rules
