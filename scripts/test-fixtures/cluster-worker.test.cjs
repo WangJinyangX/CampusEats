@@ -30,3 +30,11 @@ test("only uses a bounded synthetic database identifier, never a URI or a filesy
   for (const value of ["cluster_test", "timeout_test", "a", "a".repeat(48)]) assert.equal(fixtureDatabase(value), value);
   for (const bad of [undefined, "", "1first", "wrong path", "a".repeat(49), "/tmp/other"]) assert.throws(()=>fixtureDatabase(bad));
 });
+
+test("preserves the original root-only, ordinary-MySQL-only, and dual container profiles", () => {
+  const {fixtureProfile} = require("./cluster-worker.cjs");
+  assert.deepEqual(fixtureProfile("test","mysql-root"),{root:true,capped:true,redis:false});
+  for(const name of ["storage_test","refund_contract_test"]) assert.deepEqual(fixtureProfile(name,"mysql"),{root:false,capped:false,redis:false});
+  assert.deepEqual(fixtureProfile("cluster_test","mysql-redis"),{root:false,capped:true,redis:true});
+  for(const args of [["cluster_test","mysql-root"],["test","mysql-redis"],["storage_test","mysql-redis"]]) assert.throws(()=>fixtureProfile(...args));
+});

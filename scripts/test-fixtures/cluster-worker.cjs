@@ -14,6 +14,12 @@ function fixtureDatabase(value) {
   if (typeof value !== "string" || !/^[a-z][a-z0-9_]{0,47}$/.test(value)) throw Error("Invalid synthetic fixture database name");
   return value;
 }
+function fixtureProfile(database, topology) {
+  const db=fixtureDatabase(database);
+  const baseline = db === "test" ? "mysql-root" : ["storage_test","refund_contract_test"].includes(db) ? "mysql" : "mysql-redis";
+  if(topology !== baseline) throw Error("Topology differs from the synthetic suite's database contract");
+  return { root: baseline === "mysql-root", capped: baseline !== "mysql", redis: baseline === "mysql-redis" };
+}
 function requireRuntime(actual) {
   if(actual !== EXPECTED_NODE) throw Error("Use the project's pinned Node "+EXPECTED_NODE);
 }
@@ -85,7 +91,7 @@ const localOnly = Base => class LocalFixture extends Base {
   }
 };
 const LocalMySqlContainer = localOnly(MySqlContainer);
-const LocalRedisContainer = localOnly(GenericContainer);
+const LocalGenericContainer = localOnly(GenericContainer);
 async function stopAll() {
   ending = true;
   if (!stopping) stopping = (async () => {
@@ -117,6 +123,9 @@ async function main({ unhealthyRedis=false }={}) {
   if ((process.env.TESTCONTAINERS_RYUK_DISABLED || "").toLowerCase() === "true") throw Error("Resource reaper must remain enabled");
   if (process.env.RYUK_CONTAINER_IMAGE && process.env.RYUK_CONTAINER_IMAGE !== "testcontainers/ryuk:0.14.0") throw Error("Unexpected helper reference");
   const db=fixtureDatabase(process.env.CAMPUSEATS_FIXTURE_DATABASE ?? "cluster_test");
+  const topology=process.env.CAMPUSEATS_FIXTURE_TOPOLOGY ?? "mysql-redis";
+  const profile=fixtureProfile(db,topology);
+  if(unhealthyRedis && !profile.redis) throw Error("No Redis in this fixture");
   const record=receipt(owner);
   fs.mkdirSync(receiptDir,{recursive:true});
   fs.writeFileSync(record,["owner",owner,EXPECTED_NODE,db].join("\t")+"\n",{flag:"wx",mode:0o600});
@@ -142,22 +151,29 @@ async function main({ unhealthyRedis=false }={}) {
     if(reaperStamp!==reaper.containerId+" true") throw Error("SDK and CLI helper identities differ");
     logOwned("reaper",reaper.containerId);
     process.stderr.write(`Container testcontainers/ryuk:0.14.0 is starting: ${reaper.containerId}\n`);
-    const mysql = await startOwned(new LocalMySqlContainer("mysql:8.4")
-      .withDatabase(db).withUsername("test").withUserPassword("test")
-      .withRootPassword("test").withResourcesQuota({ memory: 0.75 })
-      .withHealthCheck({ test: ["CMD-SHELL", 'MYSQL_PWD="$MYSQL_PASSWORD" mysql --protocol=tcp -h127.0.0.1 -u"$MYSQL_USER" "$MYSQL_DATABASE" --batch --skip-column-names -e "SELECT 1" | grep -qx 1'], interval: 1000, timeout: 3000, retries: 90 })
+    // The Java Flyway suite requests root with no MYSQL_USER; the official MySQL entry point
+    // rejects root as an ordinary MYSQL_USER. The two ordinary MySQL-only suites had no cap.
+    let mysqlBuilder = profile.root
+      ? new LocalGenericContainer("mysql:8.4").withExposedPorts(3306).withEnvironment({MYSQL_DATABASE: db, MYSQL_ROOT_PASSWORD: "test"})
+      : new LocalMySqlContainer("mysql:8.4").withDatabase(db).withUsername("test").withUserPassword("test").withRootPassword("test");
+    if(profile.capped) mysqlBuilder=mysqlBuilder.withResourcesQuota({ memory: 0.75 });
+    const mysqlProbe=profile.root
+      ? 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --protocol=tcp -h127.0.0.1 -uroot "$MYSQL_DATABASE" --batch --skip-column-names -e "SELECT 1" | grep -qx 1'
+      : 'MYSQL_PWD="$MYSQL_PASSWORD" mysql --protocol=tcp -h127.0.0.1 -u"$MYSQL_USER" "$MYSQL_DATABASE" --batch --skip-column-names -e "SELECT 1" | grep -qx 1';
+    const mysql=await startOwned(mysqlBuilder.withHealthCheck({ test: ["CMD-SHELL",mysqlProbe],interval:1000,timeout:3000,retries:90 })
       .withWaitStrategy(Wait.forHealthCheck()),"mysql:8.4");
-    const redis = await startOwned(new LocalRedisContainer("redis:7.4-alpine").withExposedPorts(6379)
+    const redis = profile.redis ? await startOwned(new LocalGenericContainer("redis:7.4-alpine").withExposedPorts(6379)
       .withHealthCheck({test:["CMD-SHELL",unhealthyRedis ? "exit 1" : "redis-cli PING | grep -qx PONG"],interval:1000,timeout:3000,retries:unhealthyRedis?2:40})
-      .withWaitStrategy(Wait.forHealthCheck()),"redis:7.4-alpine",unhealthyRedis?12_000:timeout);
-    const hosts = [mysql.getHost(),redis.getHost()];
-    const ports = [mysql.getPort(), redis.getMappedPort(6379)];
-    if (!hosts.every(h => /^(?:127\.0\.0\.1|localhost|::1)$/.test(h)) || !ports.every(n=>Number.isInteger(n)&&n>0&&n<=65535)) throw Error("Expected isolated loopback and assigned ports");
-    process.stdout.write(["READY",hosts[0],ports[0],hosts[1],ports[1],mysql.getId(),redis.getId(),owner,db].join("\t")+"\n");
+      .withWaitStrategy(Wait.forHealthCheck()),"redis:7.4-alpine",unhealthyRedis?12_000:timeout) : null;
+    const host=mysql.getHost(), port=mysql.getMappedPort(3306), rh=redis?.getHost(), rp=redis?.getMappedPort(6379);
+    const loopback=h=>["127.0.0.1","localhost","::1"].includes(h);
+    const assigned=n=>Number.isInteger(n)&&n>0&&n<=65535;
+    if(!loopback(host)||!assigned(port)||(redis&&(!loopback(rh)||!assigned(rp)))) throw Error("Expected isolated loopback and assigned ports");
+    process.stdout.write(["READY",host,port,rh??"-",rp??"-",mysql.getId(),redis?.getId()??"-",owner,db,topology].join("\t")+"\n");
     await close;
   } finally { try { await stopAll(); } finally { process.stdin.pause(); process.stdin.destroy(); } }
 }
-module.exports = { localOnly, requireRuntime, receipt, fixtureDatabase };
+module.exports = { localOnly, requireRuntime, receipt, fixtureDatabase, fixtureProfile };
 if (require.main === module) {
   const args=process.argv.slice(2);
   const action=async () => {

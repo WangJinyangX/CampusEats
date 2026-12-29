@@ -10,14 +10,20 @@ import org.junit.jupiter.api.extension.*;
 /** Reversible trial. The original test methods run unchanged against real loopback services. */
 public final class NodeClusterFixture implements BeforeAllCallback, AfterAllCallback {
   private final String databaseName;
+  private final String topology;
 
   public NodeClusterFixture() { this("cluster_test"); }
 
-  public NodeClusterFixture(String databaseName) {
+  public NodeClusterFixture(String databaseName) { this(databaseName, "mysql-redis"); }
+  public static NodeClusterFixture mysqlOnly(String databaseName, boolean root) {
+    return new NodeClusterFixture(databaseName, root ? "mysql-root" : "mysql");
+  }
+  private NodeClusterFixture(String databaseName, String topology) {
     if (!databaseName.matches("[a-z][a-z0-9_]{0,47}")) {
       throw new IllegalArgumentException("Invalid synthetic fixture database name");
     }
     this.databaseName = databaseName;
+    this.topology = topology;
   }
 
   private Process worker;
@@ -64,6 +70,7 @@ public final class NodeClusterFixture implements BeforeAllCallback, AfterAllCall
     var process = new ProcessBuilder(executable.toString(), script.toString()).directory(script.getParent().toFile());
     process.environment().put("CAMPUSEATS_FIXTURE_OWNER",owner);
     process.environment().put("CAMPUSEATS_FIXTURE_DATABASE", databaseName);
+    process.environment().put("CAMPUSEATS_FIXTURE_TOPOLOGY", topology);
     worker = process.start();
     relay(worker.getErrorStream());
     try {
@@ -73,9 +80,14 @@ public final class NodeClusterFixture implements BeforeAllCallback, AfterAllCall
       }).get(260, TimeUnit.SECONDS);
       if (line == null || line.length() > 512) throw new IOException("Fixture ended without readiness receipt");
       var cells = line.split("\\t", -1);
-      if (cells.length != 9 || !cells[0].equals("READY") || !ID.matcher(cells[5]).matches()
-          || !ID.matcher(cells[6]).matches() || cells[5].equals(cells[6])) throw new IOException("Invalid fixture receipt");
-      for (int n : new int[]{1, 3}) {
+      if (cells.length != 10 || !cells[0].equals("READY") || !topology.equals(cells[9])
+          || !ID.matcher(cells[5]).matches()) throw new IOException("Invalid fixture receipt");
+      boolean dual = "mysql-redis".equals(topology);
+      if (dual ? (!ID.matcher(cells[6]).matches() || cells[5].equals(cells[6]))
+               : !(cells[3].equals("-") && cells[4].equals("-") && cells[6].equals("-"))) {
+        throw new IOException("Fixture did not provide its original topology");
+      }
+      for (int n : dual ? new int[]{1, 3} : new int[]{1}) {
         if (!java.util.Set.of("127.0.0.1", "localhost", "::1").contains(cells[n])) throw new IOException("Not a loopback fixture");
         int port=Integer.parseInt(cells[n+1]); if(port<1 || port>65535) throw new IOException("Invalid fixture port");
       }
@@ -114,7 +126,11 @@ public final class NodeClusterFixture implements BeforeAllCallback, AfterAllCall
   }
   public final class Endpoint {
     private final boolean database; Endpoint(boolean isDatabase){database=isDatabase;}
-    private String[] ready(){if(row==null)throw new IllegalStateException("Fixture not ready");return row;}
+    private String[] ready() {
+      if (row == null) throw new IllegalStateException("Fixture not ready");
+      if (!database && !"mysql-redis".equals(topology)) throw new IllegalStateException("No Redis in this fixture");
+      return row;
+    }
     public String getHost(){return ready()[database?1:3];}
     public int getMappedPort(int internal){if(internal!=(database?3306:6379))throw new IllegalArgumentException("Unexpected fixture port");return Integer.parseInt(ready()[database?2:4]);}
     public String getJdbcUrl() {
@@ -128,6 +144,7 @@ public final class NodeClusterFixture implements BeforeAllCallback, AfterAllCall
       return "jdbc:mysql://" + host + ":" + getMappedPort(3306)
           + "/" + databaseName + "?useSSL=false&allowPublicKeyRetrieval=true";
     }
-    public String getUsername(){return "test";} public String getPassword(){return "test";}
+    public String getDatabaseName(){if(!database)throw new IllegalStateException("Not MySQL");return databaseName;}
+    public String getUsername(){return "mysql-root".equals(topology) ? "root" : "test";} public String getPassword(){return "test";}
   }
 }

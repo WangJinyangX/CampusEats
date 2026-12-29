@@ -9,10 +9,9 @@ import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.*;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
-import org.testcontainers.junit.jupiter.*;
-import org.testcontainers.mysql.MySQLContainer;
+import com.campuseats.infra.NodeClusterFixture;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
-@Testcontainers
 class MigrationIntegrationTest {
   @Test
   void v11ToV12AddsHistoryIndexesWithoutChangingBusinessRows() throws Exception {
@@ -189,12 +188,9 @@ class MigrationIntegrationTest {
     return result;
   }
 
-  @Container
-  static final MySQLContainer mysql =
-      new MySQLContainer("mysql:8.4")
-          .withUsername("root")
-          .withPassword("test")
-          .withCreateContainerCmdModifier(c -> c.getHostConfig().withMemory(768L * 1024 * 1024));
+  @RegisterExtension
+  static final NodeClusterFixture isolatedServices = NodeClusterFixture.mysqlOnly("test", true);
+  static final NodeClusterFixture.Endpoint mysql = isolatedServices.mysql;
 
   String create(String name) throws Exception {
     try (var connection =

@@ -14,9 +14,12 @@
   "payments_test": "com.campuseats.payment.PaymentIntegrationTest",
   "platform_races": "com.campuseats.PlatformConcurrencyTest",
   "platform_test": "com.campuseats.PlatformIntegrationTest",
+  "refund_contract_test": "com.campuseats.payment.RefundCallbackContractTest",
   "staff_authorization_test": "com.campuseats.platform.StaffAuthorizationIntegrationTest",
   "staff_password_test": "com.campuseats.security.StaffPasswordIntegrationTest",
   "storage_ownership_test": "com.campuseats.storage.StorageOwnershipIntegrationTest",
+  "storage_test": "com.campuseats.storage.StoredImagesIntegrationTest",
+  "test": "com.campuseats.MigrationIntegrationTest",
   "timeout_test": "com.campuseats.DatabaseTimeoutIntegrationTest",
   "wallet_expiry_test": "com.campuseats.platform.WalletExpiryIntegrationTest"
 }

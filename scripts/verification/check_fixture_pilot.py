@@ -84,12 +84,15 @@ def main():
                        check=True, timeout=75)
         if a.mode == "faults" and fault_owners[file.stem][1] != types["container"]:
             raise ValueError("Ownership does not match the independently observed lifecycle")
+        if a.mode == "normal":
+            expected_containers = 1 if rows[0][3] in {"test", "storage_test", "refund_contract_test"} else 2
+            if types["container"] != expected_containers:
+                raise ValueError("Container count differs from the original business suite topology")
         databases.append(rows[0][3])
         counts.append(types["container"])
     if (a.mode == "normal" and sorted(databases) != sorted(contracts)) or (a.mode == "faults" and databases != ["cluster_test"] * 2):
         raise ValueError("Fixture ownership does not match the expected per-class databases")
-    expected = [2] * len(contracts) if a.mode == "normal" else [1, 2]
-    if sorted(counts) != expected:
+    if a.mode == "faults" and sorted(counts) != [1, 2]:
         raise ValueError("Missing expected independently retired fixture sessions")
     outcome.update({"mode": a.mode, "source": os.environ["GITHUB_SHA"], "run": os.environ["GITHUB_RUN_ID"],
                     "attempt": os.environ["GITHUB_RUN_ATTEMPT"], "ownedCounts": sorted(counts), "originalDatabases": sorted(databases),
