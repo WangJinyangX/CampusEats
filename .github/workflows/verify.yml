@@ -121,6 +121,7 @@ jobs:
           test ! -e "$base"
           mkdir "$base"
           python3 -B -m unittest discover -s scripts/tests -p test_locked_npm_archives.py
+          node --test "$tool/observe-native-launch.test.cjs"
           python3 -B "$tool/bootstrap.py" --work "$base/tool" --cache "$base/cache" --receipt "$outputs/verified-installer-materialized.json"
           python3 -B "$tool/tool_inventory.py" --root "$base/tool" --receipt "$outputs/verified-installer-materialized.json" --out "$outputs/verified-installer.cdx.json" --sha "$GITHUB_SHA"
           python3 -B scripts/verification/audit_maven_advisories.py "$outputs/verified-installer.cdx.json" "$outputs/verified-installer-advisories" --ecosystem npm

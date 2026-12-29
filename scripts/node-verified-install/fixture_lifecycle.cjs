@@ -96,11 +96,12 @@ async function main() {
   const nodeprefix=path.dirname(path.dirname(fs.realpathSync(process.execPath)));
   assert(fs.existsSync(path.join(nodeprefix,"include","node","node.h")),"Use the matching installed Node headers rather than a mutable download");
   process.env.npm_config_nodedir=nodeprefix;
-  process.env.PATH=path.dirname(process.execPath)+path.delimiter+process.env.PATH;
+  const nativeEvidence=require("./observe-native-build.cjs").prepare(root,tool,nodeprefix,requireTool);
   await arb.rebuild({nodes,handleOptionalFailure:false});
   const stages=["preinstall","install","postinstall","prepublish","preprepare","prepare","postprepare"],rootScripts=read(path.join(root,"package.json")).scripts||{};
   for(const event of stages) {if(rootScripts[event]) await run({path:root,event,args:[],stdio:"inherit"});}
   data.rootLifecycle=stages.filter(e=>rootScripts[e]);
+  data.actualNativeBuild=nativeEvidence.close();
   data.nativeObserved={cpuFeatures:actualNative(path.join(root,"node_modules/cpu-features/build/Release")),ssh2:actualNative(path.join(root,"node_modules/ssh2/lib/protocol/crypto/build/Release"))};
   assert(data.nativeObserved.cpuFeatures.length,"CPU-features original native build produced no loadable artifact");
   const requireFixture=createRequire(path.join(root,"package.json"));
