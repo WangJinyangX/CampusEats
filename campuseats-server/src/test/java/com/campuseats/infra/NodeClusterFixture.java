@@ -10,6 +10,8 @@ import org.junit.jupiter.api.extension.*;
 /** Reversible trial. The original test methods run unchanged against real loopback services. */
 final class NodeClusterFixture implements BeforeAllCallback, AfterAllCallback {
   private Process worker;
+  private Path script;
+  private final String owner = java.util.UUID.randomUUID().toString();
   private volatile String[] row;
   final Endpoint mysql = new Endpoint(true);
   final Endpoint redis = new Endpoint(false);
@@ -19,10 +21,12 @@ final class NodeClusterFixture implements BeforeAllCallback, AfterAllCallback {
     Path module = Path.of(System.getProperty("user.dir")).toRealPath();
     Path repo = module.getFileName().toString().equals("campuseats-server") ? module.getParent() : module;
     if (!Files.isRegularFile(repo.resolve("campuseats-server/pom.xml"))) throw new IOException("Unknown reactor root");
-    Path script = repo.resolve("scripts/test-fixtures/cluster-worker.cjs");
+    script = repo.resolve("scripts/test-fixtures/cluster-worker.cjs");
     if (!Files.isRegularFile(script)) throw new IOException("Missing checked-in Node fixture entry point");
-    worker = new ProcessBuilder("node", script.toString()).directory(script.getParent().toFile())
-        .redirectError(ProcessBuilder.Redirect.INHERIT).start();
+    var process = new ProcessBuilder("node", script.toString()).directory(script.getParent().toFile())
+        .redirectError(ProcessBuilder.Redirect.INHERIT);
+    process.environment().put("CAMPUSEATS_FIXTURE_OWNER",owner);
+    worker = process.start();
     try {
       var reader = new BufferedReader(new InputStreamReader(worker.getInputStream(), StandardCharsets.UTF_8));
       String line = CompletableFuture.supplyAsync(() -> {
@@ -36,7 +40,7 @@ final class NodeClusterFixture implements BeforeAllCallback, AfterAllCallback {
         if (!java.util.Set.of("127.0.0.1", "localhost", "::1").contains(cells[n])) throw new IOException("Not a loopback fixture");
         int port=Integer.parseInt(cells[n+1]); if(port<1 || port>65535) throw new IOException("Invalid fixture port");
       }
-      java.util.UUID.fromString(cells[7]);
+      if(!owner.equals(cells[7])) throw new IOException("Worker owner does not match this fixture");
       row=cells;
     } catch (Exception error) {
       try { closeWorker(); } catch(Exception cleanup) { error.addSuppressed(cleanup); }
@@ -46,10 +50,26 @@ final class NodeClusterFixture implements BeforeAllCallback, AfterAllCallback {
   @Override public void afterAll(ExtensionContext context) throws Exception { closeWorker(); }
   private void closeWorker() throws Exception {
     row=null; Process p=worker; worker=null; if(p==null) return;
-    p.getOutputStream().close(); // EOF requests graceful stop in reverse creation order.
-    if(!p.waitFor(35,TimeUnit.SECONDS)) { p.destroy(); if(!p.waitFor(8,TimeUnit.SECONDS)) p.destroyForcibly();
-      throw new IOException("Fixture worker did not verify clean teardown"); }
-    if(p.exitValue()!=0) throw new IOException("Fixture worker exited with status "+p.exitValue());
+    Exception failure=null;
+    try { p.getOutputStream().close(); } catch (IOException e) { failure=e; }
+    if(!p.waitFor(35,TimeUnit.SECONDS)) {
+      p.destroy();
+      if(!p.waitFor(8,TimeUnit.SECONDS)) {
+        p.destroyForcibly();
+        if(!p.waitFor(8,TimeUnit.SECONDS)) throw new IOException("Fixture worker could not be reaped");
+      }
+      failure=new IOException("Fixture worker did not shut down gracefully");
+    }
+    if(p.exitValue()!=0 && failure==null) failure=new IOException("Fixture worker exited with status "+p.exitValue());
+    // A clean process exit alone cannot establish removal of an unhealthy or partially started container.
+    var retirement=new ProcessBuilder("node",script.toString(),"--verify-retired",owner)
+        .directory(script.getParent().toFile()).inheritIO().start();
+    if(!retirement.waitFor(75,TimeUnit.SECONDS)) {
+      retirement.destroyForcibly();retirement.waitFor(8,TimeUnit.SECONDS);
+      throw new IOException("Fixture retirement audit timed out",failure);
+    }
+    if(retirement.exitValue()!=0) throw new IOException("Owned fixture resources did not retire",failure);
+    if(failure!=null) throw failure;
   }
   final class Endpoint {
     private final boolean database; Endpoint(boolean isDatabase){database=isDatabase;}

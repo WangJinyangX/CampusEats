@@ -1,7 +1,7 @@
 "use strict";
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { localOnly } = require("./cluster-worker.cjs");
+const { localOnly, requireRuntime, receipt } = require("./cluster-worker.cjs");
 test("keeps Docker-assigned ports while narrowing each published interface", async () => {
   class Host { constructor() { this.hostConfig = { PortBindings: { "3306/tcp": [{ HostPort: "0" }], "6379/tcp": [{ HostPort: "0" }] }}; }
     async beforeContainerCreated(){ this.parentCalled = true; } }
@@ -15,4 +15,11 @@ test("refuses fixed ports or missing Docker port targets", async () => {
     const host = new (localOnly(class { constructor(){this.hostConfig={PortBindings:ports};} }))();
     await assert.rejects(host.beforeContainerCreated());
   }
+});
+test("requires the actual pinned runtime before engine access", () => {
+  requireRuntime("24.24.0"); for(const bad of ["24.19.0","25.0.0","",undefined]) assert.throws(()=>requireRuntime(bad));
+});
+test("owner receipts cannot address arbitrary directories or a non-v4 identity", () => {
+  assert.match(receipt("a0a00a00-aaaa-4aaa-8aaa-000000000000"),/fixture-owners/);
+  for(const bad of ["..", "C:/other/file", "a0a00a00-aaaa-1aaa-8aaa-000000000000"]) assert.throws(()=>receipt(bad));
 });

@@ -1,20 +1,73 @@
 "use strict";
 const { randomUUID } = require("node:crypto");
+const fs = require("node:fs");
+const path = require("node:path");
+const { execFile } = require("node:child_process");
+const { promisify } = require("node:util");
+const { setTimeout: delay } = require("node:timers/promises");
+const run = promisify(execFile);
+const EXPECTED_NODE = "24.24.0";
+const OWNER = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const ID = /^[0-9a-f]{64}$/;
+const receiptDir = path.resolve(__dirname, "../../campuseats-server/target/fixture-owners");
+function requireRuntime(actual) {
+  if(actual !== EXPECTED_NODE) throw Error("Use the project's pinned Node "+EXPECTED_NODE);
+}
+function receipt(ownerId) {
+  if(!OWNER.test(ownerId)) throw Error("Invalid fixture owner");
+  return path.join(receiptDir, ownerId+".tsv");
+}
+async function docker(args) {
+  const { stdout } = await run("docker", args, { encoding: "utf8", timeout: 12_000, windowsHide: true });
+  return stdout.trim();
+}
 
 const { GenericContainer, Wait, getReaper, getContainerRuntimeClient } = require("testcontainers");
 const { MySqlContainer } = require("@testcontainers/mysql");
 
 const suite = "cluster-coordination";
-const owner = randomUUID();
+const owner = process.env.CAMPUSEATS_FIXTURE_OWNER || randomUUID();
 const owned = [];
 let ending = false;
 let stopping;
 const labels = { "campuseats.test-suite": suite, "campuseats.fixture-owner": owner };
-const timeout = 110_000;
+const timeout = 120_000;
+function logOwned(kind,id) {
+  if(!ID.test(id)) throw Error("Invalid fixture container ID");
+  fs.appendFileSync(receipt(owner),[kind,id].join("\t")+"\n",{encoding:"utf8"});
+}
+// This command observes only our UUID plus the exact IDs previously observed on
+// the same Docker CLI while alive. It never removes or stops another resource.
+async function verifyRetired(ownerId) {
+  const file=receipt(ownerId), rows=fs.readFileSync(file,"utf8").trim().split(/\r?\n/);
+  if(rows.shift()!==["owner",ownerId,EXPECTED_NODE].join("\t")) throw Error("Unbound fixture receipt");
+  const ids = [...new Set(rows.map(row => {
+    const [kind,id,...extra]=row.split("\t");
+    if(extra.length || !["reaper","container"].includes(kind) || !ID.test(id)) throw Error("Malformed fixture receipt");
+    return id;
+  }))];
+  const deadline=Date.now()+55_000;
+  do {
+    const stillOwned=await docker(["ps","-a","--no-trunc","-q","--filter","label=campuseats.fixture-owner="+ownerId]);
+    const live=await Promise.all(ids.map(id=>docker(["ps","-a","--no-trunc","-q","--filter","id="+id])));
+    if(!stillOwned && live.every(x=>!x)){process.stdout.write("RETIRED\t"+ownerId+"\t"+ids.length+"\n");return;}
+    await delay(1000);
+  }while(Date.now()<deadline);
+  throw Error("Fixture/reaper still present after exit");
+}
 
 // Use the SDK's documented protected before-create hook: an ephemeral port is
 // reachable from the local JUnit process, not from other hosts on the LAN.
 const localOnly = Base => class LocalFixture extends Base {
+  async containerCreated(id) {
+    if (super.containerCreated) await super.containerCreated(id);
+    if (!ID.test(id)) throw Error("Invalid fixture container");
+    const stamp=await docker(["container","inspect","--format", '{{.Id}} {{index .Config.Labels "campuseats.fixture-owner"}}',id]);
+    if(stamp!==id+" "+owner) throw Error("SDK and CLI fixture identities differ");
+    const binds=JSON.parse(await docker(["container","inspect","--format","{{json .HostConfig.PortBindings}}", id]));
+    if(!binds || !Object.keys(binds).length || Object.values(binds).some(entries=>!entries.length || entries.some(e=>e.HostIp!=="127.0.0.1"))) throw Error("Docker did not bind this fixture exclusively on loopback");
+    logOwned("container",id);
+  }
   async beforeContainerCreated() {
     if (super.beforeContainerCreated) await super.beforeContainerCreated();
     const bindings = this.hostConfig.PortBindings;
@@ -39,9 +92,9 @@ async function stopAll() {
   })();
   return stopping;
 }
-async function startOwned(builder, ref) {
+async function startOwned(builder, ref, waitMs=timeout) {
   if (ending) throw Error("Maven parent ended before fixture startup");
-  const c = await builder.withLabels(labels).withStartupTimeout(timeout).start();
+  const c = await builder.withLabels(labels).withStartupTimeout(waitMs).start();
   if (ending) {
     await c.stop({ timeout: 10_000, remove: true, removeVolumes: true });
     throw Error("Maven parent ended before fixture startup finished");
@@ -53,9 +106,13 @@ async function startOwned(builder, ref) {
   process.stderr.write(`Container ${ref} is starting: ${id}\n`);
   return c;
 }
-async function main() {
+async function main({ unhealthyRedis=false }={}) {
+  requireRuntime(process.versions.node);
   if ((process.env.TESTCONTAINERS_RYUK_DISABLED || "").toLowerCase() === "true") throw Error("Resource reaper must remain enabled");
   if (process.env.RYUK_CONTAINER_IMAGE && process.env.RYUK_CONTAINER_IMAGE !== "testcontainers/ryuk:0.14.0") throw Error("Unexpected helper reference");
+  const record=receipt(owner);
+  fs.mkdirSync(receiptDir,{recursive:true});
+  fs.writeFileSync(record,["owner",owner,EXPECTED_NODE].join("\t")+"\n",{flag:"wx",mode:0o600});
   let finish;
   const close = new Promise(resolve => { finish = resolve; });
   const requestClose = () => { ending = true; finish(); };
@@ -74,6 +131,9 @@ async function main() {
     }
     const reaper = await getReaper(client);
     if (!/^[a-f0-9]{64}$/.test(reaper.containerId)) throw Error("No real resource reaper");
+    const reaperStamp=await docker(["container","inspect","--format",'{{.Id}} {{index .Config.Labels "org.testcontainers.ryuk"}}', reaper.containerId]);
+    if(reaperStamp!==reaper.containerId+" true") throw Error("SDK and CLI helper identities differ");
+    logOwned("reaper",reaper.containerId);
     process.stderr.write(`Container testcontainers/ryuk:0.14.0 is starting: ${reaper.containerId}\n`);
     const mysql = await startOwned(new LocalMySqlContainer("mysql:8.4")
       .withDatabase("cluster_test").withUsername("test").withUserPassword("test")
@@ -81,8 +141,8 @@ async function main() {
       .withHealthCheck({ test: ["CMD-SHELL", 'MYSQL_PWD="$MYSQL_PASSWORD" mysql --protocol=tcp -h127.0.0.1 -u"$MYSQL_USER" "$MYSQL_DATABASE" --batch --skip-column-names -e "SELECT 1" | grep -qx 1'], interval: 1000, timeout: 3000, retries: 90 })
       .withWaitStrategy(Wait.forHealthCheck()),"mysql:8.4");
     const redis = await startOwned(new LocalRedisContainer("redis:7.4-alpine").withExposedPorts(6379)
-      .withHealthCheck({test:["CMD-SHELL","redis-cli PING | grep -qx PONG"],interval:1000,timeout:3000,retries:40})
-      .withWaitStrategy(Wait.forHealthCheck()),"redis:7.4-alpine");
+      .withHealthCheck({test:["CMD-SHELL",unhealthyRedis ? "exit 1" : "redis-cli PING | grep -qx PONG"],interval:1000,timeout:3000,retries:unhealthyRedis?2:40})
+      .withWaitStrategy(Wait.forHealthCheck()),"redis:7.4-alpine",unhealthyRedis?12_000:timeout);
     const hosts = [mysql.getHost(),redis.getHost()];
     const ports = [mysql.getPort(), redis.getMappedPort(6379)];
     if (!hosts.every(h => /^(?:127\.0\.0\.1|localhost|::1)$/.test(h)) || !ports.every(n=>Number.isInteger(n)&&n>0&&n<=65535)) throw Error("Expected isolated loopback and assigned ports");
@@ -90,5 +150,15 @@ async function main() {
     await close;
   } finally { try { await stopAll(); } finally { process.stdin.pause(); process.stdin.destroy(); } }
 }
-module.exports = { localOnly };
-if (require.main === module) main().catch(error => { process.stderr.write(String(error?.message || "Fixture startup failed")+"\n");process.exitCode=1; });
+module.exports = { localOnly, requireRuntime, receipt };
+if (require.main === module) {
+  const args=process.argv.slice(2);
+  const action=async () => {
+    requireRuntime(process.versions.node);
+    if(args.length===2 && args[0]==="--verify-retired") return verifyRetired(args[1]);
+    if(args.length===1 && args[0]==="--self-test-unhealthy-redis") return main({unhealthyRedis:true});
+    if(args.length) throw Error("Unexpected fixture arguments");
+    return main();
+  };
+  action().catch(error => { process.stderr.write(String(error?.message || "Fixture startup failed")+"\n");process.exitCode=1; });
+}
