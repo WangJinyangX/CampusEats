@@ -5,7 +5,6 @@ Only record exact image/config/platform identity and hashed run evidence.
 """
 import argparse
 from datetime import datetime, timezone
-import hashlib
 import json
 import os
 from pathlib import Path
