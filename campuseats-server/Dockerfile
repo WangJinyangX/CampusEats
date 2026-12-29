@@ -1,4 +1,4 @@
-FROM maven:3.9-eclipse-temurin-21@sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320 AS build
+FROM maven:3.10.3-eclipse-temurin-21@sha256:f730a52ec8fe6a7d1de467e7e06f5dc002691ef6c631ef6b7fb166f56b6e1ba2 AS build
 WORKDIR /workspace
 ARG MAVEN_MIRROR_URL=https://maven.aliyun.com/repository/public
 COPY campuseats-server/maven-settings.xml /workspace/maven-settings.xml
@@ -12,7 +12,7 @@ COPY campuseats-server/src/main campuseats-server/src/main
 # Isolate the repository of the real package operation. Never resolve optional goals
 # merely to scan the builder: that would add code the candidate did not need.
 RUN mkdir -p /workspace/build-evidence && test ! -e /workspace/build-evidence/repository && \
-    mvn -s /workspace/maven-settings.xml -Dmaven.mirror.url=$MAVEN_MIRROR_URL -U -B -ntp \
+    mvn -s /workspace/maven-settings.xml -Dmaven.mirror.url=$MAVEN_MIRROR_URL -U -B -ntp --show-version \
       -Dmaven.repo.local=/workspace/build-evidence/repository -Dmaven.test.skip=true \
       -Dmaven.wagon.http.retryHandler.count=3 package > /workspace/build-evidence/package.log 2>&1 \
       || { cat /workspace/build-evidence/package.log; exit 1; }

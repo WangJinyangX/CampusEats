@@ -121,6 +121,10 @@ def main():
             repo=args.archive.parent/"baked-server-resolver"
             if repo.exists():raise ValueError("Existing Maven repository would contaminate the original")
             run("cp",ids[0]+":/workspace/build-evidence/repository",str(repo))
+            launcher=args.archive.parent/"baked-server-maven"
+            launcher.mkdir(exist_ok=False)
+            for subdir in ("boot","lib"):
+                run("cp",ids[0]+":/usr/share/maven/"+subdir,str(launcher/subdir))
     with (args.reports/(args.service+"-copy-identity.json")).open("x",encoding="utf-8") as out:
         json.dump({"stage":args.stage,"final":args.final,"copies":rows},out,indent=2)
 

@@ -12,6 +12,11 @@ try {
   & python3 scripts/verification/actual_maven_inputs.py --repo .local/ci-build-inputs/repository --log .local/security/resolved/real-maven-verify.log --bom $bom --receipt (Join-Path $out 'maven-executed-goals.json') --sha $Revision
   if ($LASTEXITCODE -ne 0) { throw 'Could not prove every active Maven goal and actual resolved artifact.' }
   $gate = $false
+  $toolBom = Join-Path $out 'maven-launcher.cdx.json'
+  & python3 scripts/verification/maven_toolchain.py inventory --home $env:CAMPUSEATS_MAVEN_HOME --log (Join-Path $out 'real-maven-verify.log') --sha $Revision --out $toolBom
+  if ($LASTEXITCODE -ne 0) { throw 'Host Maven distribution differs from what actually ran.' }
+  & python3 scripts/verification/audit_maven_advisories.py $toolBom (Join-Path $out 'maven-launcher-advisories')
+  if ($LASTEXITCODE -ne 0) { $gate=$true }
   foreach ($app in 'admin','client') {
     $prefix = "frontend/$app"
     $sbom = Join-Path $out "$app-installed.cdx.json"

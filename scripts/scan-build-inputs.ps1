@@ -147,6 +147,11 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Could not bind actual copied bytes and required build ledgers.' }
         Invoke-InputScan $name image @('--input',$archive) $id
         if ($name -ceq 'server') {
+          $launcherBom = Join-Path $out 'baked-server-launcher.cdx.json'
+          & python3 scripts/verification/maven_toolchain.py inventory --home (Join-Path $work 'baked-server-maven') --log (Join-Path $out 'baked-server-package.log') --stage-home /usr/share/maven --sha $Revision --out $launcherBom
+          if ($LASTEXITCODE -ne 0) { throw 'Actual builder Maven distributor or input bytes differ.' }
+          & python3 scripts/verification/audit_maven_advisories.py $launcherBom (Join-Path $out 'baked-server-launcher-advisories')
+          if ($LASTEXITCODE -ne 0) { throw 'Actual Maven distribution has findings or an incomplete report.' }
           $bom = Join-Path $out 'baked-server-full.cdx.json'
           & python3 scripts/verification/actual_maven_inputs.py --repo (Join-Path $work 'baked-server-resolver') --log (Join-Path $out 'baked-server-package.log') --bom $bom --receipt (Join-Path $out 'baked-server-goals.json') --sha $Revision
           if ($LASTEXITCODE -ne 0) { throw 'Baked Maven component inventory is incomplete.' }
