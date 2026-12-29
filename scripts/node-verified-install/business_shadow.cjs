@@ -24,7 +24,9 @@ async function snapshot(tool,root,scope){
     const manifest=readFixedRegular(path.join(target.realpath,"package.json"));
     items.push([n.location,n.name,target.packageName,target.version,n.isLink?target.location:null,hash(manifest)]);
   }
-  return items.sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);
+  const packages=items.sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);
+  const compilerEdges=scope==="client"?require("./compiler_edges.cjs").verifyCompilerEdges(tree,root):[];
+  return {packages,compilerEdges};
 }
 async function originalScripts(tool,root,scope){
   assertSource(root,scope);exact(path.join(tool,"package-lock.json"),LOCKS.tool);
@@ -35,6 +37,10 @@ async function originalScripts(tool,root,scope){
 }
 async function main(){
   const [action,tool,root,scope,file]=process.argv.slice(2);
+  if(action==="reference"){
+    assert.equal(scope,"client");assertSource(root,scope);
+    require("./compiler_edges.cjs").verifyOfficialListing(root,JSON.parse(readFixedRegular(file)));return;
+  }
   if(action==="scripts"){await originalScripts(tool,root,scope);return;}
   const rows=await snapshot(tool,root,scope);
   if(action==="record")await withExclusiveReceipt(file,async fd=>fs.writeFileSync(fd,JSON.stringify(rows)));

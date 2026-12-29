@@ -20,7 +20,7 @@ from shadow_npm_readers import source_id, private_run
 SCOPES = ("admin", "client")
 PREFIX = tuple("frontend/" + x + "/" for x in (*SCOPES, "contracts", "shared"))
 OUTPUT = {"admin":("dist",), "client":("dist/build/h5","dist/build/mp-weixin")}
-PHASES = ("snapshot", "plan", "cache", "materialize", "hooks", "trees", "scripts", "outputs")
+PHASES = ("snapshot", "compiler", "plan", "cache", "materialize", "hooks", "trees", "scripts", "outputs")
 RELEASE = re.compile(r"[a-f0-9]{40}")
 
 def safe_name(s):
@@ -142,6 +142,15 @@ def execute(root,base,env):
                 raise ValueError("Private step failed")
         try:
             call([node,tool/"business_shadow.cjs","record",toolkit,src,scope,saved])
+            if scope=="client":
+                phase="compiler";regular=shutil.which("npm",path=env["PATH"])
+                reference=private/"client-original-compiler-ls.json"
+                # Unlike --parseable, both the ordinary command and its JSON variant
+                # return failure when the queried packages are not found.
+                if not regular or private_run([regular,"ls","fast-glob","chokidar","jimp","--all","--long","--json"],
+                        src,reference,private/"client-original-compiler-ls.err",{**subenv,"npm_config_offline":"true"})!=0:
+                    raise ValueError("Original compiler dependency query did not pass")
+                call([node,tool/"business_shadow.cjs","reference",toolkit,src,scope,reference])
             phase="plan";call([node,tool/"frontend_plan.cjs",toolkit,app,scope,plan])
             phase="cache";local_public_cache(original_cache,cache,plan,app/"package-lock.json")
             phase="materialize";call([sys.executable,"-B",tool/"frontend_materialize.py","--root",app,"--cache",cache,"--plan",plan,"--receipt",files])
@@ -149,7 +158,8 @@ def execute(root,base,env):
             phase="trees";call([node,tool/"business_shadow.cjs","compare",toolkit,app,scope,saved])
             phase="scripts";call([node,tool/"business_shadow.cjs","scripts",toolkit,app,scope])
             phase="outputs";count=sum(compare_outputs(src/path,app/path) for path in OUTPUT[scope])
-            print("Private frontend comparison passed:",scope,"physical nodes",len(json.loads(saved.read_bytes())),
+            print("Private frontend comparison passed:",scope,"physical nodes",len(json.loads(saved.read_bytes())["packages"]),
+                  "verified compiler edges",len(json.loads(saved.read_bytes())["compilerEdges"]),
                   "observed original hooks",len(json.loads(hooks.read_bytes())["observedHooks"]),"byte-identical output files",count)
         except Exception:
             # No raw errors/paths/configuration/executable output enter Actions or artifact collection.

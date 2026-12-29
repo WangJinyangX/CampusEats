@@ -356,6 +356,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          node --test scripts/node-verified-install/compiler_edges.test.cjs
           python3 -B -m unittest discover -s scripts/tests -p test_shadow_frontend_business.py
           python3 -B scripts/verification/shadow_frontend_business.py
       - name: Collect matching application runtime sources and notices
