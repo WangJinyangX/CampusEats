@@ -74,6 +74,12 @@ def observations(raw,scope,spec):
     app=scope["application"]
     if not app["index"]["nested"] or not app["bytes"] or not HEX.fullmatch(app["sha256"]):
         raise ValueError("Missing packaged candidate")
+    pkg=scope["packagedInputs"]
+    if (pkg["applicationSha256"]!=app["sha256"] or not HEX.fullmatch(pkg["runtimeBomSha256"]) or
+        pkg["coordinateCount"]!=len(pkg["ordinary"])+len(pkg["metadataOnlyStarters"]) or
+        pkg["packaged"]!={n["path"]:n["sha256"] for n in app["index"]["nested"]} or
+        set(pkg["packaged"].values())!=set(pkg["ordinary"])|{pkg["packagingOnly"]["sha256"]}):
+        raise ValueError("Runtime package content not equal to its own build SBOM and explicit plugin source")
     inspect(app["index"],app["sha256"],set(),top=True)
     if not set(modules).issubset({a["sha256"] for a in app["index"]["nested"]}):
         raise ValueError("Packaged application lacks either actual first-party module")

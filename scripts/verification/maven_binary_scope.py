@@ -17,6 +17,7 @@ import re
 from zipfile import ZipFile
 
 from actual_maven_inputs import embedded_jackson
+from maven_packaged_inputs import bind_package
 
 FAMILIES = {
     "com.fasterxml.jackson.core:jackson-core": "com/fasterxml/jackson/core/",
@@ -202,6 +203,7 @@ def main():
     result=collect({k:json.loads(v.read_bytes()) for k,v in {"resolver":a.resolver_bom,"launcher":a.launcher_bom}.items()},
                    {"resolver":a.repo,"launcher":a.home},a.sha,a.application,json.loads(a.goals.read_bytes()))
     bind_scopes(result,a.workspace,{"resolver":a.resolver_bom,"launcher":a.launcher_bom})
+    result["packagedInputs"]=bind_package(a.application,a.workspace/"campuseats-server/target/bom.json",[(entry,a.repo/entry["path"]) for entry in result["ledger"] if entry["role"]=="resolver"],result["reactorModules"])
     with a.output.open("xb") as f:f.write(canonical(result))
     print("Bound",len(result["ledger"]),"physical Maven artifacts and the executable application; raw advisory decisions unchanged.")
 if __name__=="__main__":main()

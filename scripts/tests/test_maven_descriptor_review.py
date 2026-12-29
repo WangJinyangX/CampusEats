@@ -20,6 +20,8 @@ class ActualAdvisoryScope(unittest.TestCase):
             "archives":{H(2):i,H(3):idx()},"reactorModules":{H(7):{"module":"campuseats-api","version":"v","index":m},H(8):{"module":"campuseats-common","version":"v","index":m}},
             "testClasspath":[{"sha256":H(2)}],"surefireSuites":{"sample":{"reportSha256":H(12)}},
             "application":{"sha256":H(4),"bytes":200,"index":idx(nested=[{"path":"lib/b.jar","sha256":H(2),"index":i},{"path":"lib/api.jar","sha256":H(7),"index":m},{"path":"lib/common.jar","sha256":H(8),"index":m}])}}
+        packaged={n["path"]:n["sha256"] for n in self.scope["application"]["index"]["nested"]}
+        self.scope["packagedInputs"]={"applicationSha256":H(4),"runtimeBomSha256":H(18),"coordinateCount":2,"ordinary":{H(2):["library","2"],H(7):["api","v"]},"metadataOnlyStarters":{},"packagingOnly":{"sha256":H(8)},"packaged":packaged}
         self.spec={"format":"campuseats-maven-descriptor-scope-r1","publishedAdvisories":{identifier:{"queryModified":"date","rawOfficialRecordSha256":H(5),"componentBehavior":"Java reader"}},
             "descriptors":[{"package":family,"version":"1","path":"x/a.pom","sha256":H(1),"advisories":[identifier]}],
             "overlappingNamespaces":[],"observedBinaryFamilies":[{"family":f,"compiled":[{"sha256":H(2),"gav":family+"@2"}] if f==family else []} for f in FAMILIES]}
@@ -43,13 +45,13 @@ class ActualAdvisoryScope(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"relocation"):self.hit()
         self.scope["archives"][H(3)]=idx()
         self.scope["application"]["index"]["nested"].append({"path":"lib/unbound.jar","sha256":H(99),"index":idx()})
-        with self.assertRaisesRegex(ValueError,"absent"):self.hit()
+        with self.assertRaisesRegex(ValueError,"Runtime package|absent"):self.hit()
     def test_superseded_embedded_runtime_present_is_never_waived(self):
         self.scope["embedded"]=[{"group":"commons-io","name":"commons-io","version":"1"}]
         with self.assertRaisesRegex(ValueError,"shaded"):self.hit()
     def test_coverage_or_project_jar_missing_remains_blocked(self):
         self.scope["application"]["index"]["nested"].pop()
-        with self.assertRaisesRegex(ValueError,"first-party"):self.hit()
+        with self.assertRaisesRegex(ValueError,"Runtime package|first-party"):self.hit()
     def test_foreign_test_jar_or_wrong_scan_denominator_blocks(self):
         self.scope["testClasspath"]=[{"sha256":H(90)}]
         with self.assertRaisesRegex(ValueError,"classpath"):self.hit()
