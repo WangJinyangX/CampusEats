@@ -64,3 +64,6 @@ CI 的镜像报告覆盖 Server、Web、MySQL、Redis 最终镜像中识别出�
 `ClusterCoordinationIntegrationTest` 保留原来的八个业务测试，只替换 MySQL、Redis 的隔离启动方式。托管验证使用 Node 24.24.0 和 `scripts/test-fixtures/package-lock.json`；既有 Maven 测试仍整套运行。验收分别核对原有各测试类的收集数量、八个具体方法，以及正常退出、启动中取消和健康检查失败后的容器与 Ryuk 是否都已退出。负向演练只在临时测试环境运行，不使用日常环境。
 
 该试点不表示其他测试类已迁移，也不代表可以发布。测试夹具依赖、实际执行的 npm 工具自身及其他构建输入分别保留完整审计结果。任一适用告警或缺失证据都会阻断交付；公开产物只提供限定字段，原始报告延用受控交付流程。
+
+
+本地测试也要将 `CAMPUSEATS_FIXTURE_NODE` 指向已校验的 Node 24.24.0 可执行文件的绝对路径（不是目录，不通过 PATH 查找）。例如在已选定该官方版本的 PowerShell 下执行 `$env:CAMPUSEATS_FIXTURE_NODE = node -p process.execPath`，或在 Bash 下执行 `export CAMPUSEATS_FIXTURE_NODE="$(node -p process.execPath)"`。JUnit 同一夹具的启动和退役共用这一个已解析路径。

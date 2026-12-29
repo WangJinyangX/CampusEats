@@ -11,6 +11,25 @@ import org.junit.jupiter.api.extension.*;
 final class NodeClusterFixture implements BeforeAllCallback, AfterAllCallback {
   private Process worker;
   private Path script;
+  private Path executable;
+
+  static Path runtime(String configured) throws IOException {
+    if (configured == null || configured.isBlank()) {
+      throw new IOException("CAMPUSEATS_FIXTURE_NODE must name the verified absolute Node executable");
+    }
+    Path candidate = Path.of(configured);
+    if (!candidate.isAbsolute()) {
+      throw new IOException("A relative fixture executable is not accepted");
+    }
+    Path actual = candidate.toRealPath();
+    String basename = actual.getFileName().toString();
+    if (!(basename.equals("node") || basename.equalsIgnoreCase("node.exe"))
+        || !Files.isRegularFile(actual) || !Files.isExecutable(actual)) {
+      throw new IOException("Invalid Node executable");
+    }
+    return actual;
+  }
+
   private static Thread relay(InputStream stream) {
     return Thread.ofVirtual().start(() -> {
       try (var reader=new BufferedReader(new InputStreamReader(stream,StandardCharsets.UTF_8))) {
@@ -30,7 +49,8 @@ final class NodeClusterFixture implements BeforeAllCallback, AfterAllCallback {
     if (!Files.isRegularFile(repo.resolve("campuseats-server/pom.xml"))) throw new IOException("Unknown reactor root");
     script = repo.resolve("scripts/test-fixtures/cluster-worker.cjs");
     if (!Files.isRegularFile(script)) throw new IOException("Missing checked-in Node fixture entry point");
-    var process = new ProcessBuilder("node", script.toString()).directory(script.getParent().toFile());
+    executable = runtime(System.getenv("CAMPUSEATS_FIXTURE_NODE"));
+    var process = new ProcessBuilder(executable.toString(), script.toString()).directory(script.getParent().toFile());
     process.environment().put("CAMPUSEATS_FIXTURE_OWNER",owner);
     worker = process.start();
     relay(worker.getErrorStream());
@@ -69,7 +89,7 @@ final class NodeClusterFixture implements BeforeAllCallback, AfterAllCallback {
     }
     if(p.exitValue()!=0 && failure==null) failure=new IOException("Fixture worker exited with status "+p.exitValue());
     // A clean process exit alone cannot establish removal of an unhealthy or partially started container.
-    var retirement=new ProcessBuilder("node",script.toString(),"--verify-retired",owner)
+    var retirement=new ProcessBuilder(executable.toString(),script.toString(),"--verify-retired",owner)
         .directory(script.getParent().toFile()).redirectErrorStream(true).start();
     var retirementOutput=relay(retirement.getInputStream());
     if(!retirement.waitFor(75,TimeUnit.SECONDS)) {
@@ -85,7 +105,17 @@ final class NodeClusterFixture implements BeforeAllCallback, AfterAllCallback {
     private String[] ready(){if(row==null)throw new IllegalStateException("Fixture not ready");return row;}
     String getHost(){return ready()[database?1:3];}
     int getMappedPort(int internal){if(internal!=(database?3306:6379))throw new IllegalArgumentException("Unexpected fixture port");return Integer.parseInt(ready()[database?2:4]);}
-    String getJdbcUrl(){if(!database)throw new IllegalStateException("Not MySQL");String h=getHost();if(h.contains(":"))h="["+h+"]";return "jdbc:mysql://"+h+":"+getMappedPort(3306)+"/cluster_test?useSSL=false&allowPublicKeyRetrieval=true";}
+    String getJdbcUrl() {
+      if (!database) {
+        throw new IllegalStateException("Not MySQL");
+      }
+      String host = getHost();
+      if (host.contains(":")) {
+        host = "[" + host + "]";
+      }
+      return "jdbc:mysql://" + host + ":" + getMappedPort(3306)
+          + "/cluster_test?useSSL=false&allowPublicKeyRetrieval=true";
+    }
     String getUsername(){return "test";} String getPassword(){return "test";}
   }
 }

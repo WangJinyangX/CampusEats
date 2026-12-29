@@ -111,6 +111,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(node -p process.versions.node)" = "24.24.0"
+          printf 'CAMPUSEATS_FIXTURE_NODE=%s\n' "$(node -p process.execPath)" >> "$GITHUB_ENV"
           mkdir -p .local/security/resolved
           docker info --format '{{.ID}}' > "$RUNNER_TEMP/campuseats-fixture-daemon"
           test -s "$RUNNER_TEMP/campuseats-fixture-daemon"
@@ -312,7 +313,7 @@ jobs:
           set -euo pipefail
           out=.local/security/resolved
           npm sbom --prefix scripts/test-fixtures --sbom-format=cyclonedx --include=dev --include=optional > "$out/test-adapter.cdx.json"
-          node -e 'const s=JSON.parse(require("node:fs").readFileSync(process.argv[1]));if(s.bomFormat!=="CycloneDX"||!s.components.some(x=>x.name==="testcontainers"&&x.version==="12.2.4"))process.exit(1)' "$out/test-adapter.cdx.json"
+          python3 -B scripts/verification/fixture_install_coverage.py scripts/test-fixtures "$out/test-adapter.cdx.json" "$out/test-adapter-physical.json"
           gate=0
           npm audit --prefix scripts/test-fixtures --include=dev --include=optional --registry=https://registry.npmjs.org --audit-level=info --json > "$out/test-adapter-npm-audit.json" || gate=1
           node -e 'const d=JSON.parse(require("node:fs").readFileSync(process.argv[1]));if(d.error||d.metadata?.vulnerabilities?.total!==0)process.exit(1)' "$out/test-adapter-npm-audit.json" || gate=1

@@ -1,5 +1,6 @@
 from pathlib import Path
 import json
+import base64
 import sys
 import tempfile
 import unittest
@@ -9,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "verification"))
 import check_fixture_pilot as pilot
 from npm_launcher_inventory import inventory
 from audit_maven_advisories import public_coords
+from fixture_install_coverage import coverage
 
 
 class Receipts(unittest.TestCase):
@@ -48,6 +50,26 @@ class Receipts(unittest.TestCase):
             self.assertEqual(len(public_coords(rows, "npm")), 4)
             with self.assertRaises(ValueError):
                 inventory(root, "12.0.0")
+
+    def test_physical_lock_and_sbom_are_all_required(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            n = root / "node_modules/example"
+            n.mkdir(parents=True)
+            (n/"package.json").write_text(json.dumps({"name": "example", "version": "1.1.0"}))
+            pin = {"version":"1.1.0","resolved":"https://registry.npmjs.org/example/-/example-1.1.0.tgz",
+                   "integrity":"sha512-"+base64.b64encode(b"x"*64).decode()}
+            def write(pkgs):
+                (root/"package-lock.json").write_text(json.dumps({"lockfileVersion":3, "packages":{"":{}, **pkgs}}))
+            raw = json.dumps({"bomFormat":"CycloneDX", "components":[{"name":"example","version":"1.1.0","purl":"pkg:npm/example@1.1.0"}]}).encode()
+            write({"node_modules/example":pin})
+            self.assertEqual(coverage(root,raw)["uniqueSbomCoordinates"],1)
+            for changed in (raw.replace(b"1.1.0",b"1.1.1"), b'{"bomFormat":"CycloneDX","components":[]}'):
+                with self.assertRaises(ValueError):
+                    coverage(root,changed)
+            write({"node_modules/example":pin,"node_modules/other":dict(pin, optional=True)})
+            with self.assertRaises(ValueError):
+                coverage(root,raw)
 
     def test_local_and_malformed_names_never_become_public_queries(self):
         for eco, components in [
