@@ -170,8 +170,10 @@ jobs:
         run: test -s campuseats-server/target/campuseats-server.jar && test -s campuseats-server/target/bom.json
       - name: Verify shared cursor lifecycle
         run: node --test frontend/contracts/paged-list.test.mjs
-      - run: npm ci --prefix frontend/admin && npm run test:toolchain --prefix frontend/admin && npm run build --prefix frontend/admin
-      - run: npm ci --prefix frontend/client --include=optional && npm run test:toolchain --prefix frontend/client && npm run typecheck --prefix frontend/client && npm run build:h5 --prefix frontend/client && npm run build:mp-weixin --prefix frontend/client
+      - id: original_frontend_admin
+        run: npm ci --prefix frontend/admin && npm run test:toolchain --prefix frontend/admin && npm run build --prefix frontend/admin
+      - id: original_frontend_client
+        run: npm ci --prefix frontend/client --include=optional && npm run test:toolchain --prefix frontend/client && npm run typecheck --prefix frontend/client && npm run build:h5 --prefix frontend/client && npm run build:mp-weixin --prefix frontend/client
       - name: Audit actual installed npm trees and resolved Maven application and plugin inputs
         shell: pwsh
         run: ./scripts/audit-resolved-inputs.ps1 -Revision $env:GITHUB_SHA
@@ -349,6 +351,13 @@ jobs:
           set -euo pipefail
           python3 -B -m unittest discover -s scripts/tests -p test_shadow_npm_privacy.py
           python3 -B scripts/verification/shadow_npm_readers.py
+      - name: Compare original frontend builds with isolated maintained installs before adoption
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.number == 26 && steps.original_frontend_admin.outcome == 'success' && steps.original_frontend_client.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B -m unittest discover -s scripts/tests -p test_shadow_frontend_business.py
+          python3 -B scripts/verification/shadow_frontend_business.py
       - name: Collect matching application runtime sources and notices
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         env:
