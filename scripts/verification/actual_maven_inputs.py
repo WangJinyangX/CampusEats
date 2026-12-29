@@ -79,8 +79,13 @@ def embedded_jackson(z, outer_purl, outer_hash):
     return embedded
 
 
+CENTRAL_PREFIX_NAMES = frozenset(("prefixes-central.txt", "prefixes-maven-central.txt"))
+CENTRAL_NOTICE = re.compile(r"^\[INFO\] Loaded (\d+) auto-discovered prefixes for remote repository (central|maven-central) \(prefixes-(central|maven-central)\.txt\)$")
+
+
 def central_prefixes(path):
     """Maven Resolver 3.10 host metadata, never a Java package or a generic .meta exemption."""
+    if path.name not in CENTRAL_PREFIX_NAMES: raise ValueError("Unrecognized Central repository alias")
     if path.stat().st_size > 16 * 1024 * 1024:
         raise ValueError("Oversized Central prefix metadata")
     raw = path.read_bytes()
@@ -90,7 +95,7 @@ def central_prefixes(path):
     for row in rows[1:]:
         if not re.fullmatch(r"/[A-Za-z0-9_.+@/-]+", row) or any(s in ("", ".", "..") for s in row.split("/")[1:]):
             raise ValueError("Invalid Maven Central repository prefix")
-    return {"path": ".meta/prefixes-central.txt", "entries": len(rows)-1,
+    return {"path": ".meta/"+path.name, "entries": len(rows)-1,
             "bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
 
 
@@ -103,13 +108,22 @@ def collect(root, log, sha):
     if not ok or "[INFO] BUILD FAILURE" in lines: raise ValueError("Unsuccessful Maven lifecycle")
     used={m.group(1,2,3) for line in lines if (m:=GOAL.match(line))}
     if not used: raise ValueError("Maven execution headers absent; cannot prove plugin use")
+    notices={}
+    for line in lines:
+        m=CENTRAL_NOTICE.fullmatch(line.strip())
+        if m and m[2]==m[3]:
+            name="prefixes-"+m[2]+".txt"
+            if name in notices and notices[name]!=int(m[1]): raise ValueError("Ambiguous Maven Central prefix count")
+            notices[name]=int(m[1])
     components=[];embedded=[];descriptors={};aux=[];prefixes=[]
     for path in sorted(root.rglob("*")):
         if path.is_symlink():raise ValueError("Unexpected symlink in dedicated repository")
         if not path.is_file(): continue
         rel=path.relative_to(root);name=rel.name
-        if rel.as_posix() == ".meta/prefixes-central.txt":
-            prefixes.append(central_prefixes(path))
+        if rel.parent.as_posix()==".meta" and name in CENTRAL_PREFIX_NAMES:
+            observed=central_prefixes(path)
+            if observed["entries"] != notices.get(name): raise ValueError("Unbound Maven Central prefix metadata")
+            prefixes.append(observed)
             aux.append(rel.as_posix())
             continue
         if name.startswith("maven-metadata") or name.startswith("_remote.") or name in ("resolver-status.properties","_maven.repositories") or name.endswith((".sha1",".sha256",".sha512",".md5",".lastUpdated",".asc")):
@@ -142,6 +156,8 @@ def collect(root, log, sha):
                         ref=(prefix,v)
                         if ref in descriptors:raise ValueError("Ambiguous Maven goal")
                         descriptors[ref]=purl
+    if set(notices)!={Path(x["path"]).name for x in prefixes}: raise ValueError("Missing logged Maven Central prefix metadata")
+    if len({x["sha256"] for x in prefixes})>1: raise ValueError("Maven Central aliases returned different content")
     if not components:raise ValueError("Empty actual Maven repository")
     goals=[]
     for prefix,v,goal in sorted(used):

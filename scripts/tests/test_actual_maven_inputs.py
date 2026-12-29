@@ -87,3 +87,24 @@ class ActualMavenInputsTest(unittest.TestCase):
         for invalid in (coord[:-1],coord+["2.18.12"],["wrong.group","jackson-core","2.18.4"]):
             with ZipFile(jar(invalid)[0]) as z, self.assertRaisesRegex(ValueError,"Cannot establish"):
                 embedded_jackson(z,"pkg:maven/org.example/fixture@1","0"*64)
+
+    def test_two_central_aliases_must_bind_to_logged_names_and_identical_content(self):
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)/"repo";meta=root/".meta";meta.mkdir(parents=True)
+            g=root/"org"/"example"/"generator"/"1.2"/"generator-1.2.jar";g.parent.mkdir(parents=True)
+            with ZipFile(g,"w") as z:
+                z.writestr("META-INF/maven/plugin.xml","<plugin><groupId>org.example</groupId><artifactId>generator</artifactId><version>1.2</version><goalPrefix>generate</goalPrefix></plugin>")
+            text="## repository-prefixes/2.0\n/org/apache\n"
+            for name in ("central","maven-central"):
+                (meta/("prefixes-"+name+".txt")).write_text(text,"ascii")
+            log=Path(tmp)/"log"
+            notices="".join(f"[INFO] Loaded 1 auto-discovered prefixes for remote repository {a} (prefixes-{a}.txt)\n" for a in ("central","maven-central"))
+            outcome="[INFO] --- generate:1.2:write (default) @ demo ---\n[INFO] BUILD SUCCESS\n"
+            log.write_text(notices+outcome,"utf8")
+            _,info=collect(root,log,"a"*40)
+            self.assertEqual(len(info["centralPrefixMetadata"]),2)
+            log.write_text(notices.replace("Loaded 1","Loaded 2")+outcome,"utf8")
+            with self.assertRaisesRegex(ValueError,"Unbound"):collect(root,log,"a"*40)
+            log.write_text(notices+outcome,"utf8")
+            (meta/"prefixes-central.txt").write_text(text.replace("apache","other"),"ascii")
+            with self.assertRaisesRegex(ValueError,"different content"):collect(root,log,"a"*40)
