@@ -12,8 +12,9 @@ The helper uses [npm Arborist](https://github.com/npm/cli/tree/latest/workspaces
 
 ## Read-only audit and inventory parity
 
-The CI comparison still runs the original npm CLI and keeps both full reports in the
-restricted build evidence. It is not a replacement security gate. Both advisory readers
+The CI comparison still runs the original npm CLI. Its new comparison retains both full
+reports and command diagnostics in a runner-private temporary directory only. They are
+not uploaded or printed. Only fixed-schema counts and exit statuses leave the runner. It is not a replacement security gate. Both advisory readers
 query the official registry with fresh caches against the same physical checkout and
 lock, without fixing anything. Their complete report and exit status must agree;
 a finding from either side still fails validation.
