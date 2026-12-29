@@ -152,6 +152,31 @@ def collect(boms, roots, revision, application, goals):
             "embedded":[json.loads(x) for x in sorted(actual_embedded)],
             "application":{"sha256":sha(b),"bytes":len(b),"index":product}}
 
+# Surefire 3.5.6 Classpath.java:98-103 deliberately serializes *each* member
+# plus a separator. ClasspathConfiguration.java:84-88 copies the JVM launch
+# path to surefire.real.class.path before replacing java.class.path.
+SUREFIRE_BOOTER_356="5b1c75591b42467926b22ba0e80e2e68cb4779024097694f34a53321ba5acf9d"
+
+def decode_fork_classpath(test,driver):
+    def one(name):
+        rows=test.findall('./properties/property[@name="'+name+'"]')
+        if len(rows)!=1 or not rows[0].get("value"):raise ValueError("Missing/repeated fork classpath property")
+        return rows[0].get("value")
+    displayed=one("java.class.path"); pieces=displayed.split(os.pathsep)
+    if pieces[-1]=="":
+        # It is not safe to ignore an empty JVM classpath in general: Java may
+        # interpret one as the fork working directory. Allow only the identified
+        # provider's mirrored metadata rendering, never quotes or arbitrary blanks.
+        if (driver!=SUREFIRE_BOOTER_356 or one("surefire.test.class.path")!=displayed):
+            raise ValueError("Unproven Surefire display separator")
+        real=one("surefire.real.class.path")
+        if os.pathsep in real or not Path(real).is_absolute() or not re.fullmatch(r"surefirebooter-[0-9_]+\.jar",Path(real).name):
+            raise ValueError("Unbound original fork launcher")
+        pieces.pop()
+    if not pieces or any(not raw or not Path(raw).is_absolute() for raw in pieces):
+        raise ValueError("Relative or empty true fork classpath element")
+    return pieces
+
 def bind_scopes(result, workspace, boms):
     # Do not publish physical host paths. Report only pinned external or reactor identities.
     workspace=workspace.resolve(strict=True)
@@ -171,12 +196,14 @@ def bind_scopes(result, workspace, boms):
     reports=sorted(workspace.glob("campuseats-*/target/surefire-reports/TEST-*.xml"))
     if not reports:raise ValueError("Missing real test fork classpaths")
     actuals={}; suite_refs={}
+    booters=[e["sha256"] for e in result["ledger"] if e["role"]=="resolver"
+             and e["family"]=="org.apache.maven.surefire:surefire-booter" and e["version"]=="3.5.6"
+             and e["path"]=="org/apache/maven/surefire/surefire-booter/3.5.6/surefire-booter-3.5.6.jar"]
+    driver=booters[0] if len(booters)==1 else None
     for report in reports:
         test=ET.parse(report).getroot()
-        names=test.findall('./properties/property[@name="java.class.path"]')
-        if len(names)!=1 or not names[0].get("value"):raise ValueError("Unknown test fork classpath")
         members=[]
-        for raw in names[0].get("value").split(os.pathsep):
+        for raw in decode_fork_classpath(test,driver):
             fp=Path(raw).resolve(strict=True)
             if fp.is_dir():
                 try:rel=fp.relative_to(workspace).as_posix()
