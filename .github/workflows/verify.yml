@@ -118,6 +118,7 @@ jobs:
           npm ci --prefix scripts/test-fixtures --include=dev --include=optional --registry=https://registry.npmjs.org
           node --test scripts/test-fixtures/cluster-worker.test.cjs
           python3 -B -m unittest discover -s scripts/tests -p test_fixture_pilot_receipts.py
+          python3 -B scripts/verification/test_fixture_classpath.py
           python3 -B scripts/verification/npm_launcher_inventory.py "$(command -v npm)" .local/security/resolved/npm-launcher.cdx.json "$GITHUB_SHA"
       - name: Run the real clean/verify lifecycle with a dedicated previously empty resolver
         shell: bash
@@ -143,6 +144,7 @@ jobs:
           occupants="$(docker ps -aq --filter label=campuseats.test-suite=cluster-coordination)"
           test -z "$occupants"
           node scripts/test-fixtures/prove-fault-retirement.cjs | tee "$output/fixture-pilot-faults.log"
+          node scripts/test-fixtures/prove-commerce-compensation.cjs | tee "$output/fixture-commerce-retirement.log"
           python3 -B scripts/verification/check_fixture_pilot.py faults "$RUNNER_TEMP/campuseats-fixture-daemon" "$output/fixture-pilot-faults.json"
       - name: Verify stable runtime artifact names
         run: test -s campuseats-server/target/campuseats-server.jar && test -s campuseats-server/target/bom.json

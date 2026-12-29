@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import zipfile
 import xml.etree.ElementTree as ET
 
 CLUSTER = "com.campuseats.infra.ClusterCoordinationIntegrationTest"
@@ -38,6 +39,29 @@ def verify(reports, minimum):
     return {"counts": actual, "surefireSha256": hashes, "caseNames": sorted(names)}
 
 
+TOXIPROXY_SHA256 = "510d86b5f2e80cd78fd464c58c52bed876733557e380287b8f81ce5ef878ab65"
+
+
+def verify_fixture_classpath(entries):
+    """Verify actual forked server-test inputs, not only a dependency declaration or a stale cache."""
+    client = []
+    jars = sorted(set(p for p in entries if p.suffix == ".jar"))
+    if not jars:
+        raise ValueError("No physical server test classpath")
+    for jar in jars:
+        if not jar.is_file():
+            raise ValueError("Missing actual test-classpath JAR")
+        with zipfile.ZipFile(jar) as archive:
+            names = archive.namelist()
+            if any(n.startswith("org/testcontainers/") and n.endswith(".class") for n in names):
+                raise ValueError("The superseded Java container launcher remains on the actual test classpath")
+            if "eu/rekawek/toxiproxy/ToxiproxyClient.class" in names:
+                client.append((jar.name, hashlib.sha256(jar.read_bytes()).hexdigest()))
+    if client != [("toxiproxy-java-2.1.11.jar", TOXIPROXY_SHA256)]:
+        raise ValueError("The actual test classpath does not bind exactly the official proxy client")
+    return {"classpathJarCount":len(jars),"realProxyClient":client[0][1],"retiredLauncherClassCount":0}
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("mode", choices=["normal", "faults"])
@@ -54,6 +78,12 @@ def main():
     if not d or d != a.daemon_before.read_text().strip():
         raise ValueError("Docker daemon identity changed")
     outcome = verify(sorted(root.glob("*/target/surefire-reports/TEST-*.xml")), baseline["counts"]) if a.mode == "normal" else {}
+    if a.mode == "normal":
+        report = root / "campuseats-server/target/surefire-reports/TEST-com.campuseats.infra.RedisFailureIntegrationTest.xml"
+        prop = ET.parse(report).find('./properties/property[@name="java.class.path"]')
+        if prop is None or not prop.get("value"):
+            raise ValueError("Missing actual server test fork classpath")
+        outcome["testDependencies"] = verify_fixture_classpath([Path(v) for v in prop.attrib["value"].split(os.pathsep)])
     fault_owners = {}
     if a.mode == "faults":
         log = (a.output.parent / "fixture-pilot-faults.log").read_text()
@@ -77,15 +107,17 @@ def main():
             raise ValueError("Missing fixture ownership")
         types = Counter(x[0] for x in rows[1:])
         ids = [x[1] for x in rows[1:] if len(x) == 2 and re.fullmatch(r"[a-f0-9]{64}", x[1])]
+        fault_network = rows[0][3] == "redis_failure_test"
+        expected_types = {"container", "reaper", "network"} if fault_network else {"container", "reaper"}
         if (len(ids) != len(rows) - 1 or len(set(ids)) != len(ids) or types.get("reaper") != 1
-                or set(types) != {"container", "reaper"}):
+                or set(types) != expected_types or (fault_network and types["network"] != 1)):
             raise ValueError("Incomplete exact fixture/reaper identities")
         subprocess.run(["node", str(root / "scripts/test-fixtures/cluster-worker.cjs"), "--verify-retired", file.stem],
                        check=True, timeout=75)
         if a.mode == "faults" and fault_owners[file.stem][1] != types["container"]:
             raise ValueError("Ownership does not match the independently observed lifecycle")
         if a.mode == "normal":
-            expected_containers = 1 if rows[0][3] in {"test", "storage_test", "refund_contract_test"} else 2
+            expected_containers = 4 if fault_network else (1 if rows[0][3] in {"test", "storage_test", "refund_contract_test"} else 2)
             if types["container"] != expected_containers:
                 raise ValueError("Container count differs from the original business suite topology")
         databases.append(rows[0][3])

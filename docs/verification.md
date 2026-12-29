@@ -59,17 +59,11 @@ CI 的镜像报告覆盖 Server、Web、MySQL、Redis 最终镜像中识别出�
 资源条件为 Windows / Docker Desktop / WSL2 共享开发主机，MySQL 内存上限 2 GiB、memory+swap 上限 4 GiB、InnoDB 缓冲池 512 MiB；Java 768 MiB、Redis 160 MiB、Web 128 MiB。结果对应本机合成数据与模拟资金场景。前两轮未达标。原始本机报告已退役，上表保留最终场景结果与适用条件。
 
 
-### Node 测试夹具：单类替代验证
+### 容器集成测试的运行与验收
 
-`ClusterCoordinationIntegrationTest` 保留原来的八个业务测试，只替换 MySQL、Redis 的隔离启动方式。托管验证使用 Node 24.24.0 和 `scripts/test-fixtures/package-lock.json`；既有 Maven 测试仍整套运行。验收分别核对原有各测试类的收集数量、八个具体方法，以及正常退出、启动中取消和健康检查失败后的容器与 Ryuk 是否都已退出。负向演练只在临时测试环境运行，不使用日常环境。
+Maven/JUnit 仍从原入口运行测试。25 个需要容器的业务类对应原有 245 个用例，基于 Node 24.24.0 和 `scripts/test-fixtures/package-lock.json` 创建各自独立的合成服务；Java 端的测试断言、数据库和业务身份不因启动工具替换而删减。本地运行前，先选择已核验的 Node 24.24.0，在 PowerShell 执行 `$env:CAMPUSEATS_FIXTURE_NODE = node -p process.execPath`，或在 Bash 执行 `export CAMPUSEATS_FIXTURE_NODE="$(node -p process.execPath)"`。该变量须为真实可执行文件的绝对路径，启动与退役使用同一文件。
 
-该试点不表示其他测试类已迁移，也不代表可以发布。测试夹具依赖、实际执行的 npm 工具自身及其他构建输入分别保留完整审计结果。任一适用告警或缺失证据都会阻断交付；公开产物只提供限定字段，原始报告延用受控交付流程。
-
-
-本地测试也要将 `CAMPUSEATS_FIXTURE_NODE` 指向已校验的 Node 24.24.0 可执行文件的绝对路径（不是目录，不通过 PATH 查找）。例如在已选定该官方版本的 PowerShell 下执行 `$env:CAMPUSEATS_FIXTURE_NODE = node -p process.execPath`，或在 Bash 下执行 `export CAMPUSEATS_FIXTURE_NODE="$(node -p process.execPath)"`。JUnit 同一夹具的启动和退役共用这一个已解析路径。
-
-迁移到同一适配器的普通 Spring 双服务测试保留各自原有的数据库名、合成身份、MySQL 内存限制及 Redis 接口，并为每个测试类各建一套独立资源。每类沿用原业务断言，CI 按原测试类清单核对收集数，并按数据库/测试类核对每套容器与辅助进程的退役回执。不同拓扑（如代理、故障注入、仅数据库）不以普通双服务测试代验。
-
-The Flyway migration suite keeps its ephemeral root-only MySQL 8.4 login and 768 MiB MySQL limit. Refund-callback and stored-image suites use one ordinary MySQL container with their original database and no new resource cap. None of these three starts Redis. Their original test methods are still collected by the same Maven invocation; CI also checks the specific per-suite container count and retirement.
-
-Commerce tests still pause the real Redis process and resume it in their original finally blocks. The adapter only permits the Commerce session's already-observed Redis ID and confirms its pause state before and after each transition.
+- 普通 Spring 类沿用各自原数据库、合成账号、MySQL 限额与 Redis 端口。集群协调类保留原八个业务断言；额外演练启动中取消、服务健康检查失败后正确退役，不连接日常环境。
+- Flyway 历史迁移测试独占 MySQL 8.4，使用原合成 root 身份和 768 MiB 上限；退款回调及图片存储各使用一个普通账号 MySQL，不新增内存限额、不创建 Redis。
+- 商城业务的两处原故障场景仍实际暂停并恢复 Redis；操作仅接受本测试对应的实例 ID，核对前后状态。Redis 拆分恢复场景则使用独立网络上的两个有认证 Redis 实例和原摘要的 Toxiproxy，通过原 Java 客户端设置两条链路，分别验证延迟、断连和恢复。
+- Linux 验收逐类对照原 64 个测试类的收集清单、原集群八个方法、每类专属数据库和容器数量。根据实际 owner、容器 ID、Ryuk ID 及专属网络 ID 再次确认退役。该结果不能替代候选全阶段原始依赖/镜像报告、npm 工具自身的检查或正式发布核验；受控原件不附在公开摘要中。

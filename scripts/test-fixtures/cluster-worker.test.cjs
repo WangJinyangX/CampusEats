@@ -48,3 +48,14 @@ test("scopes pause and resume to the Commerce Redis, not MySQL, reaper or anothe
   assert.throws(()=>commerceRedisIdentity(owner,redis,"stop",rows));
   assert.throws(()=>commerceRedisIdentity(owner,redis,"pause",[rows[0].replace("campus_test","other_db"),...rows.slice(1)]));
 });
+
+test("a synthetic linked Redis command cannot address another owner, service, network or verb", () => {
+  const { linkedRedisIdentity,fixtureProfile } = require("./cluster-worker.cjs");
+  const owner="a0a00a00-aaaa-4aaa-8aaa-000000000000", ids=["a","b","c","d","e","f"].map(x=>x.repeat(64));
+  const rows=["owner\t"+owner+"\t24.24.0\tredis_failure_test",...ids.map((x,i)=>[["reaper","container","network","container","container","container"][i],x].join("\t"))];
+  linkedRedisIdentity(owner,"control",ids[3],"FLUSHDB",rows); linkedRedisIdentity(owner,"cache",ids[4],"DBSIZE",rows);
+  for (const [name,id,verb] of [["control",ids[4],"DBSIZE"],["cache",ids[0],"FLUSHDB"],["cache",ids[2],"FLUSHDB"],["cache",ids[4],"FLUSHALL"]])
+    assert.throws(()=>linkedRedisIdentity(owner,name,id,verb,rows));
+  assert.deepEqual(fixtureProfile("redis_failure_test","redis-fault-network"),{root:false,capped:true,redis:false});
+  assert.throws(()=>fixtureProfile("cluster_test","redis-fault-network"));
+});

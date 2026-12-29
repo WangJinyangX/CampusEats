@@ -16,7 +16,7 @@ function fixtureDatabase(value) {
 }
 function fixtureProfile(database, topology) {
   const db=fixtureDatabase(database);
-  const baseline = db === "test" ? "mysql-root" : ["storage_test","refund_contract_test"].includes(db) ? "mysql" : "mysql-redis";
+  const baseline = db === "redis_failure_test" ? "redis-fault-network" : db === "test" ? "mysql-root" : ["storage_test","refund_contract_test"].includes(db) ? "mysql" : "mysql-redis";
   if(topology !== baseline) throw Error("Topology differs from the synthetic suite's database contract");
   return { root: baseline === "mysql-root", capped: baseline !== "mysql", redis: baseline === "mysql-redis" };
 }
@@ -32,12 +32,14 @@ async function docker(args) {
   return stdout.trim();
 }
 
-const { GenericContainer, Wait, getReaper, getContainerRuntimeClient } = require("testcontainers");
+const { GenericContainer, Network, Wait, getReaper, getContainerRuntimeClient } = require("testcontainers");
 const { MySqlContainer } = require("@testcontainers/mysql");
 
 const suite = "cluster-coordination";
 const owner = process.env.CAMPUSEATS_FIXTURE_OWNER || randomUUID();
 const owned = [];
+let ownedNetwork;
+const proxyRef="ghcr.io/shopify/toxiproxy@sha256:927c797a2115a193ae3a527e5a36782b938419904ac6706ca0efa029ebea58cb";
 let ending = false;
 let stopping;
 const labels = { "campuseats.test-suite": suite, "campuseats.fixture-owner": owner };
@@ -67,20 +69,45 @@ async function setCommerceRedisPaused(ownerId,id,action) {
   await docker([action,id]);
   if(await state() !== stamp+paused) throw Error("Isolated Redis transition unconfirmed");
 }
+function linkedRedisIdentity(ownerId, alias, id, verb, rows) {
+  if(!OWNER.test(ownerId)||!ID.test(id)||!["control","cache"].includes(alias)||!["DBSIZE","FLUSHDB"].includes(verb)) throw Error("Invalid isolated Redis operation");
+  if(rows.length!==7 || rows[0]!==["owner",ownerId,EXPECTED_NODE,"redis_failure_test"].join("\t")
+    || !/^reaper\t[a-f0-9]{64}$/.test(rows[1]) || !/^network\t[a-f0-9]{64}$/.test(rows[3])
+    || ![2,4,5,6].every(i=>/^container\t[a-f0-9]{64}$/.test(rows[i]))
+    || new Set(rows.slice(1).map(x=>x.split("\t")[1])).size!==6 || rows[alias==="control"?4:5]!=="container\t"+id) {
+    throw Error("Replica is not the proven control/cache of this isolated test");
+  }
+}
+async function linkedRedisCommand(ownerId,alias,id,verb) {
+  linkedRedisIdentity(ownerId,alias,id,verb,fs.readFileSync(receipt(ownerId),"utf8").trim().split(/\r?\n/));
+  const fmt='{{.Id}} {{index .Config.Labels "campuseats.fixture-owner"}} {{index .Config.Labels "campuseats.fixture-service"}} {{.State.Running}}';
+  if(await docker(["container","inspect","--format",fmt,id]) !== [id,ownerId,alias,"true"].join(" ")) throw Error("Live Redis identity mismatch");
+  const out=await docker(["exec","--env","REDISCLI_AUTH=redis-test-only",id,"redis-cli","--raw",verb]);
+  if(verb==="FLUSHDB"?out!=="OK":!/^\d+$/.test(out)) throw Error("Unexpected isolated Redis acknowledgement");
+  process.stdout.write(out+"\n");
+}
 async function verifyRetired(ownerId) {
   const file=receipt(ownerId), rows=fs.readFileSync(file,"utf8").trim().split(/\r?\n/);
   const header=rows.shift().split("\t");
   if(header.length!==4 || header[0]!=="owner" || header[1]!==ownerId || header[2]!==EXPECTED_NODE) throw Error("Unbound fixture receipt");
   fixtureDatabase(header[3]);
-  const ids = [...new Set(rows.map(row => {
+  const entries = rows.map(row => {
     const [kind,id,...extra]=row.split("\t");
-    if(extra.length || !["reaper","container"].includes(kind) || !ID.test(id)) throw Error("Malformed fixture receipt");
-    return id;
-  }))];
+    if(extra.length || !["reaper","container","network"].includes(kind) || !ID.test(id)) throw Error("Malformed fixture receipt");
+    return {kind,id};
+  });
+  const ids=entries.map(e=>e.id);
+  if(new Set(ids).size!==ids.length) throw Error("Duplicate resource identity in receipt");
   const deadline=Date.now()+55_000;
   do {
     const stillOwned=await docker(["ps","-a","--no-trunc","-q","--filter","label=campuseats.fixture-owner="+ownerId]);
-    const live=await Promise.all(ids.map(id=>docker(["ps","-a","--no-trunc","-q","--filter","id="+id])));
+    const live=await Promise.all(entries.map(({kind,id})=>kind==="network"
+      ?docker(["network","ls","--no-trunc","-q","--filter","id="+id])
+      :docker(["ps","-a","--no-trunc","-q","--filter","id="+id])));
+    if(header[3]==="redis_failure_test") {
+      const stillNamed=await docker(["network","ls","-q","--filter","name=^campuseats-"+ownerId+"$"]);
+      if(stillNamed) live.push(stillNamed);
+    }
     if(!stillOwned && live.every(x=>!x)){process.stdout.write("RETIRED\t"+ownerId+"\t"+ids.length+"\n");return;}
     await delay(1000);
   }while(Date.now()<deadline);
@@ -116,16 +143,25 @@ async function stopAll() {
   if (!stopping) stopping = (async () => {
     const failures = [];
     for (const c of [...owned].reverse()) {
+      try {
+        if(process.env.CAMPUSEATS_FIXTURE_DATABASE==="campus_test" && owned.length===2 && c===owned[1]){
+          const id=c.getId();
+          const state=await docker(["container","inspect","--format",'{{.Id}} {{index .Config.Labels "campuseats.fixture-owner"}} {{.State.Paused}}',id]);
+          if(state===id+" "+owner+" true") await setCommerceRedisPaused(owner,id,"unpause");
+          else if(state!==id+" "+owner+" false") throw Error("Cannot validate this Commerce Redis before shutdown");
+        }
+      } catch(e) { failures.push(e); }
       try { await c.stop({ timeout: 10_000, remove: true, removeVolumes: true }); }
       catch (e) { failures.push(e); }
     }
+    if(ownedNetwork){try {await ownedNetwork.stop();} catch(e){failures.push(e);}}
     if (failures.length) throw new AggregateError(failures, "Failed to release owned test fixtures");
   })();
   return stopping;
 }
-async function startOwned(builder, ref, waitMs=timeout) {
+async function startOwned(builder, ref, waitMs=timeout, service=undefined) {
   if (ending) throw Error("Maven parent ended before fixture startup");
-  const c = await builder.withLabels(labels).withStartupTimeout(waitMs).start();
+  const c = await builder.withLabels(service ? {...labels,"campuseats.fixture-service":service} : labels).withStartupTimeout(waitMs).start();
   if (ending) {
     await c.stop({ timeout: 10_000, remove: true, removeVolumes: true });
     throw Error("Maven parent ended before fixture startup finished");
@@ -188,15 +224,35 @@ async function main({ unhealthyRedis=false }={}) {
     const loopback=h=>["127.0.0.1","localhost","::1"].includes(h);
     const assigned=n=>Number.isInteger(n)&&n>0&&n<=65535;
     if(!loopback(host)||!assigned(port)||(redis&&(!loopback(rh)||!assigned(rp)))) throw Error("Expected isolated loopback and assigned ports");
-    process.stdout.write(["READY",host,port,rh??"-",rp??"-",mysql.getId(),redis?.getId()??"-",owner,db,topology].join("\t")+"\n");
+    const fields=["READY",host,port,rh??"-",rp??"-",mysql.getId(),redis?.getId()??"-",owner,db,topology];
+    if(topology === "redis-fault-network") {
+      ownedNetwork=await new Network({nextUuid:()=>"campuseats-"+owner}).start();
+      const nid=ownedNetwork.getId();
+      if(!ID.test(nid)) throw Error("No isolated network identity");
+      logOwned("network",nid);
+      const [n]=JSON.parse(await docker(["network","inspect",nid]));
+      if(n.Id!==nid || n.Name!=="campuseats-"+owner || n.Labels?.["org.testcontainers.session-id"]!==reaper.sessionId) throw Error("Network not bound to this test and reaper");
+      const startChannel=alias=>startOwned(new LocalGenericContainer("redis:7.4-alpine").withNetwork(ownedNetwork)
+        .withNetworkAliases(alias).withExposedPorts(6379).withCommand(["redis-server","--requirepass","redis-test-only"])
+        .withHealthCheck({test:["CMD-SHELL","REDISCLI_AUTH=redis-test-only redis-cli PING | grep -qx PONG"],interval:1000,timeout:3000,retries:40})
+        .withWaitStrategy(Wait.forHealthCheck()),"redis:7.4-alpine",timeout,alias);
+      const control=await startChannel("control"), cache=await startChannel("cache");
+      const proxy=await startOwned(new LocalGenericContainer(proxyRef).withNetwork(ownedNetwork).withExposedPorts(8474,8666,8667)
+        .withWaitStrategy(Wait.forHttp("/version",8474).forStatusCode(200)),proxyRef,timeout,"proxy");
+      const ph=proxy.getHost(), pp=[8474,8666,8667].map(n=>proxy.getMappedPort(n));
+      if(!loopback(ph)||!pp.every(assigned)||new Set(pp).size!==3) throw Error("Unusable local proxy ports");
+      fields.push(ph,...pp,control.getId(),cache.getId(),proxy.getId());
+    }
+    process.stdout.write(fields.join("\t")+"\n");
     await close;
   } finally { try { await stopAll(); } finally { process.stdin.pause(); process.stdin.destroy(); } }
 }
-module.exports = { localOnly, requireRuntime, receipt, fixtureDatabase, fixtureProfile, commerceRedisIdentity };
+module.exports = { localOnly, requireRuntime, receipt, fixtureDatabase, fixtureProfile, commerceRedisIdentity, linkedRedisIdentity };
 if (require.main === module) {
   const args=process.argv.slice(2);
   const action=async () => {
     requireRuntime(process.versions.node);
+    if(args.length===5 && args[0]==="--linked-redis") return linkedRedisCommand(args[1],args[2],args[3],args[4]);
     if(args.length===4 && args[0]==="--commerce-redis") return setCommerceRedisPaused(args[1],args[2],args[3]);
     if(args.length===2 && args[0]==="--verify-retired") return verifyRetired(args[1]);
     if(args.length===1 && args[0]==="--self-test-unhealthy-redis") return main({unhealthyRedis:true});

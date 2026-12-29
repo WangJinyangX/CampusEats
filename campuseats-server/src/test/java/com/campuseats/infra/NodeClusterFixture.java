@@ -18,6 +18,9 @@ public final class NodeClusterFixture implements BeforeAllCallback, AfterAllCall
   public static NodeClusterFixture mysqlOnly(String databaseName, boolean root) {
     return new NodeClusterFixture(databaseName, root ? "mysql-root" : "mysql");
   }
+  public static NodeClusterFixture redisFaultNetwork() {
+    return new NodeClusterFixture("redis_failure_test", "redis-fault-network");
+  }
   private NodeClusterFixture(String databaseName, String topology) {
     if (!databaseName.matches("[a-z][a-z0-9_]{0,47}")) {
       throw new IllegalArgumentException("Invalid synthetic fixture database name");
@@ -80,7 +83,8 @@ public final class NodeClusterFixture implements BeforeAllCallback, AfterAllCall
       }).get(260, TimeUnit.SECONDS);
       if (line == null || line.length() > 512) throw new IOException("Fixture ended without readiness receipt");
       var cells = line.split("\\t", -1);
-      if (cells.length != 10 || !cells[0].equals("READY") || !topology.equals(cells[9])
+      boolean fault = "redis-fault-network".equals(topology);
+      if (cells.length != (fault ? 17 : 10) || !cells[0].equals("READY") || !topology.equals(cells[9])
           || !ID.matcher(cells[5]).matches()) throw new IOException("Invalid fixture receipt");
       boolean dual = "mysql-redis".equals(topology);
       if (dual ? (!ID.matcher(cells[6]).matches() || cells[5].equals(cells[6]))
@@ -90,6 +94,18 @@ public final class NodeClusterFixture implements BeforeAllCallback, AfterAllCall
       for (int n : dual ? new int[]{1, 3} : new int[]{1}) {
         if (!java.util.Set.of("127.0.0.1", "localhost", "::1").contains(cells[n])) throw new IOException("Not a loopback fixture");
         int port=Integer.parseInt(cells[n+1]); if(port<1 || port>65535) throw new IOException("Invalid fixture port");
+      }
+      if (fault) {
+        if (!java.util.Set.of("127.0.0.1", "localhost", "::1").contains(cells[10])) throw new IOException("Proxy is not loopback");
+        var ports = new java.util.HashSet<Integer>();
+        for (int n : new int[]{11,12,13}) {
+          int value = Integer.parseInt(cells[n]);
+          if (value < 1 || value > 65535 || !ports.add(value)) throw new IOException("Invalid isolated proxy port");
+        }
+        var ids = new java.util.HashSet<String>();
+        for (int n : new int[]{5,14,15,16}) {
+          if (!ID.matcher(cells[n]).matches() || !ids.add(cells[n])) throw new IOException("Invalid isolated fault-test container");
+        }
       }
       if(!owner.equals(cells[7]) || !databaseName.equals(cells[8])) throw new IOException("Worker owner or database does not match this fixture");
       row=cells;
@@ -123,6 +139,43 @@ public final class NodeClusterFixture implements BeforeAllCallback, AfterAllCall
     retirementOutput.join(2000);
     if(retirement.exitValue()!=0) throw new IOException("Owned fixture resources did not retire",failure);
     if(failure!=null) throw failure;
+  }
+  private String[] faultReady() {
+    if (row == null || !"redis-fault-network".equals(topology)) throw new IllegalStateException("Isolated fault stack not ready");
+    return row;
+  }
+  public final LinkedProxy proxy = new LinkedProxy();
+  public final LinkedRedis control = new LinkedRedis("control",14);
+  public final LinkedRedis cache = new LinkedRedis("cache",15);
+  public final class LinkedProxy {
+    public String getHost() { return faultReady()[10]; }
+    public int getControlPort() { return getMappedPort(8474); }
+    public int getMappedPort(int target) {
+      int n = switch (target) {
+        case 8474 -> 11; case 8666 -> 12; case 8667 -> 13;
+        default -> throw new IllegalArgumentException("Unmapped isolated fault port");
+      };
+      return Integer.parseInt(faultReady()[n]);
+    }
+  }
+  public record RedisResult(int getExitCode, String getStdout, String getStderr) {}
+  public final class LinkedRedis {
+    private final String alias; private final int column;
+    private LinkedRedis(String name,int index) { alias=name; column=index; }
+    public RedisResult command(String verb) throws Exception {
+      if (!java.util.Set.of("DBSIZE","FLUSHDB").contains(verb)) throw new IllegalArgumentException("Unsupported fixture operation");
+      String cid=faultReady()[column];
+      var command = new ProcessBuilder(executable.toString(),script.toString(),"--linked-redis",owner,alias,cid,verb)
+          .directory(script.getParent().toFile()).start();
+      try {
+        if (!command.waitFor(40,TimeUnit.SECONDS)) throw new IOException("Timed out reading isolated test Redis");
+        String out = new String(command.getInputStream().readNBytes(256),StandardCharsets.UTF_8);
+        String err = new String(command.getErrorStream().readNBytes(1024),StandardCharsets.UTF_8);
+        return new RedisResult(command.exitValue(),out,err);
+      } finally {
+        if (command.isAlive()) { command.destroyForcibly(); command.waitFor(8,TimeUnit.SECONDS); }
+      }
+    }
   }
   public final class Endpoint {
     private final boolean database; Endpoint(boolean isDatabase){database=isDatabase;}

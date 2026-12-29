@@ -15,6 +15,7 @@
   "payments_test": "com.campuseats.payment.PaymentIntegrationTest",
   "platform_races": "com.campuseats.PlatformConcurrencyTest",
   "platform_test": "com.campuseats.PlatformIntegrationTest",
+  "redis_failure_test": "com.campuseats.infra.RedisFailureIntegrationTest",
   "refund_contract_test": "com.campuseats.payment.RefundCallbackContractTest",
   "staff_authorization_test": "com.campuseats.platform.StaffAuthorizationIntegrationTest",
   "staff_password_test": "com.campuseats.security.StaffPasswordIntegrationTest",

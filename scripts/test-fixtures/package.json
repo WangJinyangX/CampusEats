@@ -5,9 +5,8 @@
   },
   "version": "0.0.0",
   "devDependencies": {
-    "testcontainers": "12.2.4",
     "@testcontainers/mysql": "12.2.4",
-    "@testcontainers/toxiproxy": "12.2.4"
+    "testcontainers": "12.2.4"
   },
   "name": "campuseats-fixture-adapter-assessment"
 }
