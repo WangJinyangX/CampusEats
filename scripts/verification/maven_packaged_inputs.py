@@ -13,6 +13,7 @@ def bind_package(product, runtime_bom, resolver, modules):
     raw=runtime_bom.read_bytes();bom=json.loads(raw)
     app=bom["metadata"]["component"]
     if bom["bomFormat"]!="CycloneDX" or app["group"]!="com.campuseats" or app["name"]!="campuseats-server":raise ValueError("Unknown application runtime BOM")
+    if not modules or {m["version"] for m in modules.values()}!={app.get("version")}:raise ValueError("Application runtime BOM version differs from this reactor")
     byhash=defaultdict(list)
     for row,file in resolver:
         if row["path"].endswith(".jar"):byhash[row["sha256"]].append((row,file))

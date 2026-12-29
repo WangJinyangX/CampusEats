@@ -1,6 +1,5 @@
 from pathlib import Path
 from io import BytesIO
-import hashlib
 import json
 import sys
 from tempfile import TemporaryDirectory
@@ -33,10 +32,10 @@ class PackageConservation(unittest.TestCase):
             f=self.r/(p+".jar");f.write_bytes(data)
             self.rows.append(({"sha256":sha(data),"family":g+":"+n,"version":"1","path":p+".jar"},f))
             if p!="tools":components.append({"group":g,"name":n,"version":"1","hashes":[{"alg":"SHA-256","content":sha(data)}]})
-        self.bom.write_text(json.dumps({"bomFormat":"CycloneDX","metadata":{"component":{"group":"com.campuseats","name":"campuseats-server"}},"components":components}))
+        self.bom.write_text(json.dumps({"bomFormat":"CycloneDX","metadata":{"component":{"group":"com.campuseats","name":"campuseats-server","version":"1"}},"components":components}))
         idx=index if index is not None else '\n'.join(f'- "{n}"' for n in self.items)
         self.product.write_bytes(pack(list(self.items.items())+[("BOOT-INF/classpath.idx",idx.encode())]))
-    def check(self):return bind_package(self.product,self.bom,self.rows,{})
+    def check(self):return bind_package(self.product,self.bom,self.rows,{"fake-test-membership":{"module":"campuseats-api","version":"1"}})
     def test_real_rows_and_special_loader_only(self):
         res=self.check();self.assertEqual((len(res["ordinary"]),len(res["metadataOnlyStarters"]),len(res["packaged"])),(1,1,2))
         self.assertEqual(res["packagingOnly"]["loaderSha256"],sha(self.loader))
