@@ -1,5 +1,8 @@
 package com.campuseats.platform;
 
+import org.junit.jupiter.api.extension.RegisterExtension;
+import com.campuseats.infra.NodeClusterFixture;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.campuseats.business.OrderCommandService;
@@ -23,9 +26,6 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.*;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.junit.jupiter.*;
-import org.testcontainers.mysql.MySQLContainer;
 
 /** The configured stage deadline, legacy compatibility timer and operational SQL agree. */
 @SpringBootTest(
@@ -35,20 +35,13 @@ import org.testcontainers.mysql.MySQLContainer;
       "campus.demo-admin-password=TestAdmin!2026",
       "campus.tasks-enabled=false"
     })
-@Testcontainers
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class DeliveryDeadlineIntegrationTest {
-  @Container
-  static final MySQLContainer mysql =
-      new MySQLContainer("mysql:8.4")
-          .withDatabaseName("delivery_deadline_test")
-          .withUsername("test")
-          .withPassword("test")
-          .withCreateContainerCmdModifier(c -> c.getHostConfig().withMemory(768L * 1024 * 1024));
+  @RegisterExtension
+  static final NodeClusterFixture isolatedServices = new NodeClusterFixture("delivery_deadline_test");
+  static final NodeClusterFixture.Endpoint mysql = isolatedServices.mysql;
 
-  @Container
-  static final GenericContainer<?> redis =
-      new GenericContainer<>("redis:7.4-alpine").withExposedPorts(6379);
+  static final NodeClusterFixture.Endpoint redis = isolatedServices.redis;
 
   @DynamicPropertySource
   static void properties(DynamicPropertyRegistry r) {

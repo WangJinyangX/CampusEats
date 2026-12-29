@@ -1,5 +1,8 @@
 package com.campuseats;
 
+import org.junit.jupiter.api.extension.RegisterExtension;
+import com.campuseats.infra.NodeClusterFixture;
+
 import static com.campuseats.TestIds.requireId;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.doAnswer;
@@ -24,9 +27,6 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.*;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.junit.jupiter.*;
-import org.testcontainers.mysql.MySQLContainer;
 
 /** Controlled interleavings at the payment, dispatch and refund recovery boundaries. */
 @SpringBootTest(
@@ -36,20 +36,13 @@ import org.testcontainers.mysql.MySQLContainer;
       "campus.demo-admin-password=TestAdmin!2026",
       "campus.tasks-enabled=false"
     })
-@Testcontainers
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class PlatformConcurrencyTest {
-  @Container
-  static final MySQLContainer mysql =
-      new MySQLContainer("mysql:8.4")
-          .withDatabaseName("platform_races")
-          .withUsername("test")
-          .withPassword("test")
-          .withCreateContainerCmdModifier(c -> c.getHostConfig().withMemory(768L * 1024 * 1024));
+  @RegisterExtension
+  static final NodeClusterFixture isolatedServices = new NodeClusterFixture("platform_races");
+  static final NodeClusterFixture.Endpoint mysql = isolatedServices.mysql;
 
-  @Container
-  static final GenericContainer<?> redis =
-      new GenericContainer<>("redis:7.4-alpine").withExposedPorts(6379);
+  static final NodeClusterFixture.Endpoint redis = isolatedServices.redis;
 
   @DynamicPropertySource
   static void props(DynamicPropertyRegistry r) {

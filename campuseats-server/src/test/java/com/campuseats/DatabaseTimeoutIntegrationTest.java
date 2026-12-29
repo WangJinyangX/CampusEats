@@ -1,5 +1,8 @@
 package com.campuseats;
 
+import org.junit.jupiter.api.extension.RegisterExtension;
+import com.campuseats.infra.NodeClusterFixture;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.campuseats.infra.Db;
@@ -20,9 +23,6 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.junit.jupiter.*;
-import org.testcontainers.mysql.MySQLContainer;
 
 @SpringBootTest(
     properties = {
@@ -31,20 +31,13 @@ import org.testcontainers.mysql.MySQLContainer;
       "campus.demo-admin-password=TestAdmin!2026",
       "campus.tasks-enabled=false"
     })
-@Testcontainers
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class DatabaseTimeoutIntegrationTest {
-  @Container
-  static final MySQLContainer mysql =
-      new MySQLContainer("mysql:8.4")
-          .withDatabaseName("timeout_test")
-          .withUsername("test")
-          .withPassword("test")
-          .withCreateContainerCmdModifier(c -> c.getHostConfig().withMemory(768L * 1024 * 1024));
+  @RegisterExtension
+  static final NodeClusterFixture isolatedServices = new NodeClusterFixture("timeout_test");
+  static final NodeClusterFixture.Endpoint mysql = isolatedServices.mysql;
 
-  @Container
-  static final GenericContainer<?> redis =
-      new GenericContainer<>("redis:7.4-alpine").withExposedPorts(6379);
+  static final NodeClusterFixture.Endpoint redis = isolatedServices.redis;
 
   @DynamicPropertySource
   static void properties(DynamicPropertyRegistry r) {

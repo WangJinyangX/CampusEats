@@ -8,7 +8,18 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.extension.*;
 
 /** Reversible trial. The original test methods run unchanged against real loopback services. */
-final class NodeClusterFixture implements BeforeAllCallback, AfterAllCallback {
+public final class NodeClusterFixture implements BeforeAllCallback, AfterAllCallback {
+  private final String databaseName;
+
+  public NodeClusterFixture() { this("cluster_test"); }
+
+  public NodeClusterFixture(String databaseName) {
+    if (!databaseName.matches("[a-z][a-z0-9_]{0,47}")) {
+      throw new IllegalArgumentException("Invalid synthetic fixture database name");
+    }
+    this.databaseName = databaseName;
+  }
+
   private Process worker;
   private Path script;
   private Path executable;
@@ -39,8 +50,8 @@ final class NodeClusterFixture implements BeforeAllCallback, AfterAllCallback {
   }
   private final String owner = java.util.UUID.randomUUID().toString();
   private volatile String[] row;
-  final Endpoint mysql = new Endpoint(true);
-  final Endpoint redis = new Endpoint(false);
+  public final Endpoint mysql = new Endpoint(true);
+  public final Endpoint redis = new Endpoint(false);
   private static final Pattern ID = Pattern.compile("[0-9a-f]{64}");
 
   @Override public void beforeAll(ExtensionContext context) throws Exception {
@@ -52,6 +63,7 @@ final class NodeClusterFixture implements BeforeAllCallback, AfterAllCallback {
     executable = runtime(System.getenv("CAMPUSEATS_FIXTURE_NODE"));
     var process = new ProcessBuilder(executable.toString(), script.toString()).directory(script.getParent().toFile());
     process.environment().put("CAMPUSEATS_FIXTURE_OWNER",owner);
+    process.environment().put("CAMPUSEATS_FIXTURE_DATABASE", databaseName);
     worker = process.start();
     relay(worker.getErrorStream());
     try {
@@ -61,13 +73,13 @@ final class NodeClusterFixture implements BeforeAllCallback, AfterAllCallback {
       }).get(260, TimeUnit.SECONDS);
       if (line == null || line.length() > 512) throw new IOException("Fixture ended without readiness receipt");
       var cells = line.split("\\t", -1);
-      if (cells.length != 8 || !cells[0].equals("READY") || !ID.matcher(cells[5]).matches()
+      if (cells.length != 9 || !cells[0].equals("READY") || !ID.matcher(cells[5]).matches()
           || !ID.matcher(cells[6]).matches() || cells[5].equals(cells[6])) throw new IOException("Invalid fixture receipt");
       for (int n : new int[]{1, 3}) {
         if (!java.util.Set.of("127.0.0.1", "localhost", "::1").contains(cells[n])) throw new IOException("Not a loopback fixture");
         int port=Integer.parseInt(cells[n+1]); if(port<1 || port>65535) throw new IOException("Invalid fixture port");
       }
-      if(!owner.equals(cells[7])) throw new IOException("Worker owner does not match this fixture");
+      if(!owner.equals(cells[7]) || !databaseName.equals(cells[8])) throw new IOException("Worker owner or database does not match this fixture");
       row=cells;
     } catch (Exception error) {
       try { closeWorker(); } catch(Exception cleanup) { error.addSuppressed(cleanup); }
@@ -100,12 +112,12 @@ final class NodeClusterFixture implements BeforeAllCallback, AfterAllCallback {
     if(retirement.exitValue()!=0) throw new IOException("Owned fixture resources did not retire",failure);
     if(failure!=null) throw failure;
   }
-  final class Endpoint {
+  public final class Endpoint {
     private final boolean database; Endpoint(boolean isDatabase){database=isDatabase;}
     private String[] ready(){if(row==null)throw new IllegalStateException("Fixture not ready");return row;}
-    String getHost(){return ready()[database?1:3];}
-    int getMappedPort(int internal){if(internal!=(database?3306:6379))throw new IllegalArgumentException("Unexpected fixture port");return Integer.parseInt(ready()[database?2:4]);}
-    String getJdbcUrl() {
+    public String getHost(){return ready()[database?1:3];}
+    public int getMappedPort(int internal){if(internal!=(database?3306:6379))throw new IllegalArgumentException("Unexpected fixture port");return Integer.parseInt(ready()[database?2:4]);}
+    public String getJdbcUrl() {
       if (!database) {
         throw new IllegalStateException("Not MySQL");
       }
@@ -114,8 +126,8 @@ final class NodeClusterFixture implements BeforeAllCallback, AfterAllCallback {
         host = "[" + host + "]";
       }
       return "jdbc:mysql://" + host + ":" + getMappedPort(3306)
-          + "/cluster_test?useSSL=false&allowPublicKeyRetrieval=true";
+          + "/" + databaseName + "?useSSL=false&allowPublicKeyRetrieval=true";
     }
-    String getUsername(){return "test";} String getPassword(){return "test";}
+    public String getUsername(){return "test";} public String getPassword(){return "test";}
   }
 }

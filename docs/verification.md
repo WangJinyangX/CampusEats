@@ -67,3 +67,5 @@ CI 的镜像报告覆盖 Server、Web、MySQL、Redis 最终镜像中识别出�
 
 
 本地测试也要将 `CAMPUSEATS_FIXTURE_NODE` 指向已校验的 Node 24.24.0 可执行文件的绝对路径（不是目录，不通过 PATH 查找）。例如在已选定该官方版本的 PowerShell 下执行 `$env:CAMPUSEATS_FIXTURE_NODE = node -p process.execPath`，或在 Bash 下执行 `export CAMPUSEATS_FIXTURE_NODE="$(node -p process.execPath)"`。JUnit 同一夹具的启动和退役共用这一个已解析路径。
+
+迁移到同一适配器的普通 Spring 双服务测试保留各自原有的数据库名、合成身份、MySQL 内存限制及 Redis 接口，并为每个测试类各建一套独立资源。每类沿用原业务断言，CI 按原测试类清单核对收集数，并按数据库/测试类核对每套容器与辅助进程的退役回执。不同拓扑（如代理、故障注入、仅数据库）不以普通双服务测试代验。

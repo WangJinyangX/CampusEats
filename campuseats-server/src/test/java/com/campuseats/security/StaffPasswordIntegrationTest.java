@@ -1,5 +1,8 @@
 package com.campuseats.security;
 
+import org.junit.jupiter.api.extension.RegisterExtension;
+import com.campuseats.infra.NodeClusterFixture;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.campuseats.api.Commands;
@@ -11,9 +14,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.*;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.junit.jupiter.*;
-import org.testcontainers.mysql.MySQLContainer;
 
 /** Employee password rotation boundaries, backed only by disposable test databases. */
 @SpringBootTest(
@@ -23,20 +23,13 @@ import org.testcontainers.mysql.MySQLContainer;
       "campus.demo-admin-password=TestAdmin!2026",
       "campus.tasks-enabled=false"
     })
-@Testcontainers
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class StaffPasswordIntegrationTest {
-  @Container
-  static final MySQLContainer mysql =
-      new MySQLContainer("mysql:8.4")
-          .withDatabaseName("staff_password_test")
-          .withUsername("test")
-          .withPassword("test")
-          .withCreateContainerCmdModifier(c -> c.getHostConfig().withMemory(768L * 1024 * 1024));
+  @RegisterExtension
+  static final NodeClusterFixture isolatedServices = new NodeClusterFixture("staff_password_test");
+  static final NodeClusterFixture.Endpoint mysql = isolatedServices.mysql;
 
-  @Container
-  static final GenericContainer<?> redis =
-      new GenericContainer<>("redis:7.4-alpine").withExposedPorts(6379);
+  static final NodeClusterFixture.Endpoint redis = isolatedServices.redis;
 
   @DynamicPropertySource
   static void properties(DynamicPropertyRegistry r) {

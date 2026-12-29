@@ -10,6 +10,10 @@ const EXPECTED_NODE = "24.24.0";
 const OWNER = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const ID = /^[0-9a-f]{64}$/;
 const receiptDir = path.resolve(__dirname, "../../campuseats-server/target/fixture-owners");
+function fixtureDatabase(value) {
+  if (typeof value !== "string" || !/^[a-z][a-z0-9_]{0,47}$/.test(value)) throw Error("Invalid synthetic fixture database name");
+  return value;
+}
 function requireRuntime(actual) {
   if(actual !== EXPECTED_NODE) throw Error("Use the project's pinned Node "+EXPECTED_NODE);
 }
@@ -40,7 +44,9 @@ function logOwned(kind,id) {
 // the same Docker CLI while alive. It never removes or stops another resource.
 async function verifyRetired(ownerId) {
   const file=receipt(ownerId), rows=fs.readFileSync(file,"utf8").trim().split(/\r?\n/);
-  if(rows.shift()!==["owner",ownerId,EXPECTED_NODE].join("\t")) throw Error("Unbound fixture receipt");
+  const header=rows.shift().split("\t");
+  if(header.length!==4 || header[0]!=="owner" || header[1]!==ownerId || header[2]!==EXPECTED_NODE) throw Error("Unbound fixture receipt");
+  fixtureDatabase(header[3]);
   const ids = [...new Set(rows.map(row => {
     const [kind,id,...extra]=row.split("\t");
     if(extra.length || !["reaper","container"].includes(kind) || !ID.test(id)) throw Error("Malformed fixture receipt");
@@ -110,9 +116,10 @@ async function main({ unhealthyRedis=false }={}) {
   requireRuntime(process.versions.node);
   if ((process.env.TESTCONTAINERS_RYUK_DISABLED || "").toLowerCase() === "true") throw Error("Resource reaper must remain enabled");
   if (process.env.RYUK_CONTAINER_IMAGE && process.env.RYUK_CONTAINER_IMAGE !== "testcontainers/ryuk:0.14.0") throw Error("Unexpected helper reference");
+  const db=fixtureDatabase(process.env.CAMPUSEATS_FIXTURE_DATABASE ?? "cluster_test");
   const record=receipt(owner);
   fs.mkdirSync(receiptDir,{recursive:true});
-  fs.writeFileSync(record,["owner",owner,EXPECTED_NODE].join("\t")+"\n",{flag:"wx",mode:0o600});
+  fs.writeFileSync(record,["owner",owner,EXPECTED_NODE,db].join("\t")+"\n",{flag:"wx",mode:0o600});
   let finish;
   const close = new Promise(resolve => { finish = resolve; });
   const requestClose = () => { ending = true; finish(); };
@@ -136,7 +143,7 @@ async function main({ unhealthyRedis=false }={}) {
     logOwned("reaper",reaper.containerId);
     process.stderr.write(`Container testcontainers/ryuk:0.14.0 is starting: ${reaper.containerId}\n`);
     const mysql = await startOwned(new LocalMySqlContainer("mysql:8.4")
-      .withDatabase("cluster_test").withUsername("test").withUserPassword("test")
+      .withDatabase(db).withUsername("test").withUserPassword("test")
       .withRootPassword("test").withResourcesQuota({ memory: 0.75 })
       .withHealthCheck({ test: ["CMD-SHELL", 'MYSQL_PWD="$MYSQL_PASSWORD" mysql --protocol=tcp -h127.0.0.1 -u"$MYSQL_USER" "$MYSQL_DATABASE" --batch --skip-column-names -e "SELECT 1" | grep -qx 1'], interval: 1000, timeout: 3000, retries: 90 })
       .withWaitStrategy(Wait.forHealthCheck()),"mysql:8.4");
@@ -146,11 +153,11 @@ async function main({ unhealthyRedis=false }={}) {
     const hosts = [mysql.getHost(),redis.getHost()];
     const ports = [mysql.getPort(), redis.getMappedPort(6379)];
     if (!hosts.every(h => /^(?:127\.0\.0\.1|localhost|::1)$/.test(h)) || !ports.every(n=>Number.isInteger(n)&&n>0&&n<=65535)) throw Error("Expected isolated loopback and assigned ports");
-    process.stdout.write(["READY",hosts[0],ports[0],hosts[1],ports[1],mysql.getId(),redis.getId(),owner].join("\t")+"\n");
+    process.stdout.write(["READY",hosts[0],ports[0],hosts[1],ports[1],mysql.getId(),redis.getId(),owner,db].join("\t")+"\n");
     await close;
   } finally { try { await stopAll(); } finally { process.stdin.pause(); process.stdin.destroy(); } }
 }
-module.exports = { localOnly, requireRuntime, receipt };
+module.exports = { localOnly, requireRuntime, receipt, fixtureDatabase };
 if (require.main === module) {
   const args=process.argv.slice(2);
   const action=async () => {

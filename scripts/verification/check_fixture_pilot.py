@@ -64,12 +64,16 @@ def main():
         if set(fault_owners.values()) != {("cancel", 1), ("unhealthy", 2)}:
             raise ValueError("Incomplete lifecycle exercises")
     work = root / "campuseats-server/target/fixture-owners"
+    contracts = json.loads((root / "scripts/verification/fixture-normal-suites.json").read_bytes())
+    databases = []
+    if not contracts or set(contracts.values()) - set(baseline["counts"]):
+        raise ValueError("An owned adapter suite is not tied to the original business coverage")
     counts = []
     for file in sorted(work.glob("*.tsv")):
         if a.mode == "faults" and file.stem not in fault_owners:
             continue
         rows = [x.split("\t") for x in file.read_text().splitlines()]
-        if not rows or rows[0] != ["owner", file.stem, "24.24.0"]:
+        if not rows or len(rows[0]) != 4 or rows[0][:3] != ["owner", file.stem, "24.24.0"] or rows[0][3] not in contracts:
             raise ValueError("Missing fixture ownership")
         types = Counter(x[0] for x in rows[1:])
         ids = [x[1] for x in rows[1:] if len(x) == 2 and re.fullmatch(r"[a-f0-9]{64}", x[1])]
@@ -80,12 +84,15 @@ def main():
                        check=True, timeout=75)
         if a.mode == "faults" and fault_owners[file.stem][1] != types["container"]:
             raise ValueError("Ownership does not match the independently observed lifecycle")
+        databases.append(rows[0][3])
         counts.append(types["container"])
-    expected = [2] if a.mode == "normal" else [1, 2]
+    if (a.mode == "normal" and sorted(databases) != sorted(contracts)) or (a.mode == "faults" and databases != ["cluster_test"] * 2):
+        raise ValueError("Fixture ownership does not match the expected per-class databases")
+    expected = [2] * len(contracts) if a.mode == "normal" else [1, 2]
     if sorted(counts) != expected:
         raise ValueError("Missing expected independently retired fixture sessions")
     outcome.update({"mode": a.mode, "source": os.environ["GITHUB_SHA"], "run": os.environ["GITHUB_RUN_ID"],
-                    "attempt": os.environ["GITHUB_RUN_ATTEMPT"], "ownedCounts": sorted(counts),
+                    "attempt": os.environ["GITHUB_RUN_ATTEMPT"], "ownedCounts": sorted(counts), "originalDatabases": sorted(databases),
                     "daemonSha256": hashlib.sha256(d.encode()).hexdigest()})
     with a.output.open("x", encoding="utf-8") as f:
         json.dump(outcome, f, sort_keys=True)
