@@ -11,6 +11,13 @@ import org.junit.jupiter.api.extension.*;
 final class NodeClusterFixture implements BeforeAllCallback, AfterAllCallback {
   private Process worker;
   private Path script;
+  private static Thread relay(InputStream stream) {
+    return Thread.ofVirtual().start(() -> {
+      try (var reader=new BufferedReader(new InputStreamReader(stream,StandardCharsets.UTF_8))) {
+        for(String line; (line=reader.readLine())!=null;) System.out.println("[isolated-fixture] "+line);
+      } catch(IOException ex) { System.err.println("Could not finish isolated fixture diagnostics"); }
+    });
+  }
   private final String owner = java.util.UUID.randomUUID().toString();
   private volatile String[] row;
   final Endpoint mysql = new Endpoint(true);
@@ -23,10 +30,10 @@ final class NodeClusterFixture implements BeforeAllCallback, AfterAllCallback {
     if (!Files.isRegularFile(repo.resolve("campuseats-server/pom.xml"))) throw new IOException("Unknown reactor root");
     script = repo.resolve("scripts/test-fixtures/cluster-worker.cjs");
     if (!Files.isRegularFile(script)) throw new IOException("Missing checked-in Node fixture entry point");
-    var process = new ProcessBuilder("node", script.toString()).directory(script.getParent().toFile())
-        .redirectError(ProcessBuilder.Redirect.INHERIT);
+    var process = new ProcessBuilder("node", script.toString()).directory(script.getParent().toFile());
     process.environment().put("CAMPUSEATS_FIXTURE_OWNER",owner);
     worker = process.start();
+    relay(worker.getErrorStream());
     try {
       var reader = new BufferedReader(new InputStreamReader(worker.getInputStream(), StandardCharsets.UTF_8));
       String line = CompletableFuture.supplyAsync(() -> {
@@ -63,11 +70,13 @@ final class NodeClusterFixture implements BeforeAllCallback, AfterAllCallback {
     if(p.exitValue()!=0 && failure==null) failure=new IOException("Fixture worker exited with status "+p.exitValue());
     // A clean process exit alone cannot establish removal of an unhealthy or partially started container.
     var retirement=new ProcessBuilder("node",script.toString(),"--verify-retired",owner)
-        .directory(script.getParent().toFile()).inheritIO().start();
+        .directory(script.getParent().toFile()).redirectErrorStream(true).start();
+    var retirementOutput=relay(retirement.getInputStream());
     if(!retirement.waitFor(75,TimeUnit.SECONDS)) {
       retirement.destroyForcibly();retirement.waitFor(8,TimeUnit.SECONDS);
       throw new IOException("Fixture retirement audit timed out",failure);
     }
+    retirementOutput.join(2000);
     if(retirement.exitValue()!=0) throw new IOException("Owned fixture resources did not retire",failure);
     if(failure!=null) throw failure;
   }
