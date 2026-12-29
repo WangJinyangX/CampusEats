@@ -14,7 +14,7 @@ import tarfile
 from tempfile import TemporaryDirectory
 from io import BytesIO
 
-COLLECT=("resolved","stages")
+COLLECT=("resolved","stages","final")
 MAX_FILES=10000
 MAX_BYTES=5*1024**3
 RECIPIENT="47d4aff44f4179d3e0dd74296cb949b7e0ce4a4d04d09c40e74e44909ab19b04"
@@ -43,7 +43,7 @@ def manifest(root,source,run,attempt,state):
         for path in sorted(directory.rglob("*")):
             if path.is_symlink():raise ValueError("Unsafe evidence link")
             if path.is_dir():continue
-            if not path.is_file() or path.suffix not in (".json",".log",".txt"):raise ValueError("Unexpected original type")
+            if not path.is_file() or (path.suffix not in (".json",".log",".txt") and not (scope=="final" and path.name=="server-runtime-manifest.sha256")):raise ValueError("Unexpected original type")
             name=safe_name(path.relative_to(root).as_posix())
             records[name]={"sha256":digest(path),"bytes":path.stat().st_size}
     if len(records)>MAX_FILES or sum(v["bytes"] for v in records.values())>MAX_BYTES:raise ValueError("Evidence bound exceeded")
@@ -122,7 +122,7 @@ def verify(args):
                         if any(doc.get(k)!=v for k,v in want.items() if k!="recipientSha256") or doc["state"]!=receipt["state"]:raise ValueError("Unbound manifest")
                     else:
                         row=doc["files"].get(item.name,{})
-                        if not item.name.startswith(("resolved/","stages/")) or row.get("bytes")!=item.size or row.get("sha256")!=hashlib.file_digest(stream,"sha256").hexdigest():
+                        if not item.name.startswith(tuple(k+"/" for k in COLLECT)) or row.get("bytes")!=item.size or row.get("sha256")!=hashlib.file_digest(stream,"sha256").hexdigest():
                             raise ValueError("Original evidence does not match")
             if doc is None or set(doc["files"])|{"manifest.json"}!=seen or len(doc["files"])!=receipt["files"]:raise ValueError("Missing originals")
     print(f"Verified {receipt['files']} sealed originals, workflow state={receipt['state']}; independent acceptance still required.")

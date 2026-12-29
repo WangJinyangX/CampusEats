@@ -123,6 +123,19 @@ Write-OperationsJson -Path $path -Value $manifest
 if (@((Read-VerifiedReleaseBundle -Directory $fixture -ExpectedSourceSha $sha -ExpectedRunId $run -ExpectedManifestSha256 (Get-FileHash $path).Hash).images).Count -ne 4) {
   throw 'Version 4 did not verify Redis.'
 }
+# Version 5 keeps historical readers unchanged but strictly allowlists the complete
+# artifact file set and binds its public receipt to the successful original run.
+$manifest.schemaVersion = 5
+[IO.File]::WriteAllText((Join-Path $fixture 'runtime-sources.tar.gz'),'synthetic-covered-source')
+Write-OperationsJson -Path (Join-Path $fixture 'security/evidence.json') -Value @{format='campuseats-public-evidence-v1';source=$sha;run=$run;attempt=1;state='success'}
+$manifest.files = @(Get-ChildItem -LiteralPath $fixture -File -Recurse | Where-Object Name -CNE 'release-manifest.json' | ForEach-Object { @{path = [IO.Path]::GetRelativePath($fixture, $_.FullName).Replace('\', '/'); bytes = $_.Length; sha256 = (Get-FileHash -LiteralPath $_.FullName).Hash } })
+Write-OperationsJson -Path $path -Value $manifest
+[void](Read-VerifiedReleaseBundle -Directory $fixture -ExpectedSourceSha $sha -ExpectedRunId $run -ExpectedManifestSha256 (Get-FileHash $path).Hash)
+[IO.File]::WriteAllText((Join-Path $fixture 'security/unreviewed-original.log'),'synthetic-private-sentinel')
+$refused=$false
+try { [void](Read-VerifiedReleaseBundle -Directory $fixture -ExpectedSourceSha $sha -ExpectedRunId $run -ExpectedManifestSha256 (Get-FileHash $path).Hash) }
+catch { if($_.Exception.Message -notlike 'Unlisted on-disk release artifact member*'){throw}; $refused=$true }
+if(!$refused){throw 'Version 5 accepted an unlisted plaintext original.'}
 $images[1].configDigest = 'sha256:' + ('f' * 64)
 Write-OperationsJson -Path $path -Value $manifest
 $rejected = $false
@@ -143,7 +156,7 @@ $rejected = $false
 try { Assert-MySqlPatchSourceIdentity -Archive $sourceArchive -ExpectedImageId ('sha256:' + ('b' * 64)) }
 catch { $rejected = $true }
 if (!$rejected) { throw 'Substituted MySQL patch sources were accepted.' }
-Write-Host 'Release bundle: V1-V4 source/run, two/three/four-image graphs, dependency identity, patch source identity and archive hashes fail closed; no Docker writes were used.'
+Write-Host 'Release bundle: V1-V5 source/run, public allowlist, two/three/four-image graphs, dependency identity, patch source identity and archive hashes fail closed; no Docker writes were used.'
 } finally {
   Move-ProjectFileToRecycleBin -Path $fixture
 }

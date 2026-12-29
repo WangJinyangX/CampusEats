@@ -26,7 +26,7 @@ $dbHashes = @{}
 function Invoke-InputScan([string]$Name, [string]$Kind, [array]$Source, [hashtable]$Identity, [string]$ExpectedClass='os-pkgs') {
   $report = Join-Path $out "$Name.json"
   $log = Join-Path $out "$Name.log"
-  $entry = [ordered]@{name=$Name; sourceRevision=$Revision; scanner='Trivy 0.76.0'; identity=$Identity;
+  $entry = [ordered]@{name=$Name; sourceRevision=$Revision; run=$env:GITHUB_RUN_ID; attempt=$env:GITHUB_RUN_ATTEMPT; scanner='Trivy 0.76.0'; identity=$Identity;
     started=[DateTimeOffset]::UtcNow.ToString('o'); finished=$null; status='incomplete'; reason=$null}
   try {
     & $scanner $Kind --cache-dir $cache --timeout 12m --no-progress --scanners vuln,license --pkg-types os,library --list-all-pkgs --format json --output $report @Source *> $log
