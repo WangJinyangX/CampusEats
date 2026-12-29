@@ -57,3 +57,10 @@ CI 的镜像报告覆盖 Server、Web、MySQL、Redis 最终镜像中识别出�
 | 任务积压、业务约束、OOM、异常重启检查 | 通过              |
 
 资源条件为 Windows / Docker Desktop / WSL2 共享开发主机，MySQL 内存上限 2 GiB、memory+swap 上限 4 GiB、InnoDB 缓冲池 512 MiB；Java 768 MiB、Redis 160 MiB、Web 128 MiB。结果对应本机合成数据与模拟资金场景。前两轮未达标。原始本机报告已退役，上表保留最终场景结果与适用条件。
+
+
+### Node 测试夹具：单类替代验证
+
+`ClusterCoordinationIntegrationTest` 保留原来的八个业务测试，只替换 MySQL、Redis 的隔离启动方式。托管验证使用 Node 24.24.0 和 `scripts/test-fixtures/package-lock.json`；既有 Maven 测试仍整套运行。验收分别核对原有各测试类的收集数量、八个具体方法，以及正常退出、启动中取消和健康检查失败后的容器与 Ryuk 是否都已退出。负向演练只在临时测试环境运行，不使用日常环境。
+
+该试点不表示其他测试类已迁移，也不代表可以发布。测试夹具依赖、实际执行的 npm 工具自身及其他构建输入分别保留完整审计结果。任一适用告警或缺失证据都会阻断交付；公开产物只提供限定字段，原始报告延用受控交付流程。

@@ -14,18 +14,32 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
+def public_coords(components, ecosystem):
+    if ecosystem == "Maven":
+        coords = sorted({(c["group"] + ":" + c["name"], c["version"]) for c in components})
+        valid = r"[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+"
+    elif ecosystem == "npm":
+        coords = sorted({(c["name"], c["version"]) for c in components})
+        valid = r"(?:@[a-z0-9_.-]+/)?[a-z0-9_.-]+"
+    else:
+        raise ValueError("Unsupported public advisory ecosystem")
+    if not coords or any(name.startswith(("com.campuseats:", "campuseats-", "@campuseats/"))
+                         or not re.fullmatch(valid, name) or not re.fullmatch(r"[A-Za-z0-9_.+-]+", version)
+                         for name, version in coords):
+        raise ValueError("Require an explicitly resolved external package inventory")
+    return coords
+
+
 def main():
-    cli = argparse.ArgumentParser(description="Audit only resolved public Maven package/version coordinates; never upload a project file.")
+    cli = argparse.ArgumentParser(description="Audit only resolved public package/version coordinates; never upload a project file.")
     cli.add_argument("bom", type=Path)
     cli.add_argument("out", type=Path)
+    cli.add_argument("--ecosystem", choices=("Maven", "npm"), default="Maven")
     cfg = cli.parse_args()
     raw = cfg.bom.read_bytes()
     doc = json.loads(raw)
     components = doc["components"]
-    coords = sorted({(c["group"] + ":" + c["name"], c["version"]) for c in components})
-    if not coords or any(c[0].startswith("com.campuseats:") or not re.fullmatch(r"[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+", c[0])
-                         or not re.fullmatch(r"[A-Za-z0-9_.+-]+", c[1]) for c in coords):
-        raise ValueError("Require an explicitly resolved external Maven inventory")
+    coords = public_coords(components, cfg.ecosystem)
     cfg.out.mkdir(exist_ok=False)
     findings = {}
     opener = build_opener(NoRedirect())
@@ -38,7 +52,7 @@ def main():
                 raise RuntimeError("Unbounded pagination; incomplete")
             batch = []
             for (name, version), token in pending:
-                q = {"package": {"ecosystem": "Maven", "name": name}, "version": version}
+                q = {"package": {"ecosystem": cfg.ecosystem, "name": name}, "version": version}
                 if token:
                     q["page_token"] = token
                 batch.append(q)
@@ -77,11 +91,11 @@ def main():
     if set(findings) != set(coords):
         raise RuntimeError("Not all coordinates completed")
     rows = [{"package": name, "version": v, "advisories": advisories} for (name, v), advisories in sorted(findings.items()) if advisories]
-    report = {"source": "OSV querybatch", "revision": doc["metadata"]["component"]["version"],
+    report = {"source": "OSV querybatch", "ecosystem": cfg.ecosystem, "revision": doc["metadata"]["component"]["version"],
               "timeUtc": datetime.now(timezone.utc).isoformat(), "bomSha256": hashlib.sha256(raw).hexdigest(),
               "coordinatesChecked": len(coords), "advisoryPackagePairs": sum(len(r["advisories"]) for r in rows), "affected": rows}
     (cfg.out / "result.json").write_text(json.dumps(report, sort_keys=True, indent=2) + "\n", "utf-8")
-    print(f"{len(coords)} complete Maven coordinates; {len(rows)} affected package versions; {report['advisoryPackagePairs']} package/advisory pairs.")
+    print(f"{len(coords)} complete {cfg.ecosystem} coordinates; {len(rows)} affected package versions; {report['advisoryPackagePairs']} package/advisory pairs.")
     return 1 if rows else 0
 
 

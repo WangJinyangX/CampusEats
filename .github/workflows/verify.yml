@@ -105,6 +105,19 @@ jobs:
           $homePath = Join-Path $dest 'apache-maven-3.10.3'
           (Join-Path $homePath 'bin') >> $env:GITHUB_PATH
           "CAMPUSEATS_MAVEN_HOME=$homePath" >> $env:GITHUB_ENV
+      - name: Install the locked Node test adapter on the ephemeral runner
+        id: fixture_install
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node -p process.versions.node)" = "24.24.0"
+          mkdir -p .local/security/resolved
+          docker info --format '{{.ID}}' > "$RUNNER_TEMP/campuseats-fixture-daemon"
+          test -s "$RUNNER_TEMP/campuseats-fixture-daemon"
+          npm ci --prefix scripts/test-fixtures --include=dev --include=optional --registry=https://registry.npmjs.org
+          node --test scripts/test-fixtures/cluster-worker.test.cjs
+          python3 -B -m unittest discover -s scripts/tests -p test_fixture_pilot_receipts.py
+          python3 -B scripts/verification/npm_launcher_inventory.py "$(command -v npm)" .local/security/resolved/npm-launcher.cdx.json "$GITHUB_SHA"
       - name: Run the real clean/verify lifecycle with a dedicated previously empty resolver
         shell: bash
         run: |
@@ -112,6 +125,24 @@ jobs:
           test ! -e .local/ci-build-inputs
           mkdir -p .local/ci-build-inputs .local/security/resolved
           mvn -B -ntp --show-version "-Dmaven.repo.local=$PWD/.local/ci-build-inputs/repository" clean verify 2>&1 | python3 -u scripts/verification/fixture_identity.py .local/security/resolved/actual-fixture-identities.json | tee .local/security/resolved/real-maven-verify.log
+      - name: Prove unchanged business coverage and normal fixture retirement
+        if: ${{ !cancelled() && steps.fixture_install.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          output=.local/security/resolved
+          python3 -B scripts/verification/check_fixture_pilot.py normal "$RUNNER_TEMP/campuseats-fixture-daemon" "$output/fixture-pilot-normal.json"
+      - name: Exercise isolated cancellation and failed health without depending on the positive suite result
+        if: ${{ !cancelled() && steps.fixture_install.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          output=.local/security/resolved
+          test "$(docker info --format '{{.ID}}')" = "$(cat "$RUNNER_TEMP/campuseats-fixture-daemon")"
+          occupants="$(docker ps -aq --filter label=campuseats.test-suite=cluster-coordination)"
+          test -z "$occupants"
+          node scripts/test-fixtures/prove-fault-retirement.cjs | tee "$output/fixture-pilot-faults.log"
+          python3 -B scripts/verification/check_fixture_pilot.py faults "$RUNNER_TEMP/campuseats-fixture-daemon" "$output/fixture-pilot-faults.json"
       - name: Verify stable runtime artifact names
         run: test -s campuseats-server/target/campuseats-server.jar && test -s campuseats-server/target/bom.json
       - name: Verify shared cursor lifecycle
@@ -274,6 +305,19 @@ jobs:
         run: |
           python3 scripts/collect-image-sources.py --tested-revision $env:GITHUB_SHA --mysql-patches --output .local/security/mysql-patch-sources
           if($LASTEXITCODE -ne 0){throw 'MySQL patch source verification failed.'}
+      - name: Audit physical npm launcher and newly executed test adapter (all severities)
+        if: ${{ !cancelled() && steps.fixture_install.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          out=.local/security/resolved
+          npm sbom --prefix scripts/test-fixtures --sbom-format=cyclonedx --include=dev --include=optional > "$out/test-adapter.cdx.json"
+          node -e 'const s=JSON.parse(require("node:fs").readFileSync(process.argv[1]));if(s.bomFormat!=="CycloneDX"||!s.components.some(x=>x.name==="testcontainers"&&x.version==="12.2.4"))process.exit(1)' "$out/test-adapter.cdx.json"
+          gate=0
+          npm audit --prefix scripts/test-fixtures --include=dev --include=optional --registry=https://registry.npmjs.org --audit-level=info --json > "$out/test-adapter-npm-audit.json" || gate=1
+          node -e 'const d=JSON.parse(require("node:fs").readFileSync(process.argv[1]));if(d.error||d.metadata?.vulnerabilities?.total!==0)process.exit(1)' "$out/test-adapter-npm-audit.json" || gate=1
+          python3 -B scripts/verification/audit_maven_advisories.py --ecosystem npm "$out/npm-launcher.cdx.json" "$out/npm-launcher-advisories" || gate=1
+          exit "$gate"
       - name: Collect matching application runtime sources and notices
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         env:
