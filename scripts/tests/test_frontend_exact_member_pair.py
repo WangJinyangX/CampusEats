@@ -22,4 +22,5 @@ class ExactMemberPairs(unittest.TestCase):
             with self.assertRaises(ValueError):self.check(rows)
     def test_unknown_artifact_no_normalization(self):
         self.assertIsNone(DUPLICATES.get(("hookable","5.5.3","0"*128)))
+        self.assertIsNone(DUPLICATES.get(("@rollup/pluginutils","5.1.0","0"*128)))
         items=["package/./something"];self.assertEqual(paired(None,items,None),(items,[]))
