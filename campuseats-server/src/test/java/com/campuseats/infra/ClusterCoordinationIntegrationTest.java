@@ -11,34 +11,19 @@ import java.util.*;
 import java.util.concurrent.*;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.*;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.junit.jupiter.*;
-import org.testcontainers.mysql.MySQLContainer;
 import tools.jackson.databind.ObjectMapper;
 
-@Testcontainers
 class ClusterCoordinationIntegrationTest {
-  @Container
-  static final MySQLContainer mysql =
-      new MySQLContainer("mysql:8.4")
-          .withLabel("campuseats.test-suite", "cluster-coordination")
-          .withDatabaseName("cluster_test")
-          .withUsername("test")
-          .withPassword("test")
-          .withCreateContainerCmdModifier(
-              command -> command.getHostConfig().withMemory(768L * 1024 * 1024));
-
-  @Container
-  static final GenericContainer<?> redis =
-      new GenericContainer<>("redis:7.4-alpine")
-          .withLabel("campuseats.test-suite", "cluster-coordination")
-          .withExposedPorts(6379);
+  @RegisterExtension static final NodeClusterFixture fixtures = new NodeClusterFixture();
+  static final NodeClusterFixture.Endpoint mysql = fixtures.mysql;
+  static final NodeClusterFixture.Endpoint redis = fixtures.redis;
 
   static Db db;
   static DataSourceTransactionManager manager;

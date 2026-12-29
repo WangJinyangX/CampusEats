@@ -1,0 +1,62 @@
+package com.campuseats.infra;
+
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.util.concurrent.*;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.extension.*;
+
+/** Reversible trial. The original test methods run unchanged against real loopback services. */
+final class NodeClusterFixture implements BeforeAllCallback, AfterAllCallback {
+  private Process worker;
+  private volatile String[] row;
+  final Endpoint mysql = new Endpoint(true);
+  final Endpoint redis = new Endpoint(false);
+  private static final Pattern ID = Pattern.compile("[0-9a-f]{64}");
+
+  @Override public void beforeAll(ExtensionContext context) throws Exception {
+    Path module = Path.of(System.getProperty("user.dir")).toRealPath();
+    Path repo = module.getFileName().toString().equals("campuseats-server") ? module.getParent() : module;
+    if (!Files.isRegularFile(repo.resolve("campuseats-server/pom.xml"))) throw new IOException("Unknown reactor root");
+    Path script = repo.resolve("scripts/test-fixtures/cluster-worker.cjs");
+    if (!Files.isRegularFile(script)) throw new IOException("Missing checked-in Node fixture entry point");
+    worker = new ProcessBuilder("node", script.toString()).directory(script.getParent().toFile())
+        .redirectError(ProcessBuilder.Redirect.INHERIT).start();
+    try {
+      var reader = new BufferedReader(new InputStreamReader(worker.getInputStream(), StandardCharsets.UTF_8));
+      String line = CompletableFuture.supplyAsync(() -> {
+        try { return reader.readLine(); } catch (IOException e) { throw new UncheckedIOException(e); }
+      }).get(260, TimeUnit.SECONDS);
+      if (line == null || line.length() > 512) throw new IOException("Fixture ended without readiness receipt");
+      var cells = line.split("\\t", -1);
+      if (cells.length != 8 || !cells[0].equals("READY") || !ID.matcher(cells[5]).matches()
+          || !ID.matcher(cells[6]).matches() || cells[5].equals(cells[6])) throw new IOException("Invalid fixture receipt");
+      for (int n : new int[]{1, 3}) {
+        if (!java.util.Set.of("127.0.0.1", "localhost", "::1").contains(cells[n])) throw new IOException("Not a loopback fixture");
+        int port=Integer.parseInt(cells[n+1]); if(port<1 || port>65535) throw new IOException("Invalid fixture port");
+      }
+      java.util.UUID.fromString(cells[7]);
+      row=cells;
+    } catch (Exception error) {
+      try { closeWorker(); } catch(Exception cleanup) { error.addSuppressed(cleanup); }
+      throw error;
+    }
+  }
+  @Override public void afterAll(ExtensionContext context) throws Exception { closeWorker(); }
+  private void closeWorker() throws Exception {
+    row=null; Process p=worker; worker=null; if(p==null) return;
+    p.getOutputStream().close(); // EOF requests graceful stop in reverse creation order.
+    if(!p.waitFor(35,TimeUnit.SECONDS)) { p.destroy(); if(!p.waitFor(8,TimeUnit.SECONDS)) p.destroyForcibly();
+      throw new IOException("Fixture worker did not verify clean teardown"); }
+    if(p.exitValue()!=0) throw new IOException("Fixture worker exited with status "+p.exitValue());
+  }
+  final class Endpoint {
+    private final boolean database; Endpoint(boolean isDatabase){database=isDatabase;}
+    private String[] ready(){if(row==null)throw new IllegalStateException("Fixture not ready");return row;}
+    String getHost(){return ready()[database?1:3];}
+    int getMappedPort(int internal){if(internal!=(database?3306:6379))throw new IllegalArgumentException("Unexpected fixture port");return Integer.parseInt(ready()[database?2:4]);}
+    String getJdbcUrl(){if(!database)throw new IllegalStateException("Not MySQL");String h=getHost();if(h.contains(":"))h="["+h+"]";return "jdbc:mysql://"+h+":"+getMappedPort(3306)+"/cluster_test?useSSL=false&allowPublicKeyRetrieval=true";}
+    String getUsername(){return "test";} String getPassword(){return "test";}
+  }
+}
