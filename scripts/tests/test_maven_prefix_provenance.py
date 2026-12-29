@@ -3,7 +3,6 @@ from tempfile import TemporaryDirectory
 import json,sys,unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"verification"))
 from maven_prefix_provenance import HOSTS,IDS,capture_local,check,identity,rawdoc,route_identifier,sha
-import maven_prefix_provenance as pv
 class PrefixProvenance(unittest.TestCase):
  def setUp(self):
     self.tmp=TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
@@ -19,7 +18,7 @@ class PrefixProvenance(unittest.TestCase):
     def j(name,obj):(self.p/name).write_text(json.dumps(obj))
     j("start.json",{**self.ident,"ms":100});j("end.json",{**self.ident,"ms":160})
     self.jar=b"observed test jar";(self.p/"campuseats-source-observer.jar").write_bytes(self.jar)
-    j("observer-build.json",{k:sha(self.jar) if k!="sourceSha256" else sha(Path(pv.__file__).with_name("PrefixSourceSpy.java").read_bytes()) for k in ("sourceSha256","javaClassSha256","descriptorSha256","jarSha256","mavenCoreSha256","compilerSha256","compilerVersionSha256")})
+    j("observer-build.json",{k:sha(self.jar) if k!="sourceSha256" else sha(Path(__file__).resolve().parents[1].joinpath("verification","PrefixSourceSpy.java").read_bytes()) for k in ("sourceSha256","javaClassSha256","descriptorSha256","jarSha256","mavenCoreSha256","compilerSha256","compilerVersionSha256")})
     for phase,b in (("before",self.one),("after",self.two)):
         samples={}
         for h in HOSTS:

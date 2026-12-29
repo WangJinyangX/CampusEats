@@ -3,6 +3,7 @@
 // npm's maintained Arborist owns resolution/peers; classify only its real locked graph.
 const fs = require("node:fs");
 const path = require("node:path");
+const {readFixedRegular}=require("./fixed_io.cjs");
 const { createHash } = require("node:crypto");
 const { createRequire } = require("node:module");
 const assert = require("node:assert/strict");
@@ -31,8 +32,7 @@ function owned(root,scope) {
   const files={};
   for(const [relative,expected] of Object.entries(FILES)) {
     const f=path.join(src,relative);
-    assert(fs.lstatSync(f).isFile() && fs.realpathSync(f)===f,"Invalid first-party source member");
-    const b=fs.readFileSync(f), lf=Buffer.from(b.toString("utf8").replace(/\r\n/g,"\n"));
+    const b=readFixedRegular(f), lf=Buffer.from(b.toString("utf8").replace(/\r\n/g,"\n"));
     assert.equal(sha(lf),expected,"Changed reviewed local source");
     assert(b.equals(lf)||b.equals(Buffer.from(lf.toString("utf8").replace(/\n/g,"\r\n"))),"Mixed or altered source text");
     files[relative]=sha(b);

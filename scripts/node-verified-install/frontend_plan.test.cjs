@@ -30,3 +30,24 @@ test("bad target or unrelated owned workspace fails closed",()=>{
  assert.throws(()=>graph(root,chk,"admin",{os:"win32",cpu:"arm64"}),/Unsupported/);
  assert.throws(()=>graph(root,chk,"admin",target),/Unapproved local source/);
 });
+
+test("the original approved source file is read from the same opened regular handle",t=>{
+ const fs=require("node:fs"),os=require("node:os"),path=require("node:path");
+ const d=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),"campus-source-read-")));
+ t.after(()=>{fs.rmSync(path.join(d,"known.txt"),{force:true});fs.rmdirSync(d);});
+ const {readFixedRegular}=require("./fixed_io.cjs"),p=path.join(d,"known.txt");
+ fs.writeFileSync(p,"known public test bytes");assert.equal(readFixedRegular(p).toString(),"known public test bytes");
+ assert.throws(()=>readFixedRegular(d));
+});
+test("completed and interrupted exclusive receipts are never overwritten; work is not repeated",async t=>{
+ const fs=require("node:fs"),os=require("node:os"),path=require("node:path");
+ const d=fs.mkdtempSync(path.join(os.tmpdir(),"campus-receipt-"));
+ t.after(()=>{for(const name of ["record","interrupted"])fs.rmSync(path.join(d,name),{force:true});fs.rmdirSync(d);});
+ const {withExclusiveReceipt}=require("./fixed_io.cjs"),p=path.join(d,"record"),bad=path.join(d,"interrupted");
+ let calls=0;
+ await withExclusiveReceipt(p,async fd=>{calls++;fs.writeFileSync(fd,"one");});
+ await assert.rejects(withExclusiveReceipt(p,async()=>{calls++;}),{code:"EEXIST"});
+ await assert.rejects(withExclusiveReceipt(bad,async()=>{calls++;throw Error("did not complete");}),/did not complete/);
+ await assert.rejects(withExclusiveReceipt(bad,async()=>{calls++;}),{code:"EEXIST"});
+ assert.equal(calls,2);assert.equal(fs.readFileSync(p,"utf8"),"one");assert.equal(fs.statSync(bad).size,0);
+});
