@@ -1,0 +1,10 @@
+# Isolated integration-test installer
+
+CampusEats still supports its documented frontend developer commands. For the Linux integration-test fixture, the release build uses the exact registry bytes from its committed lock with Node **24.24.0**. This helper is not a general package manager and does not rewrite or update a dependency.
+
+1. `bootstrap.py` reads this directory's fixed v3 lock and hydrates the upstream npm CLI modules into a new runner-private location. Every URL, SHA-512, archive member, manifest dependency, hook, file mode and installed file digest is checked before use. Published license/notice files stay with their packages. No initializer is executed during bootstrap.
+2. `tool_inventory.py` rereads the physical tool tree. CI retains its CycloneDX inventory and unmodified advisory responses. An unknown package or finding stops this step.
+3. The maintained `@npmcli/arborist` validates the fixture's locked dependency edges, including optional peers and the actual platform. `fixture_install.py` then hydrates the fixture in a **fresh** directory. In this exact lock all supported Linux x64 paths are present; any change needs a new review.
+4. The upstream `Arborist.rebuild` creates command links and executes the original, individually verified install hooks. The original hooks for `cpu-features`, `protobufjs` and `ssh2` are not skipped; native compilation uses the running Node distribution's headers. A vendor-supported optional fallback is recorded as such. Application tests still run against the real MySQL, Redis and Toxiproxy fixture.
+
+The helper uses [npm Arborist](https://github.com/npm/cli/tree/latest/workspaces/arborist) and [npm run-script](https://github.com/npm/run-script) through their documented interfaces. It does **not** call unsupported `pacote` extraction code with a forced newer tar API. The original registry contents and third-party notices are not rewritten. A successful fixture install does not clear advisories from another installer or image, constitute frontend acceptance, or authorize a public release.

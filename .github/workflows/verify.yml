@@ -115,7 +115,18 @@ jobs:
           mkdir -p .local/security/resolved
           docker info --format '{{.ID}}' > "$RUNNER_TEMP/campuseats-fixture-daemon"
           test -s "$RUNNER_TEMP/campuseats-fixture-daemon"
-          npm ci --prefix scripts/test-fixtures --include=dev --include=optional --registry=https://registry.npmjs.org
+          base="$RUNNER_TEMP/campuseats-verified-installer"
+          outputs=.local/security/resolved
+          tool=scripts/node-verified-install
+          test ! -e "$base"
+          mkdir "$base"
+          python3 -B -m unittest discover -s scripts/tests -p test_locked_npm_archives.py
+          python3 -B "$tool/bootstrap.py" --work "$base/tool" --cache "$base/cache" --receipt "$outputs/verified-installer-materialized.json"
+          python3 -B "$tool/tool_inventory.py" --root "$base/tool" --receipt "$outputs/verified-installer-materialized.json" --out "$outputs/verified-installer.cdx.json" --sha "$GITHUB_SHA"
+          python3 -B scripts/verification/audit_maven_advisories.py "$outputs/verified-installer.cdx.json" "$outputs/verified-installer-advisories" --ecosystem npm
+          node "$tool/fixture_lifecycle.cjs" plan "$base/tool" scripts/test-fixtures "$outputs/verified-installer-materialized.json" "$outputs/fixture-hydration-plan.json"
+          python3 -B "$tool/fixture_install.py" --root scripts/test-fixtures --cache "$base/cache" --plan "$outputs/fixture-hydration-plan.json" --out "$outputs/fixture-tool-pre-hooks.json"
+          node "$tool/fixture_lifecycle.cjs" activate "$base/tool" scripts/test-fixtures "$outputs/verified-installer-materialized.json" "$outputs/fixture-tool-pre-hooks.json" "$outputs/fixture-real-tool-lifecycle.json"
           node --test scripts/test-fixtures/cluster-worker.test.cjs
           python3 -B -m unittest discover -s scripts/tests -p test_fixture_pilot_receipts.py
           python3 -B scripts/verification/test_fixture_classpath.py
