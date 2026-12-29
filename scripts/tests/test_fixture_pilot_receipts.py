@@ -71,6 +71,28 @@ class Receipts(unittest.TestCase):
             with self.assertRaises(ValueError):
                 coverage(root,raw)
 
+    def test_optional_native_parent_requires_both_transitive_children_when_present(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            rawpins = {}
+            components = []
+            for name in ("ssh2", "cpu-features", "buildcheck", "nan"):
+                pin = {"version":"1.0.0","resolved":f"https://registry.npmjs.org/{name}/-/{name}-1.0.0.tgz",
+                       "integrity":"sha512-"+base64.b64encode(b"x"*64).decode(), "optional":name!="ssh2"}
+                if name == "ssh2":
+                    pin["optionalDependencies"] = {"cpu-features":"1.0.0","nan":"1.0.0"}
+                elif name == "cpu-features":
+                    pin["dependencies"] = {"buildcheck":"1.0.0","nan":"1.0.0"}
+                rawpins["node_modules/"+name] = pin
+                if name != "nan":
+                    package = root / "node_modules" / name
+                    package.mkdir(parents=True)
+                    (package/"package.json").write_text(json.dumps({"name":name,"version":"1.0.0"}))
+                    components.append({"name":name,"version":"1.0.0","purl":"pkg:npm/"+name+"@1.0.0"})
+            (root/"package-lock.json").write_text(json.dumps({"lockfileVersion":3, "packages":{"":{},**rawpins}}))
+            with self.assertRaisesRegex(ValueError,"optional native subtree"):
+                coverage(root,json.dumps({"bomFormat":"CycloneDX","components":components}).encode())
+
     def test_local_and_malformed_names_never_become_public_queries(self):
         for eco, components in [
             ("npm", [{"name":"campuseats-fixture-adapter-assessment","version":"0.0.0"}]),

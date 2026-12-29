@@ -62,7 +62,8 @@ def coverage(root, sbom):
         ssh_extras = set(locked["node_modules/ssh2"].get("optionalDependencies", {}))
         native = set(locked["node_modules/cpu-features"].get("dependencies", {}))
         if (not {"nan", "cpu-features"} <= ssh_extras or not {"nan", "buildcheck"} <= native
-                or ("node_modules/buildcheck" in missing and "node_modules/cpu-features" not in missing)):
+                or ({"node_modules/buildcheck", "node_modules/nan"}.intersection(missing)
+                    and "node_modules/cpu-features" not in missing)):
             raise ValueError("Unproven optional native subtree")
     parsed = json.loads(sbom)
     if parsed.get("bomFormat") != "CycloneDX":
