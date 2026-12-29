@@ -238,6 +238,8 @@ Maven 打包后服务模块的可运行 JAR 固定为 `campuseats-server/target/
 
 例如，仅在修改账务和履约运营时选择相关测试类，实际执行仍按改动决定，不默认全量运行：
 
+先按[容器集成测试的准备步骤](verification.md#容器集成测试的运行与验收)设置 Node 24.24.0 的绝对路径并准备隔离夹具。下面的 Maven 命令只选择用例，不会安装这个夹具。
+
 ```powershell
 mvn -B -ntp -pl campuseats-server -am '-Dtest=FinanceIntegrationTest,OperationsIntegrationTest' -Dsurefire.failIfNoSpecifiedTests=false test
 ```

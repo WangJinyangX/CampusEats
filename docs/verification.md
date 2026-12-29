@@ -12,6 +12,8 @@
 
 构建输入与成品要分别核验。宿主的 Maven 全生命周期和容器实际打包使用各自原本为空的独立解析目录；记录文件 SHA 与实际执行的插件目标。广义解析器主动带入的可选插件不等于实际运行的插件，其诊断结果单列，不能用来覆盖构建扫描。两个前端分别记录平台实际安装的开发、可选、运行依赖；同一次 Bake 导出的中间阶段，以配置摘要和复制内容与成品相互核对。MySQL 的无 OS 暂存层按固定 RPM 实物核对，不能用成品报告替代。
 
+Maven 扫描会同时看到用于解析的 POM 描述文件和实际执行的 JAR。发现命中时，分别报告原始命中数、逐条证明不适用的数量和仍待处理的数量。只有关联公告、描述文件字节、实际编译插件、测试类路径，以及最终应用内每个已打包库均与本次候选核对后，才能判定一条仅命中描述文件的告警不适用。新的或无法对应的命中会阻止交付。这个结论不自动适用于其他构建或 npm 工具，也不等于扫描原始结果为零。
+
 同提交的 GitHub 检查和 Release 是结果入口。公开验证附件仅含固定字段回执；新部署包的安全目录仅包含镜像结论、精简的应用 SBOM 和与本次运行绑定的证据摘要。原始包清单、扫描明细和日志不作为公开附件。受控原件绑定运行编号、尝试号、源码提交和各文件 SHA；经核实的项目维护者可通过对应运行的密文附件验证。公开资料不包含私钥、令牌、业务数据或本机配置。任一阶段未产生匹配原件，或实际输入仍有未解决的已知告警，都不计正式通过。
 
 ## v1.2.4 验证范围
@@ -61,7 +63,7 @@ CI 的镜像报告覆盖 Server、Web、MySQL、Redis 最终镜像中识别出�
 
 ### 容器集成测试的运行与验收
 
-Maven/JUnit 仍从原入口运行测试。25 个需要容器的业务类对应原有 245 个用例，基于 Node 24.24.0 和 `scripts/test-fixtures/package-lock.json` 创建各自独立的合成服务；Java 端的测试断言、数据库和业务身份不因启动工具替换而删减。本地运行前，先选择已核验的 Node 24.24.0，在 PowerShell 执行 `$env:CAMPUSEATS_FIXTURE_NODE = node -p process.execPath`，或在 Bash 执行 `export CAMPUSEATS_FIXTURE_NODE="$(node -p process.execPath)"`。该变量须为真实可执行文件的绝对路径，启动与退役使用同一文件。
+Maven/JUnit 仍从原入口运行测试。25 个需要容器的业务类对应原有 245 个用例，基于 Node 24.24.0 和 `scripts/test-fixtures/package-lock.json` 创建各自独立的合成服务；Java 端的测试断言、数据库和业务身份不因启动工具替换而删减。本地运行前，先选择已核验的 Node 24.24.0，在 PowerShell 执行 `$env:CAMPUSEATS_FIXTURE_NODE = node -p process.execPath`，或在 Bash 执行 `export CAMPUSEATS_FIXTURE_NODE="$(node -p process.execPath)"`。该变量须为真实可执行文件的绝对路径，启动与退役使用同一文件。夹具依赖与原生安装钩子见[隔离测试安装说明](../scripts/node-verified-install/README.md)；需要复现正式 Linux 安装流程时，使用同版本 [Verify CampusEats](../.github/workflows/verify.yml) 中的测试适配器安装步骤。
 
 - 普通 Spring 类沿用各自原数据库、合成账号、MySQL 限额与 Redis 端口。集群协调类保留原八个业务断言；额外演练启动中取消、服务健康检查失败后正确退役，不连接日常环境。
 - Flyway 历史迁移测试独占 MySQL 8.4，使用原合成 root 身份和 768 MiB 上限；退款回调及图片存储各使用一个普通账号 MySQL，不新增内存限额、不创建 Redis。
