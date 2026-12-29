@@ -15,6 +15,10 @@ try {
   $toolBom = Join-Path $out 'maven-launcher.cdx.json'
   & python3 scripts/verification/maven_toolchain.py inventory --home $env:CAMPUSEATS_MAVEN_HOME --log (Join-Path $out 'real-maven-verify.log') --sha $Revision --out $toolBom
   if ($LASTEXITCODE -ne 0) { throw 'Host Maven distribution differs from what actually ran.' }
+  & python3 -B -m unittest discover -s scripts/tests -p test_maven_binary_scope.py
+  if ($LASTEXITCODE -ne 0) { $gate=$true }
+  & python3 -B scripts/verification/maven_binary_scope.py --resolver-bom $bom --launcher-bom $toolBom --repo .local/ci-build-inputs/repository --home $env:CAMPUSEATS_MAVEN_HOME --goals (Join-Path $out 'maven-executed-goals.json') --application campuseats-server/target/campuseats-server.jar --sha $Revision --output (Join-Path $out 'actual-maven-binary-scope.json')
+  if ($LASTEXITCODE -ne 0) { $gate=$true }
   & python3 scripts/verification/audit_maven_advisories.py $toolBom (Join-Path $out 'maven-launcher-advisories')
   if ($LASTEXITCODE -ne 0) { $gate=$true }
   foreach ($app in 'admin','client') {
