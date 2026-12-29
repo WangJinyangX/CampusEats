@@ -144,6 +144,30 @@ public final class NodeClusterFixture implements BeforeAllCallback, AfterAllCall
       return "jdbc:mysql://" + host + ":" + getMappedPort(3306)
           + "/" + databaseName + "?useSSL=false&allowPublicKeyRetrieval=true";
     }
+    public void setPausedForCommerceTest(boolean pause) {
+      if (database || !"campus_test".equals(databaseName)) {
+        throw new IllegalStateException("Only Commerce's isolated Redis accepts this lifecycle operation");
+      }
+      String redisId = ready()[6];
+      String action = pause ? "pause" : "unpause";
+      try {
+        var command = new ProcessBuilder(executable.toString(), script.toString(), "--commerce-redis", owner, redisId, action)
+            .directory(script.getParent().toFile()).redirectErrorStream(true).start();
+        Thread output = relay(command.getInputStream());
+        if (!command.waitFor(55, TimeUnit.SECONDS)) {
+          command.destroyForcibly();
+          command.waitFor(8, TimeUnit.SECONDS);
+          throw new IOException("Isolated Redis transition timed out");
+        }
+        output.join(2000);
+        if (command.exitValue() != 0) throw new IOException("Isolated Redis transition did not complete");
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        throw new IllegalStateException("Interrupted during isolated Redis transition", e);
+      } catch (IOException e) {
+        throw new IllegalStateException("Failed to control Commerce's isolated Redis", e);
+      }
+    }
     public String getDatabaseName(){if(!database)throw new IllegalStateException("Not MySQL");return databaseName;}
     public String getUsername(){return "mysql-root".equals(topology) ? "root" : "test";} public String getPassword(){return "test";}
   }

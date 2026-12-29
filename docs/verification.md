@@ -71,3 +71,5 @@ CI 的镜像报告覆盖 Server、Web、MySQL、Redis 最终镜像中识别出�
 迁移到同一适配器的普通 Spring 双服务测试保留各自原有的数据库名、合成身份、MySQL 内存限制及 Redis 接口，并为每个测试类各建一套独立资源。每类沿用原业务断言，CI 按原测试类清单核对收集数，并按数据库/测试类核对每套容器与辅助进程的退役回执。不同拓扑（如代理、故障注入、仅数据库）不以普通双服务测试代验。
 
 The Flyway migration suite keeps its ephemeral root-only MySQL 8.4 login and 768 MiB MySQL limit. Refund-callback and stored-image suites use one ordinary MySQL container with their original database and no new resource cap. None of these three starts Redis. Their original test methods are still collected by the same Maven invocation; CI also checks the specific per-suite container count and retirement.
+
+Commerce tests still pause the real Redis process and resume it in their original finally blocks. The adapter only permits the Commerce session's already-observed Redis ID and confirms its pause state before and after each transition.

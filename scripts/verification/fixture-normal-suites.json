@@ -1,5 +1,6 @@
 {
   "behavior_boundaries": "com.campuseats.platform.BehaviorBoundaryIntegrationTest",
+  "campus_test": "com.campuseats.CommerceIntegrationTest",
   "cart_read_boundary": "com.campuseats.platform.CartReadIntegrationTest",
   "cart_read_test": "com.campuseats.platform.StoreCartReadIntegrationTest",
   "catalog_bounds": "com.campuseats.platform.CatalogBoundsIntegrationTest",

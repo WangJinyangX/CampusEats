@@ -48,6 +48,25 @@ function logOwned(kind,id) {
 }
 // This command observes only our UUID plus the exact IDs previously observed on
 // the same Docker CLI while alive. It never removes or stops another resource.
+function commerceRedisIdentity(ownerId,id,action,rows) {
+  if (!OWNER.test(ownerId) || !ID.test(id) || !["pause","unpause"].includes(action)) throw Error("Invalid Commerce Redis action");
+  if (rows.length !== 4 || rows[0] !== ["owner",ownerId,EXPECTED_NODE,"campus_test"].join("\t")
+      || !/^reaper\t[a-f0-9]{64}$/.test(rows[1]) || !/^container\t[a-f0-9]{64}$/.test(rows[2])
+      || rows[3] !== "container\t"+id || new Set(rows.slice(1).map(x=>x.split("\t")[1])).size !== 3) {
+    throw Error("Only the identified Redis of this live Commerce test can be paused");
+  }
+}
+async function setCommerceRedisPaused(ownerId,id,action) {
+  const rows=fs.readFileSync(receipt(ownerId),"utf8").trim().split(/\r?\n/);
+  commerceRedisIdentity(ownerId,id,action,rows);
+  const fmt='{{.Id}} {{index .Config.Labels "campuseats.fixture-owner"}} {{.State.Running}} {{.State.Paused}}';
+  const state=()=>docker(["container","inspect","--format",fmt,id]);
+  const stamp=id+" "+ownerId+" true ";
+  const paused=action==="pause";
+  if(await state() !== stamp+(!paused)) throw Error("Unexpected isolated Redis before transition");
+  await docker([action,id]);
+  if(await state() !== stamp+paused) throw Error("Isolated Redis transition unconfirmed");
+}
 async function verifyRetired(ownerId) {
   const file=receipt(ownerId), rows=fs.readFileSync(file,"utf8").trim().split(/\r?\n/);
   const header=rows.shift().split("\t");
@@ -173,11 +192,12 @@ async function main({ unhealthyRedis=false }={}) {
     await close;
   } finally { try { await stopAll(); } finally { process.stdin.pause(); process.stdin.destroy(); } }
 }
-module.exports = { localOnly, requireRuntime, receipt, fixtureDatabase, fixtureProfile };
+module.exports = { localOnly, requireRuntime, receipt, fixtureDatabase, fixtureProfile, commerceRedisIdentity };
 if (require.main === module) {
   const args=process.argv.slice(2);
   const action=async () => {
     requireRuntime(process.versions.node);
+    if(args.length===4 && args[0]==="--commerce-redis") return setCommerceRedisPaused(args[1],args[2],args[3]);
     if(args.length===2 && args[0]==="--verify-retired") return verifyRetired(args[1]);
     if(args.length===1 && args[0]==="--self-test-unhealthy-redis") return main({unhealthyRedis:true});
     if(args.length) throw Error("Unexpected fixture arguments");

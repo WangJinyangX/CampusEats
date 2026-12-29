@@ -32,9 +32,8 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.junit.jupiter.*;
-import org.testcontainers.mysql.MySQLContainer;
+import com.campuseats.infra.NodeClusterFixture;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 @SpringBootTest(
     properties = {
@@ -46,20 +45,12 @@ import org.testcontainers.mysql.MySQLContainer;
       "spring.datasource.hikari.connection-timeout=15000"
     })
 @AutoConfigureMockMvc
-@Testcontainers
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class CommerceIntegrationTest {
-  @Container
-  static final MySQLContainer mysql =
-      new MySQLContainer("mysql:8.4")
-          .withDatabaseName("campus_test")
-          .withUsername("test")
-          .withPassword("test")
-          .withCreateContainerCmdModifier(c -> c.getHostConfig().withMemory(768L * 1024 * 1024));
-
-  @Container
-  static final GenericContainer<?> redisContainer =
-      new GenericContainer<>("redis:7.4-alpine").withExposedPorts(6379);
+  @RegisterExtension
+  static final NodeClusterFixture isolatedServices = new NodeClusterFixture("campus_test");
+  static final NodeClusterFixture.Endpoint mysql = isolatedServices.mysql;
+  static final NodeClusterFixture.Endpoint redisContainer = isolatedServices.redis;
 
   @DynamicPropertySource
   static void props(DynamicPropertyRegistry r) {
@@ -709,8 +700,7 @@ class CommerceIntegrationTest {
 
   @Test
   void redisOutageDoesNotPreventDurableOrderOrCacheRetry() {
-    String container = redisContainer.getContainerId();
-    redisContainer.getDockerClient().pauseContainerCmd(container).exec();
+    redisContainer.setPausedForCommerceTest(true);
     try {
       Request r = request(1);
       long id = order(r);
@@ -721,7 +711,7 @@ class CommerceIntegrationTest {
       assertFalse(catalog.menu(1, "DISH").isEmpty());
       failure(503, () -> tickets.issue());
     } finally {
-      redisContainer.getDockerClient().unpauseContainerCmd(container).exec();
+      redisContainer.setPausedForCommerceTest(false);
     }
   }
 
@@ -743,8 +733,7 @@ class CommerceIntegrationTest {
         db.count(
             "SELECT COALESCE(MAX(generation),0) FROM catalog_cache_version WHERE"
                 + " cache_key='menu:DISH:1'");
-    String container = redisContainer.getContainerId();
-    redisContainer.getDockerClient().pauseContainerCmd(container).exec();
+    redisContainer.setPausedForCommerceTest(true);
     try {
       catalog.category(1L, new Category("校园热餐", 1, 1, true));
       assertEquals(
@@ -758,7 +747,7 @@ class CommerceIntegrationTest {
       assertFalse(catalog.menu(1, "DISH").isEmpty());
       assertTrue(cacheRedisAccess.isOpen());
     } finally {
-      redisContainer.getDockerClient().unpauseContainerCmd(container).exec();
+      redisContainer.setPausedForCommerceTest(false);
     }
     org.awaitility.Awaitility.await()
         .pollInSameThread()

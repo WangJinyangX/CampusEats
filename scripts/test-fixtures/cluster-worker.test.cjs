@@ -38,3 +38,13 @@ test("preserves the original root-only, ordinary-MySQL-only, and dual container 
   assert.deepEqual(fixtureProfile("cluster_test","mysql-redis"),{root:false,capped:true,redis:true});
   for(const args of [["cluster_test","mysql-root"],["test","mysql-redis"],["storage_test","mysql-redis"]]) assert.throws(()=>fixtureProfile(...args));
 });
+
+test("scopes pause and resume to the Commerce Redis, not MySQL, reaper or another suite", () => {
+  const {commerceRedisIdentity} = require("./cluster-worker.cjs");
+  const owner="a0a00a00-aaaa-4aaa-8aaa-000000000000", reaper="a".repeat(64), mysql="b".repeat(64), redis="c".repeat(64);
+  const rows=["owner\t"+owner+"\t24.24.0\tcampus_test","reaper\t"+reaper,"container\t"+mysql,"container\t"+redis];
+  for (const verb of ["pause","unpause"]) commerceRedisIdentity(owner,redis,verb,rows);
+  for (const id of [mysql,reaper,"d".repeat(64)]) assert.throws(()=>commerceRedisIdentity(owner,id,"pause",rows));
+  assert.throws(()=>commerceRedisIdentity(owner,redis,"stop",rows));
+  assert.throws(()=>commerceRedisIdentity(owner,redis,"pause",[rows[0].replace("campus_test","other_db"),...rows.slice(1)]));
+});
