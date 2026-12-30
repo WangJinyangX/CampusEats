@@ -74,8 +74,10 @@ foreach ($role in @('final','build','installed-db')) {
     $invpath=Join-Path $work 'build-inventory.json'
     $inv=Get-Content -LiteralPath $invpath -Raw | ConvertFrom-Json
     if ($inv.bootstrapELFs -ne 6 -or $inv.runtimePackages -ne $want.Count -or
-        $inv.signedInputs -ne 18 -or @($inv.loadedBootstrapELFs).Count -ne 5) {
-      throw 'The scratch bootstrap image must also bind its real loader, signed input files and installed package database.'
+        $inv.signedInputs -ne 18 -or @($inv.loadedBootstrapELFs).Count -ne 5 -or
+        $inv.temporaryDevicesValidated -ne 5 -or
+        $inv.installationHelperSHA256 -cne $lock.installationHelper.sha256) {
+      throw 'The scratch bootstrap image must also bind its real loader, signed input files, temporary device proof and installed package database.'
     }
     $proof.physicalBootstrapInventory=Get-B2ScanHash $invpath
   }

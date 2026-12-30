@@ -11,7 +11,7 @@ import tarfile
 from pathlib import Path
 
 from ryuk_alpine_materials import BUNDLE, KEY, RUNTIME, digest, regular, require, split_streams, verify_materials
-from ryuk_alpine_bootstrap import FILES, bootstrap
+from ryuk_alpine_bootstrap import FILES, bootstrap, installation_helper, installation_command
 
 
 def create(path, data):
@@ -35,7 +35,12 @@ def materialize(directory, index_path, openssl, target):
     create(target/"repo"/"empty",b"")
     create(target/"repo/x86_64/APKINDEX.tar.gz",index)
     create(target/"repositories",b"https://cdn.alpinelinux.org/v3.25/main\nhttps://cdn.alpinelinux.org/v3.25/community\n")
-    create(target/"Dockerfile",regular(BUNDLE/"Alpine.fixture.Dockerfile",16*1024))
+    recipe=regular(BUNDLE/"Alpine.fixture.Dockerfile",16*1024)
+    guard=installation_command(lock["installationHelper"],lock["installationDeviceContract"])
+    expected_instruction=("RUN --network=none --mount=type=bind,source=bootstrap/install-busybox,target=/fixture-tools/busybox,readonly "+
+                          json.dumps(["/fixture-tools/busybox","sh","-ec",guard],ensure_ascii=True,separators=(",",":"))).encode()
+    require(recipe.splitlines().count(expected_instruction)==1,"exact ephemeral guard recipe")
+    create(target/"Dockerfile",recipe)
     # Only the fixed package paths verified above can enter this context, never the source directory as a whole.
     payloads={}; elf_inventory={}
     for row in receipt["records"]:
@@ -54,12 +59,18 @@ def materialize(directory, index_path, openssl, target):
                         require(m.name not in elf_inventory and m.name and not m.name.startswith("/") and
                                 all(x not in ("",".","..") for x in m.name.split("/")),"unique signed ELF path")
                         elf_inventory[m.name]=digest(head+f.read())
-        if pkg in FILES.values():
+        if pkg in FILES.values() or pkg == lock["installationHelper"]["provider"]:
             payloads[pkg]=signed_data
         create(target/"repo/x86_64"/filename,data)
     material=bootstrap(lock["bootstrapDynamic"],payloads,{r["package"]:r["version"] for r in receipt["records"]})
     create(target/"bootstrap/root.tar",material)
-    expected={"keys/"+KEY,"repo/empty","repo/x86_64/APKINDEX.tar.gz","repositories","Dockerfile","bootstrap/root.tar"}
+    helper=lock["installationHelper"]
+    helperrow=next(r for r in receipt["records"] if r["package"]==helper["provider"])
+    helperfile=target/helper["contextMember"]
+    create(helperfile,installation_helper(helper,payloads[helper["provider"]],helperrow))
+    helperfile.chmod(helper["mode"])
+    require(os.name=="nt" or stat.S_IMODE(helperfile.stat().st_mode)==helper["mode"],"fixture helper executable mode")
+    expected={"keys/"+KEY,"repo/empty","repo/x86_64/APKINDEX.tar.gz","repositories","Dockerfile","bootstrap/root.tar",helper["contextMember"]}
     expected.update("repo/x86_64/"+r["package"]+"-"+r["version"]+".apk" for r in receipt["records"] if r["package"] in RUNTIME)
     actual={}
     for f in target.rglob("*"):
@@ -74,8 +85,8 @@ def materialize(directory, index_path, openssl, target):
             actual[rel]=digest(b"")
         else:
             actual[rel]=digest(regular(f,8*1024**2))
-    require(set(actual)==expected and len(actual)==22,"complete single-use context")
-    return {"schema":1,"expectedRuntimePackages":len(RUNTIME),"bootstrapRuntimeProviders":len(set(FILES.values())),"files":actual,"verification":receipt,"signedRuntimeELFs":elf_inventory,
+    require(set(actual)==expected and len(actual)==23,"complete single-use context")
+    return {"schema":1,"expectedRuntimePackages":len(RUNTIME),"bootstrapRuntimeProviders":len(set(FILES.values())),"files":actual,"installationHelper":helper,"verification":receipt,"signedRuntimeELFs":elf_inventory,
             "installedOrExecuted":False,"candidateReady":False}
 
 

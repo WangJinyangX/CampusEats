@@ -385,5 +385,67 @@
         "target": "libz.so.1.4"
       }
     }
+  },
+  "installationHelper": {
+    "provider": "busybox",
+    "version": "1.38.0-r13",
+    "sourceAPK": "busybox-1.38.0-r13.apk",
+    "sourceAPKSHA256": "c052b732278c0ddae64ae49c1e1c0c0243a2657402a3dbd2028d6e75f24b1c8b",
+    "sourceMember": "bin/busybox",
+    "contextMember": "bootstrap/install-busybox",
+    "bytes": 812800,
+    "sha256": "93c69241638bb5507938c9c6c60be12edfdc47aa94ed4292fb77264fb4ca140d",
+    "mode": 493,
+    "uid": 0,
+    "gid": 0,
+    "interp": [
+      "/lib/ld-musl-x86_64.so.1"
+    ],
+    "needed": [
+      "libc.musl-x86_64.so.1"
+    ],
+    "soname": [],
+    "license": "GPL-2.0-only",
+    "role": "read-only ephemeral install guard in fixture-materials RUN; never copied to final filesystem"
+  },
+  "installationDeviceContract": {
+    "upstream": "apk-tools v3.0.15",
+    "officialSourceURL": "https://distfiles.alpinelinux.org/distfiles/v3.25/apk-tools-v3.0.15.tar.gz",
+    "officialSourceSHA256": "98dc1c6b1dc502e720e8e083e55ec12729e72e218873f0fb1c586b94e6170fa5",
+    "officialSourceSHA512": "e9e386d41107cd06a4e43e5c5506f4b481a13a6fafbd41156c76e642a010bd8ebb50bfe2968261f9daf5dfd9bde9d2805382e422f48e759cbc1cf581b832b429",
+    "aportsCommit": "1ab06b81452f9ddca1beed16552c2244afe2fac1",
+    "member": "src/package.c",
+    "memberSHA256": "76ac11c419e96b92e937fe094c45357dc5cd2506dcb687902198bbc4c00f570c",
+    "function": "make_device_tree",
+    "nodes": {
+      "null": {
+        "major": 1,
+        "minor": 3,
+        "mode": 438
+      },
+      "zero": {
+        "major": 1,
+        "minor": 5,
+        "mode": 438
+      },
+      "random": {
+        "major": 1,
+        "minor": 8,
+        "mode": 438
+      },
+      "urandom": {
+        "major": 1,
+        "minor": 9,
+        "mode": 438
+      },
+      "console": {
+        "major": 5,
+        "minor": 1,
+        "mode": 384
+      }
+    },
+    "uid": 0,
+    "gid": 0,
+    "role": "five exact temporary nodes only, after original apk lifecycle before same RUN commit"
   }
 }

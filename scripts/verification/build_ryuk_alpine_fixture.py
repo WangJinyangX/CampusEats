@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import stat
 import subprocess
 import sys
 import tarfile
@@ -196,6 +197,34 @@ def runtime_probe(dname,tag,entry,args,nonce):
                   "--entrypoint",entry,tag,*args)
 
 
+def verified_installation_marker(work):
+    """Require the same actual first build's single fixed successful marker.
+
+    The original stdout/stderr stay inside the private runner directory,
+    including an empty stream. Only a bounded fixed count is returned.
+    """
+    cap=16*1024**2;total=0;markers=[]
+    check(work.is_absolute() and work.resolve(strict=True)==work and not work.is_symlink(),
+          "private device guard log directory")
+    for name in ("build-private-build.stdout","build-private-build.stderr"):
+        p=work/name
+        check(p.resolve(strict=True)==p and not p.is_symlink(),"private device guard log path")
+        fd=os.open(p,os.O_RDONLY|getattr(os,"O_NOFOLLOW",0)|getattr(os,"O_BINARY",0))
+        with os.fdopen(fd,"rb") as fh:
+            before=os.fstat(fh.fileno());named=p.lstat()
+            ident=lambda x:(x.st_dev,x.st_ino,x.st_size,x.st_mtime_ns,x.st_mode,x.st_nlink)
+            check(stat.S_ISREG(before.st_mode) and before.st_nlink==1 and ident(before)==ident(named)
+                  and 0<=before.st_size<=cap-total,"bounded private device guard log")
+            raw=fh.read(before.st_size+1);total+=len(raw)
+            check(len(raw)==before.st_size and total<=cap and ident(before)==ident(os.fstat(fh.fileno()))==ident(p.lstat())
+                  and p.resolve(strict=True)==p,"unchanged private device guard log")
+        for line in raw.splitlines():
+            match=re.fullmatch(rb"#[1-9][0-9]{0,5} [0-9]+(?:\.[0-9]+)? DOT7_APK_DEVICES_(VERIFIED_RETIRED|REJECTED)_V1",line)
+            if match:markers.append(match.group(1))
+    check(markers==[b"VERIFIED_RETIRED"],"exact actual temporary device retirement")
+    return 5
+
+
 def build(environment,status):
     status["phase"]="runner"
     check(platform.system()=="Linux" and os.geteuid()!=0,"dedicated unprivileged Linux runner")
@@ -240,6 +269,13 @@ def build(environment,status):
             if short=="build":
                 first=snapshot(actual)
                 checks=bootstrap_stage(actual,lock,received)
+                status["phase"]="build-temporary-device-proof"
+                checks["temporaryDevicesValidated"]=verified_installation_marker(work)
+                helper=received["installationHelper"]
+                check(helper==lock["installationHelper"] and
+                      received["files"][helper["contextMember"]]==helper["sha256"],
+                      "actual read-only official installation helper")
+                checks["installationHelperSHA256"]=helper["sha256"]
                 # Independent raw package-DB pass for the actual installed root, in addition to the full image scan.
                 # These are copied bytes, never a fabricated package database. No synthetic traffic data is involved.
                 witness=work/"actual-stage-db-witness";witness.mkdir(mode=0o700)
@@ -271,7 +307,7 @@ def build(environment,status):
             retire(daemon,names[short],priors,outputs.get(short))
         check(daemon_roots()==priors,"dedicated daemon image inventory restored before the real cold target pull")
     status["phase"]="prepared"
-    print("Alpine fixture: two real stages; 16 authenticated installed packages, 6 bootstrap ELFs; exact build refs retired.")
+    print("Alpine fixture: two real stages; 16 authenticated installed packages, 6 bootstrap ELFs, 5 verified temporary APK nodes retired; exact build refs retired.")
 
 
 if __name__=="__main__":

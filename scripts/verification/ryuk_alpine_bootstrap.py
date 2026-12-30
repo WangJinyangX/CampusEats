@@ -21,6 +21,9 @@ LINKS = {
 }
 LOADER = "lib/ld-musl-x86_64.so.1"
 
+INSTALL_HELPER = {'provider': 'busybox', 'version': '1.38.0-r13', 'sourceAPK': 'busybox-1.38.0-r13.apk', 'sourceAPKSHA256': 'c052b732278c0ddae64ae49c1e1c0c0243a2657402a3dbd2028d6e75f24b1c8b', 'sourceMember': 'bin/busybox', 'contextMember': 'bootstrap/install-busybox', 'bytes': 812800, 'sha256': '93c69241638bb5507938c9c6c60be12edfdc47aa94ed4292fb77264fb4ca140d', 'mode': 493, 'uid': 0, 'gid': 0, 'interp': ['/lib/ld-musl-x86_64.so.1'], 'needed': ['libc.musl-x86_64.so.1'], 'soname': [], 'license': 'GPL-2.0-only', 'role': 'read-only ephemeral install guard in fixture-materials RUN; never copied to final filesystem'}
+INSTALL_DEVICES = {'upstream': 'apk-tools v3.0.15', 'officialSourceURL': 'https://distfiles.alpinelinux.org/distfiles/v3.25/apk-tools-v3.0.15.tar.gz', 'officialSourceSHA256': '98dc1c6b1dc502e720e8e083e55ec12729e72e218873f0fb1c586b94e6170fa5', 'officialSourceSHA512': 'e9e386d41107cd06a4e43e5c5506f4b481a13a6fafbd41156c76e642a010bd8ebb50bfe2968261f9daf5dfd9bde9d2805382e422f48e759cbc1cf581b832b429', 'aportsCommit': '1ab06b81452f9ddca1beed16552c2244afe2fac1', 'member': 'src/package.c', 'memberSHA256': '76ac11c419e96b92e937fe094c45357dc5cd2506dcb687902198bbc4c00f570c', 'function': 'make_device_tree', 'nodes': {'null': {'major': 1, 'minor': 3, 'mode': 438}, 'zero': {'major': 1, 'minor': 5, 'mode': 438}, 'random': {'major': 1, 'minor': 8, 'mode': 438}, 'urandom': {'major': 1, 'minor': 9, 'mode': 438}, 'console': {'major': 5, 'minor': 1, 'mode': 384}}, 'uid': 0, 'gid': 0, 'role': 'five exact temporary nodes only, after original apk lifecycle before same RUN commit'}
+
 
 def elf_identity(raw):
     """Only ELF64 little-endian, AMD64 PIE/DSO, resolved through its own program headers."""
@@ -126,3 +129,73 @@ def bootstrap(spec, payloads, packages):
                     used.add(name)
     require(used==set(FILES)|set(LINKS),"complete bootstrap context")
     return output.getvalue()
+
+
+def installation_helper(spec, payload, package):
+    """One separately locked signed BusyBox executable; not persistent bootstrap input."""
+    require(spec == INSTALL_HELPER and package["package"] == spec["provider"] and
+            package["version"] == spec["version"] and package["sha256"] == spec["sourceAPKSHA256"] and
+            package["license"] == spec["license"], "fixed installation helper origin")
+    with tarfile.open(fileobj=BytesIO(payload),mode="r:") as src:
+        matches=[m for m in src if m.name==spec["sourceMember"]]
+        require(len(matches)==1,"unique signed installation helper")
+        m=matches[0]
+        require(m.isfile() and m.uid==spec["uid"] and m.gid==spec["gid"] and
+                m.mode==spec["mode"] and m.size==spec["bytes"],"installation helper physical metadata")
+        data=src.extractfile(m).read()
+        require(digest(data)==spec["sha256"] and elf_identity(data)==
+                {k:spec[k] for k in ("interp","needed","soname")},"installation helper physical ELF")
+    return data
+
+
+def installation_command(helper, devices):
+    """Derive the exact single RUN script solely from immutable reviewed inputs."""
+    require(helper==INSTALL_HELPER and devices==INSTALL_DEVICES,"fixed installation device source contract")
+    prefix="/rootfs/dev/"
+    paths=[prefix+x for x in devices["nodes"]]
+    script=[
+        "set -eu",
+        "set -o pipefail",
+        "B=/fixture-tools/busybox",
+        "export LC_ALL=C",
+        "reject() { \"$B\" printf '%s\\n' DOT7_APK_DEVICES_REJECTED_V1; exit 1; }",
+        "[ -f \"$B\" ] && [ ! -L \"$B\" ] && [ \"$(\"$B\" stat -c '%a:%u:%g:%h' \"$B\")\" = '755:0:0:1' ] || reject",
+        "[ \"$(\"$B\" sha256sum \"$B\")\" = \""+helper["sha256"]+"  $B\" ] || reject",
+        "/sbin/apk --root /rootfs --arch x86_64 --keys-dir etc/apk/keys --repositories-file /publicrepo/empty --network=no --no-logfile --no-progress --repository /publicrepo add --initdb alpine-baselayout alpine-keys alpine-release apk-tools busybox musl-utils",
+        "[ -d /rootfs ] && [ ! -L /rootfs ] && [ \"$(\"$B\" stat -c '%a:%u:%g' /rootfs)\" = '755:0:0' ] || reject",
+        "[ -d /rootfs/dev ] && [ ! -L /rootfs/dev ] && [ \"$(\"$B\" stat -c '%a:%u:%g' /rootfs/dev)\" = '755:0:0' ] || reject",
+    ]
+    for name,row in devices["nodes"].items():
+        target=prefix+name
+        expected=f"{row['major']:x}:{row['minor']:x}:{row['mode']:o}:{devices['uid']}:{devices['gid']}:1"
+        script.append(f"[ -c {target} ] && [ ! -L {target} ] && [ \"$(\"$B\" stat -c '%t:%T:%a:%u:%g:%h' {target})\" = '{expected}' ] || reject")
+    for target in ("/rootfs/dev/pts","/rootfs/dev/shm"):
+        script.append(f"[ -d {target} ] && [ ! -L {target} ] && [ \"$(\"$B\" stat -c '%a:%u:%g' {target})\" = '755:0:0' ] || reject")
+    directories=["/rootfs/dev","/rootfs/dev/pts","/rootfs/dev/shm"]
+    subtree="\"$B\" find /rootfs/dev -xdev -print"
+    script.extend([
+        "devtree=$( "+subtree+" ) || reject",
+        "devtree=$(\"$B\" printf '%s\\n' \"$devtree\" | \"$B\" sort) || reject",
+        "devwant=$(\"$B\" printf '%s\\n' "+" ".join(sorted(directories+paths))+")",
+        "[ \"$devtree\" = \"$devwant\" ] || reject",
+    ])
+    find="\"$B\" find /rootfs -xdev \\( -type c -o -type b -o -type p -o -type s \\) -print"
+    script.extend([
+        "found=$( "+find+" ) || reject",
+        "found=$(\"$B\" printf '%s\\n' \"$found\" | \"$B\" sort) || reject",
+        "want=$(\"$B\" printf '%s\\n' "+" ".join(sorted(paths))+")",
+        "[ \"$found\" = \"$want\" ] || reject",
+        "\"$B\" rm -- "+" ".join(paths),
+        "left=$( "+find+" ) || reject",
+        "[ -z \"$left\" ] || reject",
+    ])
+    for target in paths:
+        script.append(f"[ ! -e {target} ] && [ ! -L {target} ] || reject")
+    script.extend([
+        "devtree=$( "+subtree+" ) || reject",
+        "devtree=$(\"$B\" printf '%s\\n' \"$devtree\" | \"$B\" sort) || reject",
+        "devwant=$(\"$B\" printf '%s\\n' "+" ".join(directories)+")",
+        "[ \"$devtree\" = \"$devwant\" ] || reject",
+    ])
+    script.append("\"$B\" printf '%s\\n' DOT7_APK_DEVICES_VERIFIED_RETIRED_V1")
+    return "; ".join(script)

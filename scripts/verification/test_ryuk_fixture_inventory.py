@@ -3,11 +3,12 @@ from io import BytesIO
 import json
 from pathlib import Path
 import tarfile
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from build_ryuk_alpine_fixture import loader_map, owned, retire
+from build_ryuk_alpine_fixture import loader_map, owned, retire, verified_installation_marker
 from ryuk_alpine_materials import BUNDLE
 from ryuk_cold_pull import PulledFixture
 from ryuk_fixture_inventory import decode_db,expected_db,snapshot
@@ -28,6 +29,23 @@ class PhysicalGate(unittest.TestCase):
         self.config=ident(b"owned")
         self.tag="campuseats-ryuk-final:"+"a"*32
         self.current={"id":self.config,"layers":[ident(b"layer")],"tags":[self.tag],"refs":[]}
+
+    def test_actual_first_device_marker_private_bounded_exact_and_single(self):
+        good=b"#9 0.42 DOT7_APK_DEVICES_VERIFIED_RETIRED_V1"
+        reject=b"#9 0.42 DOT7_APK_DEVICES_REJECTED_V1"
+        with TemporaryDirectory() as d:
+            root=Path(d).resolve()
+            stdout=root/"build-private-build.stdout";stderr=root/"build-private-build.stderr"
+            stdout.write_bytes(b"");stderr.write_bytes(good)
+            self.assertEqual(verified_installation_marker(root),5)
+            stdout.write_bytes(good);stderr.write_bytes(b"")
+            self.assertEqual(verified_installation_marker(root),5)
+            for a,b in ((b"",b""),(good,good),(good,reject),(b"",reject),
+                        (b"RUN "+good,b""),(good+b" private path",b"")):
+                stdout.write_bytes(a);stderr.write_bytes(b)
+                with self.assertRaises(ValueError):verified_installation_marker(root)
+            stdout.write_bytes(b"a"*(16*1024**2+1));stderr.write_bytes(good)
+            with self.assertRaises(ValueError):verified_installation_marker(root)
 
     def test_full_installed_db_identifies_signed_packages(self):
         expected=expected_db(self.lock)
