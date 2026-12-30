@@ -54,6 +54,33 @@ def publish(root,ident,steps,passed):
     doc={"schema":"campuseats-reader-shadow-counts-v1",**ident,"scopes":clean,"passed":passed}
     out=root/".local/security/resolved/npm-reader-comparison-v1.json"
     with out.open("x",encoding="utf8") as f:json.dump(doc,f,separators=(",",":"),sort_keys=True)
+    return doc
+
+
+def public_line(doc,env):
+    """Same existing typed receipt only, independently validate public scope.
+
+    No child stdout/stderr, raw advisory/BOM, filenames or diagnostic text is
+    copied. Missing comparison results remain null/absent, never zero.
+    """
+    if type(doc) is not dict or set(doc)!={"schema","revision","run","attempt","scopes","passed"}:
+        raise ValueError("Unexpected public comparison shape")
+    ident=source_id(env)
+    if (doc["schema"]!="campuseats-reader-shadow-counts-v1" or
+            type(doc["run"]) is not int or type(doc["attempt"]) is not int or
+            not 0<doc["run"]<10**18 or not 0<doc["attempt"]<10**9 or
+            any(doc[k]!=v for k,v in ident.items()) or type(doc["passed"]) is not bool or
+            type(doc["scopes"]) is not dict or set(doc["scopes"])!=set(SCOPES)):
+        raise ValueError("Unbound public comparison")
+    clean={}
+    for scope in SCOPES:
+        row=doc["scopes"][scope]
+        if type(row) is not dict or set(row)!={"exit","counts"} or type(row["exit"]) is not dict or type(row["counts"]) is not dict:
+            raise ValueError("Unapproved public comparison row")
+        clean[scope]=safe_row(row["exit"],row["counts"])
+    bounded={"schema":"campuseats-reader-shadow-counts-v1",**ident,"scopes":clean,"passed":doc["passed"]}
+    return json.dumps(bounded,separators=(",",":"),sort_keys=True,ensure_ascii=True)
+
 
 def run_all(root,tmp_parent,env):
     root=root.resolve(strict=True);tmp_parent=tmp_parent.resolve(strict=True)
@@ -111,7 +138,10 @@ def run_all(root,tmp_parent,env):
         if any(codes[step]!=0 for step in required):ok=False
         steps[scope]=safe_row(codes,nums)
     # Deliberately no URL, path, advisory body, warning, exception text or free-form field.
-    publish(root,ident,steps,ok)
+    doc=publish(root,ident,steps,ok)
+    # Independently revalidate the exact existing numeric receipt before
+    # making its fixed safe projection visible. The original gate is unchanged.
+    print(public_line(doc,env))
     return ok
 
 if __name__=="__main__":
