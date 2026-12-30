@@ -5,10 +5,13 @@ diagnostic emits only a bounded projection. A match does NOT accept risks or
 replace the original full audit gate.
 """
 from __future__ import annotations
-import hashlib, json, os, re, stat, subprocess, sys
+import hashlib, json, os, re, stat, subprocess, sys, urllib.request
 from pathlib import Path
 
 PIN="bb69e877c30ee0d1eab4d4d2b09bc6dd39b2dc6a16985fe3ee9e31ae859ac04b"
+POLICY_PIN="e28704ba761f99fb8b602e14d08a893627c18c24df61e1e094a69ecdf6c21601"
+ROLE_PATHS=('.gitattributes', 'deploy/docker/web.Dockerfile', 'frontend/admin', 'frontend/client', 'frontend/contracts', 'frontend/shared', 'scripts/audit-resolved-inputs.ps1', 'scripts/build-frontends.ps1', 'scripts/node-verified-install', 'scripts/test-fixtures', 'scripts/verification/check-client-audit.mjs', 'scripts/verification/fixture_install_coverage.py', 'scripts/verification/npm_launcher_inventory.py', 'scripts/verification/shadow_frontend_business.py', 'scripts/verification/shadow_npm_readers.py')
+FRESHNESS_URL="https://registry.npmjs.org/-/package/npm/dist-tags"
 NAME=re.compile(r"(?:@[a-z0-9_.-]+/)?[a-z0-9_.-]+")
 VERSION=re.compile(r"[0-9][0-9A-Za-z_.+-]*")
 ADVISORY=re.compile(r"GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}")
@@ -76,9 +79,10 @@ def safe_member(root,name):
 
 def binding(env,git_head):
     required={"GITHUB_ACTIONS":"true","RUNNER_ENVIRONMENT":"github-hosted","RUNNER_OS":"Linux",
-              "GITHUB_REPOSITORY":"WangJinyangX/CampusEats","GITHUB_JOB":"verify",
-              "GITHUB_EVENT_NAME":"pull_request","GITHUB_REF":"refs/pull/26/merge"}
-    need(all(env.get(k)==v for k,v in required.items()))
+              "GITHUB_REPOSITORY":"WangJinyangX/CampusEats","GITHUB_JOB":"verify"}
+    need(all(env.get(k)==v for k,v in required.items()) and
+         (env.get("GITHUB_EVENT_NAME"),env.get("GITHUB_REF")) in
+         (("pull_request","refs/pull/26/merge"),("push","refs/heads/master")))
     rev,run,attempt=(env.get(k,"") for k in ("GITHUB_SHA","GITHUB_RUN_ID","GITHUB_RUN_ATTEMPT"))
     need(type(rev) is str and SHA1.fullmatch(rev) and rev==git_head and type(run) is str and
          re.fullmatch(r"[1-9][0-9]{0,15}",run) and type(attempt) is str and re.fullmatch(r"[1-9][0-9]{0,3}",attempt))
@@ -315,12 +319,81 @@ def current_git_head(workspace):
     need(SHA1.fullmatch(head))
     return head
 
+def reviewed_policy(path):
+    raw=bounded(path,16384)
+    need(hashlib.sha256(raw).hexdigest()==POLICY_PIN)
+    policy=strict(raw)
+    need(policy["schema"]=="campuseats-npm-stock-reviewed-role-risk-v1" and
+         policy["scope"]=="github-hosted-verify-stock-npm-cli" and policy["fixedPublicMaterialSHA256"]==PIN and
+         type(policy["originalRawAdvisoryPairs"]) is int and policy["originalRawAdvisoryPairs"]==40 and
+         type(policy["originalRawScannerExit"]) is int and policy["originalRawScannerExit"]==1 and
+         policy["reviewedPhysicalFiles"]==1927 and policy["reviewedCoordinates"]==144 and
+         policy["roleTreeInputs"]==list(ROLE_PATHS) and HASH.fullmatch(policy["roleTreeSHA256"]) and
+         HASH.fullmatch(policy["verifyWorkflowSHA256"]) and
+         policy["officialFreshness"]=={"url":FRESHNESS_URL,"requiredTags":{"latest":"12.2.3","next-11":"11.21.3","next-12":"12.2.3"}})
+    return policy
+
+def current_role_tree(workspace,git_head):
+    need(SHA1.fullmatch(git_head))
+    r=subprocess.run(["git","ls-tree","-rz",git_head,"--",*ROLE_PATHS],
+                     cwd=workspace,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=15,check=True)
+    raw=r.stdout;need(0<len(raw)<=2*1024**2 and raw.endswith(b"\0"))
+    names=set()
+    for row in raw[:-1].split(b"\0"):
+        ident,name=row.split(b"\t",1);mode,kind,oid=ident.split()
+        name=name.decode("utf8")
+        need(mode in (b"100644",b"100755") and kind==b"blob" and SHA1.fullmatch(oid.decode("ascii")) and
+             name not in names and any(name==x or name.startswith(x+"/") for x in ROLE_PATHS))
+        names.add(name)
+    need(all(any(n==x or n.startswith(x+"/") for n in names) for x in ROLE_PATHS))
+    return hashlib.sha256(raw).hexdigest(),len(names)
+
+class NoPublicRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs):
+        return None
+
+def current_official_release_tags():
+    request=urllib.request.Request(FRESHNESS_URL,headers={"Accept":"application/json",
+                "User-Agent":"CampusEats-public-stock-reviewed-role"})
+    with urllib.request.build_opener(NoPublicRedirect()).open(request,timeout=20) as response:
+        need(response.status==200 and response.geturl()==FRESHNESS_URL)
+        raw=response.read(65536+1)
+    need(0<len(raw)<=65536)
+    tags=strict(raw)
+    need(type(tags) is dict and all(type(tags.get(k)) is str for k in ("latest","next-11","next-12")))
+    return {k:tags[k] for k in ("latest","next-11","next-12")}
+
+def reviewed_risk_projection(report,raw_exit,policy,role_sha,role_blobs,workflow_sha,tags):
+    # An exception or stale/new evidence is never an acceptance. The original
+    # audit still wrote its full reports and exited nonzero. Only this known
+    # role's exact forty original records can be classified as reviewed risk.
+    need(type(raw_exit) is int and raw_exit==1 and policy["originalRawScannerExit"]==1 and
+         role_sha==policy["roleTreeSHA256"] and role_blobs==policy["roleTreeBlobCount"] and
+         workflow_sha==policy["verifyWorkflowSHA256"] and tags==policy["officialFreshness"]["requiredTags"])
+    need(report["schema"]=="campuseats-stock-npm-public-role-preview-v1" and report["phase"]=="complete" and
+         report["nodePhysicalMatch"] is True and report["samePreAndPostPhysicalIdentity"] is True and
+         report["allAdvisoryTuplesExact"] is True and report["originalAuditGatePreserved"] is True and
+         report["riskAccepted"] is False and report["stockPhysicalFilesMatched"]==1927 and
+         report["stockManifestEntriesMatched"]==144 and report["coordinateCount"]==144 and
+         report["actualPairs"]==report["candidatePairs"]==policy["originalRawAdvisoryPairs"]==40 and
+         report["notFormalCandidate"] is True)
+    return {"schema":"campuseats-stock-npm-reviewed-risk-v1","identity":report["identity"],
+            "scope":"github-hosted-verify-stock-npm-cli","riskAccepted":True,
+            "rawScannerExit":raw_exit,"rawAdvisoryPairs":report["actualPairs"],"acceptedRiskPairs":40,
+            "physicalFilesMatched":report["stockPhysicalFilesMatched"],"coordinatesMatched":report["coordinateCount"],
+            "allAdvisoryTuplesExact":True,"samePreAndPostPhysicalIdentity":True,
+            "roleSourceMatched":True,"officialReleaseTagsMatch":True,"originalRawReportsUnchanged":True,
+            "otherAuditGatesUnchanged":True,"policySHA256":POLICY_PIN,"notFormalCandidate":True}
+
 def main(argv=None,env=None):
     argv=sys.argv[1:] if argv is None else argv
     env=os.environ if env is None else env
-    phase=argv[0] if len(argv)==1 and argv[0] in ("pre","post") else "unknown"
+    phase=("decide" if argv and argv[0]=="decide" else
+           argv[0] if len(argv)==1 and argv[0] in ("pre","post") else "unknown")
     try:
         need(phase!="unknown")
+        if phase=="decide":
+            need(len(argv)==2 and argv[1]=="1")
         identity=binding(env,env.get("GITHUB_SHA",""))
         workspace=Path(__file__).resolve().parents[2]
         need(workspace==Path(env["GITHUB_WORKSPACE"]) and workspace==Path.cwd().resolve(strict=True))
@@ -332,12 +405,18 @@ def main(argv=None,env=None):
                     "phase":"pre","projectionAvailable":True,"originalAuditGatePreserved":True,"riskAccepted":False}
         else:
             report=observe(env,git_head,workspace,material)
+            if phase=="decide":
+                policy=reviewed_policy(workspace/"scripts"/"verification"/"stock-npm11-reviewed-risk-r1.json")
+                role_sha,role_blobs=current_role_tree(workspace,git_head)
+                workflow_sha=bounded(workspace/".github"/"workflows"/"verify.yml",128*1024,only_hash=True)
+                tags=current_official_release_tags()
+                report=reviewed_risk_projection(report,1,policy,role_sha,role_blobs,workflow_sha,tags)
     except Exception:
         report={"schema":"campuseats-stock-npm-public-role-preview-v1","phase":phase,
                 "projectionAvailable":False,"reason":"invalid-or-unavailable-fixed-shape",
                 "originalAuditGatePreserved":True,"riskAccepted":False}
     print(json.dumps(report,sort_keys=True,separators=(",",":")),flush=True)
-    return 0
+    return 1 if phase=="decide" and report["riskAccepted"] is not True else 0
 
 if __name__=="__main__":
     raise SystemExit(main())

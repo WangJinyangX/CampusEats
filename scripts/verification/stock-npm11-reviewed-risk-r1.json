@@ -1,0 +1,68 @@
+{
+  "actualParentRangesSHA256": "7dd81cf1367a72ff99d0c4f31fa0791161044f8e823ff5df3fb03b0e7de510a3",
+  "actualReview": {
+    "allAdvisoryTuplesExact": true,
+    "attempt": 1,
+    "fixedPublicProjectionSHA256": "143c749ca60e4d47a39a1e5fefa4994c013aa4c73cc91e926391c0cc992afc30",
+    "head": "70de824dd64c575f1e1f995abbb8d573bcfecd7d",
+    "run": 52776254444,
+    "samePreAndPostPhysicalIdentity": true,
+    "workflowSource": "9546111c3de784ff23518f9a032b8cf7c9d26b5a"
+  },
+  "fixedPublicMaterialSHA256": "bb69e877c30ee0d1eab4d4d2b09bc6dd39b2dc6a16985fe3ee9e31ae859ac04b",
+  "officialFreshness": {
+    "requiredTags": {
+      "latest": "12.2.3",
+      "next-11": "11.21.3",
+      "next-12": "12.2.3"
+    },
+    "url": "https://registry.npmjs.org/-/package/npm/dist-tags"
+  },
+  "officialTwelve": {
+    "actualCLICompatibilityNotTestedBecauseNoSecurityImprovement": true,
+    "archiveSHA256": "fa0711dd513fa1386bbad3962a292cb813461cb57dedf07d6eb7efe76dffe897",
+    "declaredNode24Support": true,
+    "fullPhysicalPublicOSVSHA256": "2b1b8f701eae56954d155cb3c2b75201001a1cabc3ef5c18d9561a8485d3fcb5",
+    "newNameAdvisoryPairs": 0,
+    "oldNameAdvisoryPairsAbsent": 0,
+    "physicalManifestPaths": 148,
+    "physicalRegularFiles": 1943,
+    "rawAdvisoryPairs": 40,
+    "sameNameAdvisoryPairsRetained": 40,
+    "uniqueCoordinates": 145,
+    "version": "12.2.3"
+  },
+  "originalOfficialEleven": {
+    "publicInventorySHA256": "ed623f28b9488dd7086a7bafc251ac7d59d891e63c577c87085926b2435968aa",
+    "publicQuerySHA256": "157a514e637418cbbe3e08d1473d631bdfda59db638773660d2a48307534daf2",
+    "version": "11.21.3"
+  },
+  "originalRawAdvisoryPairs": 40,
+  "originalRawScannerExit": 1,
+  "reviewBasis": "Only the exact official stock npm CLI tool role in the hosted verifier. The current official v11 release and latest official v12 release retain the same forty public advisory identities; v12 declares compatible Node support but offers no security improvement. Three individual same-major package updates exist, but they are not a published whole CLI repair, and a manually modified vendor bundle is not the reviewed official CLI. Retain the raw forty findings and original exit 1; actual exact package/advisory versions and modified dates, physical inputs, hosted role and current official release tags must still match. No application, maintained installer, Docker stage, runtime, Go, or other report is covered.",
+  "reviewedCoordinates": 144,
+  "reviewedPhysicalFiles": 1927,
+  "roleTreeBlobCount": 172,
+  "roleTreeInputs": [
+    ".gitattributes",
+    "deploy/docker/web.Dockerfile",
+    "frontend/admin",
+    "frontend/client",
+    "frontend/contracts",
+    "frontend/shared",
+    "scripts/audit-resolved-inputs.ps1",
+    "scripts/build-frontends.ps1",
+    "scripts/node-verified-install",
+    "scripts/test-fixtures",
+    "scripts/verification/check-client-audit.mjs",
+    "scripts/verification/fixture_install_coverage.py",
+    "scripts/verification/npm_launcher_inventory.py",
+    "scripts/verification/shadow_frontend_business.py",
+    "scripts/verification/shadow_npm_readers.py"
+  ],
+  "roleTreeSHA256": "b7b85116a36b3f23115790918db298bca462d4f1820bb57c8c0392b5225d0cbb",
+  "sameMajorComponentComparisonSHA256": "48e1f522b0569a3771a262d8717325ee88af7efb1b297b06b834e6edb3c757a3",
+  "schema": "campuseats-npm-stock-reviewed-role-risk-v1",
+  "scope": "github-hosted-verify-stock-npm-cli",
+  "verifyWorkflowSHA256": "ea6ef84c003737cb3c5376038d6ec538af64488db5b70b2851e2efb4dfe499c4"
+}

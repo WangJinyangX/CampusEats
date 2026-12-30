@@ -120,4 +120,44 @@ class FixedPublicRole(unittest.TestCase):
         d=json.loads(out.getvalue())
         self.assertFalse(d["projectionAvailable"]);self.assertFalse(d["riskAccepted"])
         self.assertTrue(d["originalAuditGatePreserved"]);self.assertNotIn("PRIVATE-MARKER",out.getvalue())
+    def test_master_exact_scope_and_unrelated_ref_blocked(self):
+        master=ENV|{"GITHUB_EVENT_NAME":"push","GITHUB_REF":"refs/heads/master"}
+        self.assertEqual(p.binding(master,SOURCE)["source"],SOURCE)
+        for other in (master|{"GITHUB_REF":"refs/heads/other"},ENV|{"GITHUB_EVENT_NAME":"pull_request_target"}):
+            with self.assertRaises(ValueError):p.binding(other,SOURCE)
+
+    def test_reviewed_risk_all_exact_and_every_change_fails(self):
+        policy=p.reviewed_policy(ROOT/"stock-npm11-reviewed-risk-r1.json")
+        report=p.projection(p.binding(ENV,SOURCE),1927,144,144,EXPECTED,5,2,EXPECTED)
+        report["samePreAndPostPhysicalIdentity"]=True
+        role=policy["roleTreeSHA256"];blobs=policy["roleTreeBlobCount"];workflow=policy["verifyWorkflowSHA256"]
+        tags=policy["officialFreshness"]["requiredTags"]
+        actual=p.reviewed_risk_projection(report,1,policy,role,blobs,workflow,tags)
+        self.assertEqual((actual["rawScannerExit"],actual["rawAdvisoryPairs"],actual["acceptedRiskPairs"]),(1,40,40))
+        self.assertTrue(actual["riskAccepted"]);self.assertTrue(actual["otherAuditGatesUnchanged"])
+        self.assertNotIn("GHSA-",json.dumps(actual))
+        for k,v in (("allAdvisoryTuplesExact",False),("samePreAndPostPhysicalIdentity",False),("actualPairs",39),
+                    ("nodePhysicalMatch",False),("riskAccepted",True),("stockPhysicalFilesMatched",1926)):
+            with self.subTest(k=k),self.assertRaises(ValueError):p.reviewed_risk_projection(report|{k:v},1,policy,role,blobs,workflow,tags)
+        for args in ((2,role,blobs,workflow,tags),(1,"a"*64,blobs,workflow,tags),(1,role,blobs-1,workflow,tags),
+                     (1,role,blobs,"b"*64,tags),(1,role,blobs,workflow,tags|{"latest":"12.2.4"})):
+            with self.subTest(args=args),self.assertRaises(ValueError):p.reviewed_risk_projection(report,args[0],policy,args[1],args[2],args[3],args[4])
+
+    def test_required_decision_errors_cannot_be_success(self):
+        out=io.StringIO()
+        with contextlib.redirect_stdout(out),patch.object(p,"current_git_head",side_effect=AssertionError("must not run git")):
+            self.assertEqual(p.main(["decide"],ENV),1)
+            self.assertEqual(p.main(["decide","2"],ENV),1)
+            self.assertEqual(p.main(["decide","1"],ENV|{"GITHUB_SHA":"PRIVATE-MARKER"}),1)
+        for line in out.getvalue().splitlines():
+            d=json.loads(line);self.assertFalse(d["riskAccepted"]);self.assertFalse(d["projectionAvailable"])
+        self.assertNotIn("PRIVATE-MARKER",out.getvalue())
+
+    def test_real_role_tree_and_workflow_pins(self):
+        policy=p.reviewed_policy(ROOT/"stock-npm11-reviewed-risk-r1.json")
+        repo=ROOT.parents[1]
+        head=p.current_git_head(repo)
+        self.assertEqual(p.current_role_tree(repo,head),(policy["roleTreeSHA256"],policy["roleTreeBlobCount"]))
+        self.assertEqual(p.bounded(repo/".github"/"workflows"/"verify.yml",128*1024,only_hash=True),policy["verifyWorkflowSHA256"])
+
 if __name__=="__main__":unittest.main()
