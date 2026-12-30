@@ -82,4 +82,11 @@ class ReviewedMavenGate(unittest.TestCase):
         public=json.loads((root/"scripts/verification/maven-reviewed-material-r1.json").read_bytes())
         self.assertEqual(public["rawAdvisoryPairs"],41);self.assertEqual(public["queriedCoordinates"],629)
         self.assertEqual(len(public["profile"]),12)
+        rebind=public["currentOwnedInputRebinding"]
+        self.assertEqual(public["reviewedRun"],52614564545)
+        self.assertEqual(public["profile"]["ownedInputs"],rebind["currentOwnedInputs"])
+        self.assertEqual(rebind["previousOwnedInputs"],"828a9d1e0d28824b985437dbfa263a6a3580c2da902f23ebb0c67cb77b33ba72")
+        self.assertEqual(rebind["currentOwnedInputs"],"ba46b40a503bb2d3045b17696f47410cd7d7736b0fc5d305e0b2ba62baec2caf")
+        self.assertEqual((rebind["rawScannerExit"],rebind["rawAdvisoryPairs"],rebind["queriedCoordinates"],rebind["otherProfileFieldsMatched"],rebind["reviewedOfficialRecordsMatched"]),(1,41,629,11,23))
+        self.assertTrue(rebind["applicationAndReactorsMatched"])
 if __name__=="__main__":unittest.main()
