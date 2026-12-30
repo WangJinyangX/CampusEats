@@ -1,6 +1,39 @@
 {
   "normRisk": {
     "actualOfficialLauncherSymbolProofSHA256": "8db6acae76fb3a1740f91d7a526b640c97e45b1ecd6b21eaa824290ec57d6323",
+    "officialAliasReview": {
+      "coordinate": [
+        "golang.org/x/text",
+        "0.37.0"
+      ],
+      "cve": "CVE-2026-56852",
+      "firstOfficialResponseSHA256": "2980af5e9d3029fe686193696395ac3ca261aa0529d7a3db054b8aa8d4a0c47b",
+      "historicalSourcePolicySHA256": "03294c5879962512c18e102368a54ad037bd70c5fd926d9f598904191455386b",
+      "laterOfficialResponseSHA256": "548d1c1465c65e4b275dc9c5ebbb50ee91d41fe1a713f771877e76cb65b6d1b7",
+      "officialQuerySHA256": "33f8a52df1baba3f410eb8b664864f086cb323ac450d812bdbc8ba3f8d9c2134",
+      "officialRecords": {
+        "GHSA-jpjm-c3r5-q96r": {
+          "approvedProviderModified": [
+            "2026-12-30T19:45:04.342112Z",
+            "2026-12-30T20:14:46.122690Z"
+          ],
+          "detailCanonicalExceptModifiedSHA256": "90173f04613df1916c0996b76bf474a0f31a0ab4cf94145adf3b950b00f38fcf",
+          "officialDetailModified": "2026-12-30T19:45:04.342112104Z",
+          "officialDetailSHA256": "c50f92a33c9c980e0d6ac2cc3baa390fc220392061e7320749b76f7cacf85ce3"
+        },
+        "GO-2026-5970": {
+          "approvedProviderModified": [
+            "2026-12-19T13:12:48.073289Z",
+            "2026-12-30T20:14:46.122690Z"
+          ],
+          "detailCanonicalExceptModifiedSHA256": "d66c1ae70f4a6ae3f1d365fe3ed909d0cdc2095334e6007e62b4d95fff3c3b70",
+          "officialDetailModified": "2026-12-19T13:12:48.073289301Z",
+          "officialDetailSHA256": "95752dc5099d331ff845b70318e9de7f3397641ef89ec1e7aa17a7a15e35d7a7"
+        }
+      },
+      "officialRevisionProjectionSHA256": "89caf418e6b1887bf6ee8bc0b592375200c15366a2a8258e1c3c50c0ee1a738c",
+      "sameOfficialGOPhysicalImplementationScope": true
+    },
     "officialCurrentReleaseEndpoint": "https://go.dev/dl/?mode=json",
     "officialNoCompatibleSupportedReleaseReviewSHA256": "2c617a2a04c76e64af6cc1857c22ee5ac6831ea74a9a9fa15444d58b30bd634e",
     "originalOfficialSupportedReleases": [
@@ -1047,6 +1080,119 @@
       },
       "providerModified": "2026-12-21T06:40:43.651981Z",
       "reason": "A3 independently checked fixed Go standard library release branch history 70aa2e6 / #83346"
+    },
+    {
+      "coordinate": [
+        "golang.org/x/text",
+        "0.37.0"
+      ],
+      "externalPaths": [
+        "golang.org/x/text/unicode/norm"
+      ],
+      "id": "GHSA-jpjm-c3r5-q96r",
+      "kind": "actual-unremediated",
+      "officialDetailSHA256": "c50f92a33c9c980e0d6ac2cc3baa390fc220392061e7320749b76f7cacf85ce3",
+      "officialModified": "2026-12-30T19:45:04.342112104Z",
+      "olderPhysicalScopeOfficialRecordSHA256": "95752dc5099d331ff845b70318e9de7f3397641ef89ec1e7aa17a7a15e35d7a7",
+      "physicalVendorPaths": {
+        "golang.org/x/text/unicode/norm": {
+          "go/src/cmd/vendor/": {
+            "files": {
+              "golang.org/x/text/unicode/norm/composition.go": {
+                "bytes": 14452,
+                "sha256": "3d1be52960f2693926472819b747646e7d2371d2bb5f53097cf9d46c913052df"
+              },
+              "golang.org/x/text/unicode/norm/forminfo.go": {
+                "bytes": 9197,
+                "sha256": "fceb28bef5efec8347536a89018e906f607a70a91051d9360b3656867efe2d9e"
+              },
+              "golang.org/x/text/unicode/norm/input.go": {
+                "bytes": 2070,
+                "sha256": "965b431790bb139543d71a9c497920ef7d9a15af417456a2bbd0cdb629330e8d"
+              },
+              "golang.org/x/text/unicode/norm/iter.go": {
+                "bytes": 11280,
+                "sha256": "16a40d326f9b37c5430a18894f718007728ce8324afb08d8c0a17ce7289714b0"
+              },
+              "golang.org/x/text/unicode/norm/normalize.go": {
+                "bytes": 15238,
+                "sha256": "b9e7aeff51e6cb036ff4e8c6255410e7068c112e329a137d333e639f63c4a8ab"
+              },
+              "golang.org/x/text/unicode/norm/readwriter.go": {
+                "bytes": 2957,
+                "sha256": "d600d1f6cff2536dbb49a0f6bb8c06f6fc05f2754dad2dc05f1d44f9e8e48a35"
+              },
+              "golang.org/x/text/unicode/norm/tables15.0.0.go": {
+                "bytes": 395028,
+                "sha256": "49dda94f9429bac8c29efe11e09558d46abfaa3c8e1de59816f2910b99cade04"
+              },
+              "golang.org/x/text/unicode/norm/tables17.0.0.go": {
+                "bytes": 402801,
+                "sha256": "26784025eb1881a4452f101a7ef34b33c8ca02bd0603bfec41d2c823494ff7cb"
+              },
+              "golang.org/x/text/unicode/norm/transform.go": {
+                "bytes": 2422,
+                "sha256": "6f8014595643e2acae76d47ed6abe8ace969a0c9070dbfa5a89c86bebcec812d"
+              },
+              "golang.org/x/text/unicode/norm/trie.go": {
+                "bytes": 1233,
+                "sha256": "d87793d558251ee8824954f0b7bc5564803e4c9d59a8c4eebb4c3c5cfbd19492"
+              }
+            },
+            "listed": true,
+            "physicalFiles": 10
+          },
+          "go/src/vendor/": {
+            "files": {
+              "golang.org/x/text/unicode/norm/composition.go": {
+                "bytes": 14452,
+                "sha256": "3d1be52960f2693926472819b747646e7d2371d2bb5f53097cf9d46c913052df"
+              },
+              "golang.org/x/text/unicode/norm/forminfo.go": {
+                "bytes": 9197,
+                "sha256": "fceb28bef5efec8347536a89018e906f607a70a91051d9360b3656867efe2d9e"
+              },
+              "golang.org/x/text/unicode/norm/input.go": {
+                "bytes": 2070,
+                "sha256": "965b431790bb139543d71a9c497920ef7d9a15af417456a2bbd0cdb629330e8d"
+              },
+              "golang.org/x/text/unicode/norm/iter.go": {
+                "bytes": 11280,
+                "sha256": "16a40d326f9b37c5430a18894f718007728ce8324afb08d8c0a17ce7289714b0"
+              },
+              "golang.org/x/text/unicode/norm/normalize.go": {
+                "bytes": 15238,
+                "sha256": "b9e7aeff51e6cb036ff4e8c6255410e7068c112e329a137d333e639f63c4a8ab"
+              },
+              "golang.org/x/text/unicode/norm/readwriter.go": {
+                "bytes": 2957,
+                "sha256": "d600d1f6cff2536dbb49a0f6bb8c06f6fc05f2754dad2dc05f1d44f9e8e48a35"
+              },
+              "golang.org/x/text/unicode/norm/tables15.0.0.go": {
+                "bytes": 395028,
+                "sha256": "49dda94f9429bac8c29efe11e09558d46abfaa3c8e1de59816f2910b99cade04"
+              },
+              "golang.org/x/text/unicode/norm/tables17.0.0.go": {
+                "bytes": 402801,
+                "sha256": "26784025eb1881a4452f101a7ef34b33c8ca02bd0603bfec41d2c823494ff7cb"
+              },
+              "golang.org/x/text/unicode/norm/transform.go": {
+                "bytes": 2422,
+                "sha256": "6f8014595643e2acae76d47ed6abe8ace969a0c9070dbfa5a89c86bebcec812d"
+              },
+              "golang.org/x/text/unicode/norm/trie.go": {
+                "bytes": 1233,
+                "sha256": "d87793d558251ee8824954f0b7bc5564803e4c9d59a8c4eebb4c3c5cfbd19492"
+              }
+            },
+            "listed": true,
+            "physicalFiles": 10
+          }
+        }
+      },
+      "providerModified": "2026-12-30T19:45:04.342112Z",
+      "reason": "same official CVE-2026-56852 and fixed external x/text 0.39.0; GO official record retains precise norm path; exact existing actual internal vendor-only role and separate original advisory row",
+      "relatedReviewedOfficialGoRecord": "GO-2026-5970"
     }
   ]
 }

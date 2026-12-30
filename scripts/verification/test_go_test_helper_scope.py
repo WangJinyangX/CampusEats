@@ -20,14 +20,15 @@ class Scope(unittest.TestCase):
               "vendor":{(x["coordinate"][0],"v"+x["coordinate"][1]) for x in self.policy["vendorRecords"]},
               "downloads":{},"before":{},"after":{},"owners":set(),
               "normal":{"net/http":["stdlib","1.27.5"]},"race":{"net/http":["stdlib","1.27.5"]},
-              "linked":{},"root_lock_sha":None,"freshness":"a"*64}
+              "linked":{},"root_lock_sha":None,"freshness":"a"*64,
+              "norm_provider":scope.norm_provider_proof(self.policy,found)[0]}
         args.update(overrides)
         return scope.decisions(self.policy,**args)
 
     def test_current_go_roles_and_original_unknown_retained(self):
         found={(*x["coordinate"],x["id"]):x["providerModified"] for x in self.policy["vendorRecords"]}
         unknown=("stdlib","1.27.5","GO-2026-99999");found[unknown]="new"
-        actual=self.evaluate(found);self.assertEqual(len(actual),19);self.assertNotIn(unknown,actual)
+        actual=self.evaluate(found);self.assertEqual(len(actual),20);self.assertNotIn(unknown,actual)
         risk=next(k for k in actual if k[2]=="GO-2026-5970")
         self.assertEqual(actual[risk]["decision"],"accepted-unremediated-internal-go-tool-risk")
         self.assertNotIn(risk,self.evaluate(found,freshness=None))
@@ -35,6 +36,47 @@ class Scope(unittest.TestCase):
         coord=(risk[0],"v"+risk[1]);self.assertNotIn(risk,self.evaluate(found,downloads={coord:{}}))
         absent=next(k for k in actual if k[2]=="GO-2026-6860")
         self.assertNotIn(absent,self.evaluate(found,normal={"vendor/golang.org/x/net/html":["stdlib","1.27.5"]}))
+
+    def test_two_original_norm_rows_same_risk_and_reviewed_index_precision(self):
+        review=self.policy["normRisk"]["officialAliasReview"];coord=tuple(review["coordinate"])
+        found={(*coord,i):review["officialRecords"][i]["approvedProviderModified"][-1] for i in scope.NORM_IDS}
+        self.assertEqual(set(self.evaluate(found)),set(found))
+        self.assertTrue(all(x["decision"]=="accepted-unremediated-internal-go-tool-risk" for x in self.evaluate(found).values()))
+        self.assertEqual(self.evaluate(found,freshness=None),{})
+        self.assertEqual(self.evaluate(found,norm_provider={}),{})
+        v=(coord[0],"v"+coord[1]);self.assertEqual(self.evaluate(found,downloads={v:{}}),{})
+        self.assertEqual(self.evaluate(found,before={v:{}}),{})
+        self.assertEqual(self.evaluate(found,after={v:{}}),{})
+        self.assertEqual(scope.provider_time("2026-12-30T20:14:46.12269Z"),scope.provider_time("2026-12-30T20:14:46.122690Z"))
+        self.assertNotEqual(scope.provider_time("2026-12-30T20:14:46.122690001Z"),scope.provider_time("2026-12-30T20:14:46.122690Z"))
+        newer={k:"2026-12-30T20:25:00.123456Z" for k in found}
+        with patch.object(scope,"current_public_norm_detail") as f:
+            self.assertEqual(scope.norm_provider_proof(self.policy,found)[0],found);f.assert_not_called()
+            self.assertEqual(scope.norm_provider_proof(self.policy,newer)[0],{});f.assert_not_called()
+            f.return_value={"rawSHA256":"a"*64,"detailModified":"2026-12-30T20:25:00Z","semanticSHA256":"b"*64}
+            valid,evidence=scope.norm_provider_proof(self.policy,newer,allow_live=True)
+            self.assertEqual(valid,newer);self.assertEqual(set(evidence),scope.NORM_IDS);self.assertEqual(f.call_count,2)
+            self.assertEqual({call.args[1] for call in f.call_args_list},scope.NORM_IDS)
+            self.assertEqual(set(self.evaluate(newer,norm_provider=valid)),set(newer))
+            f.reset_mock();f.side_effect=[f.return_value,None]
+            self.assertEqual(scope.norm_provider_proof(self.policy,newer,allow_live=True)[0],{});self.assertEqual(f.call_count,2)
+        wrong={(*coord,"GO-2026-99999"):"2026-12-30T20:25:00Z",(coord[0],"0.38.0","GO-2026-5970"):"2026-12-30T20:25:00Z"}
+        with patch.object(scope,"current_public_norm_detail") as f:
+            self.assertEqual(scope.norm_provider_proof(self.policy,wrong,allow_live=True)[0],{});f.assert_not_called()
+
+    def test_norm_official_detail_whole_semantics_except_only_modified(self):
+        from copy import deepcopy
+        i="GO-2026-5970";p=deepcopy(self.policy)
+        detail={"id":i,"modified":"2026-12-30T20:25:00.1Z","aliases":["CVE-2026-56852"],"affected":[{"fixture":"official-bound"}]}
+        canon=lambda d:json.dumps(d,sort_keys=True,separators=(",",":"),ensure_ascii=True).encode()
+        p["normRisk"]["officialAliasReview"]["officialRecords"][i]["detailCanonicalExceptModifiedSHA256"]=scope.raw_sha(canon({k:v for k,v in detail.items() if k!="modified"}))
+        self.assertIsNotNone(scope.fixed_norm_detail(p,canon(detail),i))
+        self.assertIsNotNone(scope.fixed_norm_detail(p,canon({**detail,"modified":"2026-12-30T20:26:00.2Z"}),i))
+        for row in ({**detail,"affected":[]},{**detail,"aliases":[]},{**detail,"unreviewed":True},{**detail,"withdrawn":"2026-12-30T20:26:00Z"},{**detail,"modified":"invalid"}):
+            with self.subTest(row=tuple(row)):
+                self.assertIsNone(scope.fixed_norm_detail(p,canon(row),i))
+        self.assertIsNone(scope.fixed_norm_detail(p,b'{"id":"GO-2026-5970","id":"GO-2026-5970"}',i))
+        self.assertIsNone(scope.fixed_norm_detail(p,canon(detail),"GO-2026-99999"))
 
     def test_exact_go_affected_packages_and_current_independent_owner(self):
         row=next(r for r in self.policy["vendorRecords"] if r["id"]=="GO-2026-6603")

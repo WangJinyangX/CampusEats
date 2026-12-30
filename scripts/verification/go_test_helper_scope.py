@@ -10,7 +10,8 @@ from pathlib import Path
 import re
 import stat
 import subprocess
-from urllib.request import Request, build_opener
+from urllib.request import Request, build_opener, ProxyHandler
+from datetime import datetime
 
 from audit_maven_advisories import NoRedirect, public_coords
 from stock_public_role import bounded, strict, load_pages, ordinary, ident, cross
@@ -18,11 +19,12 @@ from toxiproxy_provenance import tool_modules, module_cache, bind_cache
 
 ROOT=Path(__file__).resolve().parents[2]
 POLICY=Path(__file__).with_name("go-test-helper-exact-scope-v1.json")
-POLICY_SHA="03294c5879962512c18e102368a54ad037bd70c5fd926d9f598904191455386b"
+POLICY_SHA="bee1eff3b97ce49cfd6bbd84855b52aa9f1948f154547f3587c0fcb823552031"
 HEX=re.compile(r"[0-9a-f]{64}")
 ADVISORY=re.compile(r"(?:(?:GO|CVE)-[0-9]{4}-[0-9]{4,8}|GHSA-[23456789cfghjmpqrvwx]{4}(?:-[23456789cfghjmpqrvwx]{4}){2})")
 WHEN=re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z")
 VENDORS=("go/src/cmd/vendor/","go/src/vendor/")
+NORM_IDS={"GO-2026-5970","GHSA-jpjm-c3r5-q96r"}
 REPO="WangJinyangX/CampusEats"
 ROOTS={"toxiproxy":"B2-test-proxy-build","ryuk":"B2-Ryuk-upstream-test-inputs"}
 SCOPE_PHASES={"helper-inputs","source-binding","policy","official-archive","official-tool-files",
@@ -59,8 +61,12 @@ def policy_document():
     raw=bounded(POLICY,128*1024)
     need(raw_sha(raw)==POLICY_SHA)
     policy=strict(raw)
-    need(policy["schema"]=="campuseats-go-test-helper-exact-scope-v1" and len(policy["vendorRecords"])==19
+    need(policy["schema"]=="campuseats-go-test-helper-exact-scope-v1" and len(policy["vendorRecords"])==20
          and len(policy["ryukGrpc"]["officialRecords"])==10)
+    risk=policy["normRisk"]["officialAliasReview"]
+    need(risk["coordinate"]==["golang.org/x/text","0.37.0"] and risk["cve"]=="CVE-2026-56852"
+         and set(risk["officialRecords"])==NORM_IDS
+         and {row["id"] for row in policy["vendorRecords"] if row["kind"]=="actual-unremediated"}==NORM_IDS)
     return policy
 
 
@@ -215,6 +221,56 @@ def current_go_release(policy,work):
         return None
 
 
+def provider_time(value):
+    # Preserve all nine possible fractional digits; only trailing-zero spellings coincide.
+    if not isinstance(value,str) or not WHEN.fullmatch(value):return None
+    try:datetime.fromisoformat(value.replace("Z","+00:00"))
+    except ValueError:return None
+    part=value[19:-1]
+    return value[:19],(part[1:] if part else "").ljust(9,"0")
+
+
+def fixed_norm_detail(policy,raw,ident):
+    if ident not in NORM_IDS or not isinstance(raw,bytes) or not 0<len(raw)<=500000:return None
+    try:
+        current=strict(raw);wanted=policy["normRisk"]["officialAliasReview"]["officialRecords"][ident]
+        sem=raw_sha(json.dumps({k:v for k,v in current.items() if k!="modified"},sort_keys=True,separators=(",",":"),ensure_ascii=True).encode())
+        if (current["id"]!=ident or current.get("withdrawn") or provider_time(current.get("modified")) is None
+                or sem!=wanted["detailCanonicalExceptModifiedSHA256"]):return None
+        return {"rawSHA256":raw_sha(raw),"detailModified":current["modified"],"semanticSHA256":sem}
+    except (ValueError,KeyError,TypeError,AttributeError):return None
+
+
+def current_public_norm_detail(policy,ident):
+    # Same public official OSV service as the original audit. No arbitrary IDs,
+    # redirect, credentials, or body export; at most one GET per fixed ID.
+    if ident not in NORM_IDS:return None
+    try:
+        url="https://api.osv.dev/v1/vulns/"+ident
+        req=Request(url,headers={"Accept":"application/json","User-Agent":"CampusEats-exact-tool-risk"})
+        with build_opener(ProxyHandler({}),NoRedirect()).open(req,timeout=20) as response:
+            if response.status!=200 or response.geturl()!=url:return None
+            raw=response.read(500001)
+        return fixed_norm_detail(policy,raw,ident)
+    except (ValueError,OSError):return None
+
+
+def norm_provider_proof(policy,found,*,allow_live=False):
+    review=policy["normRisk"]["officialAliasReview"];coord=tuple(review["coordinate"])
+    known={i:{provider_time(v) for v in review["officialRecords"][i]["approvedProviderModified"]} for i in NORM_IDS}
+    need(all(t and None not in t for t in known.values()))
+    relevant={key:v for key,v in found.items() if key[:2]==coord and key[2] in NORM_IDS}
+    newer={k for k,v in relevant.items() if provider_time(v) is not None and provider_time(v)>max(known[k[2]])}
+    live={}
+    if allow_live and newer:
+        # A later official query-index timestamp alone is not a changed vulnerability.
+        # Recheck BOTH whole official definitions except only the modified field.
+        live={i:current_public_norm_detail(policy,i) for i in sorted(NORM_IDS)}
+        if any(v is None for v in live.values()):return {},{i:v for i,v in live.items() if v is not None}
+    valid={key:v for key,v in relevant.items() if provider_time(v) in known[key[2]] or (key in newer and set(live)==NORM_IDS)}
+    return valid,live
+
+
 def affected_package_is_present(row,found,downloads,after,normal,race):
     # The official Go advisory lists import packages, not directory prefixes.
     # A separate subpackage (e.g. http2/hpack) is not the http2 package.
@@ -252,17 +308,18 @@ def affected_package_is_present(row,found,downloads,after,normal,race):
     return False
 
 
-def decisions(policy,kind,found,vendor,downloads,before,after,owners,normal,race,linked,root_lock_sha,freshness):
+def decisions(policy,kind,found,vendor,downloads,before,after,owners,normal,race,linked,root_lock_sha,freshness,norm_provider):
     # Pair matching is a condition, never a count-based removal. A separately
     # downloaded copy of a vendor coordinate cannot inherit the Go-distro scope.
     known={}
     for row in policy["vendorRecords"]:
         n,v=row["coordinate"];coord=(n,"v"+v);key=(n,v,row["id"])
-        if found.get(key)!=row["providerModified"] or coord not in vendor or coord in downloads or coord in before or coord in after:continue
+        if key not in found or coord not in vendor or coord in downloads or coord in before or coord in after:continue
         if row["kind"]=="actual-unremediated":
-            if not freshness:continue
+            if not freshness or norm_provider.get(key)!=found[key]:continue
             disposition="accepted-unremediated-internal-go-tool-risk"
         else:
+            if found[key]!=row["providerModified"]:continue
             need(row["kind"] in ("absent-vendor-implementation","official-vendor-backport",
                  "official-stdlib-backport-external-implementation-absent","official-go127-unicode17-scope"))
             if row["kind"] in ("absent-vendor-implementation","official-stdlib-backport-external-implementation-absent"):
@@ -307,9 +364,9 @@ def evaluate(kind,source,work,archive,gohome,bom,directory,raw_exit,downloads,be
     progress["goScopePhase"]="original-public-audit-replay"
     found,raw_hash=complete_raw(kind,bom,directory,identity,actual,raw_exit)
     progress["goScopePhase"]="exact-disposition"
-    norm=next(x for x in policy["vendorRecords"] if x["id"]=="GO-2026-5970")
-    n,v=norm["coordinate"];freshness=current_go_release(policy,work) if found.get((n,v,norm["id"]))==norm["providerModified"] else None
-    resolved=decisions(policy,kind,found,vendors,downloads,before,after,owners,normal,race,linked,root_lock_sha,freshness)
+    norm_provider,norm_detail=norm_provider_proof(policy,found,allow_live=True)
+    freshness=current_go_release(policy,work) if norm_provider else None
+    resolved=decisions(policy,kind,found,vendors,downloads,before,after,owners,normal,race,linked,root_lock_sha,freshness,norm_provider)
     need(set(resolved)<=set(found))
     risk=sum(x["decision"]=="accepted-unremediated-internal-go-tool-risk" for x in resolved.values())
     public={"goScopeAvailable":True,"goScopePhase":"complete","goOriginalRawPairs":len(found),"goRawExit":raw_exit,
@@ -317,6 +374,8 @@ def evaluate(kind,source,work,archive,gohome,bom,directory,raw_exit,downloads,be
     progress["goScopePhase"]="private-receipt"
     save_private(work/"go-advisory-disposition-private.json",{"identity":identity,"policySHA256":POLICY_SHA,
         "originalRawReportSHA256":raw_hash,"sameOfficialGoReleaseFreshnessSHA256":freshness,"originalRawExit":raw_exit,
+        "actualNormProviderRows":[{"coordinate":list(k[:2]),"id":k[2],"providerModified":v} for k,v in sorted(norm_provider.items())],
+        "sameWholeOfficialNormAliasDetailEvidence":norm_detail,
         "findings":[{"coordinate":list(k[:2]),"id":k[2],"providerModified":v,**resolved.get(k,{"decision":"unresolved"})}
                     for k,v in sorted(found.items())],"counts":public})
     progress["goScopePhase"]="complete"
