@@ -44,16 +44,18 @@ def approved_coordinates(work):
     spec=json.loads((BASE/"scripts/test-fixtures/ryuk/source-lock.json").read_bytes())
     lock=(BASE/"scripts/test-fixtures/ryuk/maintained.sum").read_bytes()
     if hashlib.sha256(lock).hexdigest()!=spec["prepared"]["go.sum"]:raise ValueError("Reviewed Go checksum ledger changed")
-    out={(r["module"],r["version"]) for r in spec["selected"]}|{(spec["module"],spec["version"]),("stdlib","1.27.5")}
+    mandatory={(r["module"],r["version"]) for r in spec["selected"]}|{(spec["module"],spec["version"]),("stdlib","1.27.5")}
+    historical=set()
     for line in lock.decode("ascii").splitlines():
-        mod,ver,_=line.split();out.add((mod,ver.removesuffix("/go.mod")))
+        mod,ver,_=line.split();historical.add((mod,ver.removesuffix("/go.mod")))
     for path,sha in VENDOR.items():
         raw=read_fixed(work,work/"go"/path,192*1024)
         if hashlib.sha256(raw).hexdigest()!=sha:raise ValueError("Official compiler manifest differs")
         for line in raw.decode("ascii").splitlines():
             if line.startswith("# "):
-                _,mod,ver=line.split();out.add((mod,ver))
-    return {(name,version.removeprefix("v")) for name,version in out}
+                _,mod,ver=line.split();mandatory.add((mod,ver))
+    def normalized(coords):return {(name,v.removeprefix("v")) for name,v in coords}
+    return normalized(mandatory|historical), normalized(mandatory), spec["selected"]
 
 
 def validated_pair(query_raw, reply_raw, approved):
@@ -85,6 +87,29 @@ def validated_pair(query_raw, reply_raw, approved):
     return seen
 
 
+def physical_coordinates(work, approved, mandatory, selected):
+    # Compare the actual resolver/material receipt in place. No member or hash from this private file is exported.
+    material=strict(read_fixed(work,work/"actual-materials.json",4*1024*1024))
+    if not isinstance(material,dict) or set(material)!={"before","after","selection"} or material["selection"]!=selected:
+        raise ValueError("Actual module selection differs from the fixed source")
+    def cache(rows):
+        if not isinstance(rows,list):raise ValueError("Unexpected cache inventory")
+        result=set()
+        for row in rows:
+            if (not isinstance(row,dict) or set(row)!={"coord","files"} or not isinstance(row["coord"],list)
+                    or len(row["coord"])!=2 or not all(isinstance(x,str) for x in row["coord"])
+                    or not isinstance(row["files"],dict) or not row["files"]):
+                raise ValueError("Missing an actual physical module record")
+            mod,version=row["coord"];coord=(mod,version.removeprefix("v"))
+            if coord not in approved or coord in result:raise ValueError("Unknown or repeated actual material")
+            result.add(coord)
+        return result
+    before=cache(material["before"]);after=cache(material["after"])
+    if not before or not before<=after or not {(i["module"],i["version"].removeprefix("v")) for i in selected}<=after:
+        raise ValueError("The physical dependency inventory is incomplete")
+    return mandatory|after
+
+
 def actual_coordinates(work, source, approved):
     # Read only the local provenance needed to verify query completeness. Never add this private file to the envelope.
     bom=strict(read_fixed(work,work/"inputs.cdx.json",MAX_FILE))
@@ -107,7 +132,11 @@ def originals(work,source):
     if work.is_symlink() or work.resolve(strict=True)!=work:raise ValueError("Private runner source must be canonical")
     directory=work/"official-go-advisories"
     if directory.resolve(strict=True)!=directory or not directory.is_dir():raise ValueError("Expected original provider directory")
-    allow=approved_coordinates(work); actual=actual_coordinates(work,source,allow);result={}; total=0; seen=set()
+    allow,mandatory,selected=approved_coordinates(work)
+    actual=actual_coordinates(work,source,allow)
+    if actual!=physical_coordinates(work,allow,mandatory,selected):
+        raise ValueError("Public input set does not cover the fixed floor and all actual resolver materials")
+    result={};total=0;seen=set()
     # Only complete numbered pairs. Exclude transport logs, result/summary, test outputs and all other raw types.
     names={p.name for p in directory.iterdir() if re.fullmatch(r"(?:request|response)-[0-9]+\.json",p.name)}
     if len(names) not in (2,4,6,8):raise ValueError("No bounded, complete public pairs")

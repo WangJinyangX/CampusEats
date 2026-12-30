@@ -47,7 +47,9 @@ class PublicOnly(unittest.TestCase):
                       "components":[{"type":"library","name":n,"version":v,"purl":"pkg:golang/"+n+"@"+v} for n,v in rows]}
                 (work/"inputs.cdx.json").write_text(json.dumps(data),encoding="utf8")
             bom([("stdlib","1.27.5")])
-            with patch.object(public,"approved_coordinates",return_value={("stdlib","1.27.5"),("real","1.0")}):
+            mats={"selection":[],"before":[{"coord":["stdlib","1.27.5"],"files":{"mod":{"sha256":"f"*64}}}],"after":[{"coord":["stdlib","1.27.5"],"files":{"mod":{"sha256":"f"*64}}}]}
+            (work/"actual-materials.json").write_text(json.dumps(mats),"utf8")
+            with patch.object(public,"approved_coordinates",return_value=({("stdlib","1.27.5"),("real","1.0")},{("stdlib","1.27.5")},[])):
                 self.assertEqual(public.originals(work,"a"*40),{public.PREFIX+"request-1.json":qb,public.PREFIX+"response-1.json":rb})
                 bom([("stdlib","1.27.5"),("real","1.0")])
                 with self.assertRaises(ValueError):public.originals(work,"a"*40)
@@ -64,9 +66,11 @@ class PublicOnly(unittest.TestCase):
             with self.assertRaises(ValueError):public.approved_coordinates(w)
             expected={k:hashlib.sha256((w/"go"/k).read_bytes()).hexdigest() for k in public.VENDOR}
             with patch.object(public,"VENDOR",expected):
-                coords=public.approved_coordinates(w)
+                coords,floor,selected=public.approved_coordinates(w)
             self.assertIn(("stdlib","1.27.5"),coords); self.assertIn(("golang.org/x/text","0.37.0"),coords)
             self.assertNotIn(("internal.invalid/private","1.0"),coords)
+            self.assertTrue({("stdlib","1.27.5"),("golang.org/x/text","0.37.0")}<=floor<=coords)
+            self.assertEqual(len(selected),47)
     def test_dedicated_format_never_uses_generic_scope_collection_or_discards_a_failure(self):
         import argparse
         import tarfile
@@ -98,3 +102,21 @@ class PublicOnly(unittest.TestCase):
                  "GITHUB_RUN_ID":"1","GITHUB_RUN_ATTEMPT":"1","RUNNER_TEMP":str(root),"GITHUB_JOB":"ryuk-upstream"}
             with patch.dict(seal.os.environ,env,clear=True),patch.object(seal,"seal_payload",side_effect=AssertionError):
                 with self.assertRaises(ValueError):seal.seal(ns)
+    def test_synchronized_bom_and_query_omission_cannot_pass_the_independent_denominator(self):
+        with tempfile.TemporaryDirectory() as td:
+            w=Path(td).resolve();d=w/"official-go-advisories";d.mkdir()
+            q,r=self.data();(d/"request-1.json").write_text(json.dumps(q),"utf8");(d/"response-1.json").write_text(json.dumps(r),"utf8")
+            row={"type":"library","name":"stdlib","version":"1.27.5","purl":"pkg:golang/stdlib@1.27.5"}
+            (w/"inputs.cdx.json").write_text(json.dumps({"bomFormat":"CycloneDX","metadata":{"component":{"type":"application","name":"B2-Ryuk-upstream-test-inputs","version":"a"*40}},"components":[row]}),"utf8")
+            def physical(name,v):return {"coord":[name,v],"files":{"mod":{"sha256":"f"*64}}}
+            old=physical("example.invalid/history","v1.0"); core=physical("chosen.invalid/module","v1.0")
+            selected=[{"module":"chosen.invalid/module","version":"v1.0"}]
+            inventory={"selection":selected,"before":[core],"after":[core,old]}
+            (w/"actual-materials.json").write_text(json.dumps(inventory),"utf8")
+            floor={("stdlib","1.27.5"),("chosen.invalid/module","1.0"),("vendor.invalid/tool","1.0")}
+            allow=floor|{("example.invalid/history","1.0")}
+            with patch.object(public,"approved_coordinates",return_value=(allow,floor,selected)),self.assertRaises(ValueError):
+                public.originals(w,"a"*40)
+            self.assertEqual(public.physical_coordinates(w,allow,floor,selected),allow)
+            inventory["after"]=[old];(w/"actual-materials.json").write_text(json.dumps(inventory),"utf8")
+            with self.assertRaises(ValueError):public.physical_coordinates(w,allow,floor,selected)
