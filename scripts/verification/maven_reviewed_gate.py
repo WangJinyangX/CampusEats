@@ -253,11 +253,13 @@ def adjudicate(raw,scope,spec,policy,project,scanner_exit,revision,raw_files,ups
             policy["profile"]!=profile(scope,spec,raw,project) or policy["projectBinaries"]!=project_binaries(scope) or count!=policy["rawAdvisoryPairs"]
             or raw["coordinatesChecked"]!=policy["queriedCoordinates"] or
             len(report["reviewableExactDescriptorPairs"])!=count or not raw_files):
+        failure="Physical input or original finding set changed; do not inherit previous review"
         if on_mismatch is not None:
-            # A diagnostic failure cannot alter or replace the original hard failure.
+            # Report the same original gate failure without propagating a diagnostic exception.
             try:on_mismatch(report)
-            except Exception:pass
-        raise ValueError("Physical input or original finding set changed; do not inherit previous review")
+            except Exception:
+                raise ValueError(failure) from None
+        raise ValueError(failure)
     ids={x["advisory"] for x in report["reviewableExactDescriptorPairs"]}
     if not ids or ids!=set(spec["publishedAdvisories"]):raise ValueError("Unreviewed upstream finding set")
     accepted=policy["completeOfficialContents"]

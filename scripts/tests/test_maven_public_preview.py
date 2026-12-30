@@ -77,8 +77,12 @@ class Projection(unittest.TestCase):
         with patch.object(g,"profile",return_value=self.actual),patch.object(g,"observations",return_value=self.report):
             def no(_):calls.append("seen");raise RuntimeError("diagnostic failed")
             for observer in (None,no):
-                with self.assertRaisesRegex(ValueError,"do not inherit previous review"):
+                with self.assertRaisesRegex(ValueError,"do not inherit previous review") as failure:
                     g.adjudicate(self.raw,self.scope,self.spec,self.policy,"2"*64,1,self.src,8,lambda _:self.fail("unexpected original request"),None,observer)
+                self.assertEqual(str(failure.exception),"Physical input or original finding set changed; do not inherit previous review")
+                if observer is not None:
+                    self.assertTrue(failure.exception.__suppress_context__)
+                    self.assertIsNone(failure.exception.__cause__)
         self.assertEqual(calls,["seen"])
     def test_safe_unavailable_and_unrelated_context(self):
         def hidden():raise RuntimeError("PRIVATE-MARKER")
