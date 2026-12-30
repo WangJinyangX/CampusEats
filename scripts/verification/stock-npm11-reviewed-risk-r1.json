@@ -45,6 +45,16 @@
     "previousRoleTreeSHA256": "b7b85116a36b3f23115790918db298bca462d4f1820bb57c8c0392b5225d0cbb",
     "reviewBasis": "Only public Toxiproxy fixture-checksum ledger inputs and their exact LF declaration changed. No npm executable, physical input, invocation or workflow changed. Exact current role and current official versions still required."
   },
+  "goHelperWorkflowRebinding": {
+    "currentWorkflowSHA256": "f18f589cbef1c4dda37af0df1fb3ec3b2b6c530e5bdd6703c6bc5355871aeb50",
+    "previousActualAcceptedRiskPairs": 40,
+    "previousActualHead": "32ab8a71994a37c2edeccdef36acdf6be5c71298",
+    "previousActualSafeProjectionSHA256": "316333c1134ded0a8273cb5b17e0930ebbf520d2a69473883bcca7b666c301a1",
+    "previousActualStockRawPairs": 40,
+    "previousActualVerifyRun": 52798900310,
+    "previousWorkflowSHA256": "ea6ef84c003737cb3c5376038d6ec538af64488db5b70b2851e2efb4dfe499c4",
+    "scope": "Only disposable Go helper exact-scope validation after original Go advisory audit and its pure test were added. Original stock npm actual role, invocation, official freshness and all other gates unchanged and still checked."
+  },
   "officialFreshness": {
     "requiredTags": {
       "latest": "12.2.3",
@@ -99,5 +109,5 @@
   "sameMajorComponentComparisonSHA256": "48e1f522b0569a3771a262d8717325ee88af7efb1b297b06b834e6edb3c757a3",
   "schema": "campuseats-npm-stock-reviewed-role-risk-v1",
   "scope": "github-hosted-verify-stock-npm-cli",
-  "verifyWorkflowSHA256": "ea6ef84c003737cb3c5376038d6ec538af64488db5b70b2851e2efb4dfe499c4"
+  "verifyWorkflowSHA256": "f18f589cbef1c4dda37af0df1fb3ec3b2b6c530e5bdd6703c6bc5355871aeb50"
 }

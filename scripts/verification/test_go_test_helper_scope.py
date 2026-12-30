@@ -1,0 +1,109 @@
+"""Pure negative scope fixtures; no Go, Docker, network, or application execution."""
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+import go_test_helper_scope as scope
+
+
+class Scope(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.policy=scope.policy_document()
+
+    def evaluate(self,found,**overrides):
+        args={"kind":"toxiproxy","found":found,
+              "vendor":{(x["coordinate"][0],"v"+x["coordinate"][1]) for x in self.policy["vendorRecords"]},
+              "downloads":{},"before":{},"after":{},"owners":set(),
+              "normal":{"net/http":["stdlib","1.27.5"]},"race":{"net/http":["stdlib","1.27.5"]},
+              "linked":{},"root_lock_sha":None,"freshness":"a"*64}
+        args.update(overrides)
+        return scope.decisions(self.policy,**args)
+
+    def test_current_go_roles_and_original_unknown_retained(self):
+        found={(*x["coordinate"],x["id"]):x["providerModified"] for x in self.policy["vendorRecords"]}
+        unknown=("stdlib","1.27.5","GO-2026-99999");found[unknown]="new"
+        actual=self.evaluate(found);self.assertEqual(len(actual),19);self.assertNotIn(unknown,actual)
+        risk=next(k for k in actual if k[2]=="GO-2026-5970")
+        self.assertEqual(actual[risk]["decision"],"accepted-unremediated-internal-go-tool-risk")
+        self.assertNotIn(risk,self.evaluate(found,freshness=None))
+        changed=dict(found);changed[risk]="new";self.assertNotIn(risk,self.evaluate(changed))
+        coord=(risk[0],"v"+risk[1]);self.assertNotIn(risk,self.evaluate(found,downloads={coord:{}}))
+        absent=next(k for k in actual if k[2]=="GO-2026-6860")
+        self.assertNotIn(absent,self.evaluate(found,normal={"vendor/golang.org/x/net/html":["stdlib","1.27.5"]}))
+
+    def test_exact_descriptor_only_not_whole_module_waiver(self):
+        row=self.policy["toxiproxyDescriptor"];n,v=row["coordinate"];key=(n,v[1:],row["id"])
+        f={key:row["providerModified"]};coord=(n,v);after={coord:{"mod":row["physicalMod"]}}
+        args={"downloads":{(n,row["actualExpectedSelected"]):{}},"before":after,"after":after}
+        self.assertEqual(self.evaluate(f,**args)[key]["decision"],"historical-descriptor-no-source-implementation")
+        self.assertNotIn(key,self.evaluate(f,**{**args,"owners":{coord}}))
+        zip_material={coord:{"mod":row["physicalMod"],"zip":{}}}
+        self.assertNotIn(key,self.evaluate(f,**{**args,"after":zip_material}))
+        self.assertNotIn(key,self.evaluate(f,**{**args,"downloads":{coord:{}}}))
+
+    def test_grpc_actual_source_and_link_must_not_be_silently_waived(self):
+        row=self.policy["ryukGrpc"];n,v=row["coordinate"];coord=(n,v)
+        src=row["downloadedSource"];files={"mod":{"sha256":src["goModSha256"],"sum":src["GoModSum"]},
+            "zip":{"sha256":src["archiveSha256"]},"info":{"version":v},"ziphash":{"sum":src["Sum"]}}
+        raw={(n,v[1:],x["id"]):x["providerModified"] for x in row["officialRecords"]}
+        args={"kind":"ryuk","downloads":{coord:src},"before":{coord:files},"after":{coord:files},
+              "linked":{"example.org/other":["v1.2.3","h1:fixture"]},"root_lock_sha":row["sourceLockSHA256"]}
+        self.assertEqual(len(self.evaluate(raw,**args)),10)
+        for wrong in ({"linked":None},{"linked":{n:[v,src["Sum"]]}},{"owners":{coord}},
+                      {"root_lock_sha":"0"*64},{"after":{coord:{**files,"zip":{"sha256":"0"*64}}}},
+                      {"race":{n+"/mem":[n,v]}}):
+            with self.subTest(wrong=tuple(wrong)):self.assertEqual(self.evaluate(raw,**{**args,**wrong}),{})
+        self.assertEqual(self.evaluate({**raw,(n,v[1:],"GO-2026-99999"):"unknown"},**args),{})
+
+    def test_complete_raw_requires_current_exact_roster(self):
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve();directory=root/"advisories";directory.mkdir();bom=root/"bom.json"
+            source="a"*40;coord=("github.com/example/test","v1.2.3")
+            def write(path,obj):path.write_bytes(json.dumps(obj,separators=(",",":")).encode())
+            write(bom,{"bomFormat":"CycloneDX","specVersion":"1.6","version":1,"metadata":{"component":{"type":"application","name":"B2-Ryuk-upstream-test-inputs","version":source}},
+                "components":[{"type":"library","name":coord[0],"version":coord[1],"purl":"pkg:golang/"+coord[0]+"@"+coord[1]}]})
+            request={"queries":[{"package":{"ecosystem":"Go","name":coord[0]},"version":"1.2.3"}]}
+            advisory={"id":"GO-2026-5970","modified":"2026-12-20T01:02:03.123456Z"};response={"results":[{"vulns":[advisory]}]}
+            write(directory/"request-1.json",request);write(directory/"response-1.json",response)
+            report={"source":"OSV querybatch","ecosystem":"Go","revision":source,"timeUtc":"2026-12-30T01:02:03+00:00",
+              "bomSha256":hashlib.sha256(bom.read_bytes()).hexdigest(),"coordinatesChecked":1,"advisoryPackagePairs":1,
+              "affected":[{"package":coord[0],"version":"1.2.3","advisories":{advisory["id"]:advisory["modified"]}}]}
+            write(directory/"result.json",report)
+            def evaluate(rc=1):return scope.complete_raw("ryuk",bom,directory,{"source":source},{coord},rc)
+            self.assertEqual(len(evaluate()[0]),1)
+            with self.assertRaises(ValueError):evaluate(0)
+            write(directory/"response-1.json",{"results":[{"vulns":[advisory,advisory]}]})
+            with self.assertRaises(ValueError):evaluate()
+            write(directory/"response-1.json",{"results":[{"vulns":[advisory],"next_page_token":"next"}]})
+            with self.assertRaises(ValueError):evaluate()
+            write(directory/"response-1.json",response);write(directory/"result.json",{**report,"advisoryPackagePairs":0})
+            with self.assertRaises(ValueError):evaluate()
+
+    def test_actual_test_binary_parser_cannot_infer_a_missing_link(self):
+        with TemporaryDirectory() as tmp:
+            r=Path(tmp).resolve();work=r/"go-build123";exe=work/"b001/moby-ryuk.test";exe.parent.mkdir(parents=True)
+            exe.write_bytes(b"\x7fELFsynthetic");err=r/"stderr";err.write_text("WORK="+str(work)+"\n")
+            target=("github.com/testcontainers/moby-ryuk","v0.1.2");dep=("github.com/example/test","v1.2.3")
+            h="h1:"+"a"*43+"=";dl={dep:{"Sum":h}}
+            raw=(str(exe)+": go1.27.5\n\tpath\t"+target[0]+".test\n\tmod\t"+target[0]+"\t(devel)\n\tdep\t"+dep[0]+"\t"+dep[1]+"\t"+h+"\n\tbuild\tCGO_ENABLED=1\n\tbuild\tGOOS=linux\n\tbuild\tGOARCH=amd64\n\tbuild\t-race=true\n").encode()
+            with patch.object(scope.subprocess,"run",return_value=subprocess.CompletedProcess([],0,raw,b"")):
+                links,proof=scope.retained_test_links(r,err,"fixture-go",{},r,target,dl)
+                self.assertEqual(links,{dep[0]:[dep[1],h]});self.assertEqual(proof["linkedModuleCount"],1);self.assertEqual(proof["actualOriginalTestELFSHA256"],hashlib.sha256(exe.read_bytes()).hexdigest())
+            with patch.object(scope.subprocess,"run",return_value=subprocess.CompletedProcess([],0,raw.replace(b"-race=true",b"-race=false"),b"")):
+                with self.assertRaises(ValueError):scope.retained_test_links(r,err,"fixture-go",{},r,target,dl)
+            for extra in (b"\tunknown\tvalue\n",b"\tbuild\tunknown=value\n",b"\tbuild\t-race=true\n"):
+                with self.subTest(extra=extra),patch.object(scope.subprocess,"run",return_value=subprocess.CompletedProcess([],0,raw+extra,b"")):
+                    with self.assertRaises(ValueError):scope.retained_test_links(r,err,"fixture-go",{},r,target,dl)
+            def changed(*args,**kwargs):
+                exe.write_bytes(b"\x7fELFsynthetiC")
+                return subprocess.CompletedProcess([],0,raw,b"")
+            with patch.object(scope.subprocess,"run",side_effect=changed):
+                with self.assertRaises(ValueError):scope.retained_test_links(r,err,"fixture-go",{},r,target,dl)
+
+
+if __name__=="__main__":unittest.main()

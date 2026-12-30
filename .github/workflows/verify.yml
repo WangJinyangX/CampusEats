@@ -28,6 +28,7 @@ jobs:
           python3 -B -m unittest discover -s scripts/verification -p test_prepare_ryuk.py
           python3 -B -m unittest discover -s scripts/verification -p test_ryuk_upstream_contract.py
           python3 -B -m unittest discover -s scripts/verification -p test_ryuk_public_advisories.py
+          python3 -B -m unittest discover -s scripts/verification -p test_go_test_helper_scope.py
           python3 -B -m unittest discover -s scripts/verification -p test_ryuk_limited_originals.py
             python3 -B -m unittest discover -s scripts/verification -p test_ryuk_alpine_materials.py
             python3 -B -m unittest discover -s scripts/verification -p test_ryuk_alpine_bootstrap.py
@@ -330,7 +331,13 @@ jobs:
         shell: bash
         run: |
           out=.local/security/resolved/toxiproxy-build
-          python3 -B scripts/verification/audit_maven_advisories.py "$out/build-inputs.cdx.json" "$out/public-module-advisories" --ecosystem Go
+          if python3 -B scripts/verification/audit_maven_advisories.py "$out/build-inputs.cdx.json" "$out/public-module-advisories" --ecosystem Go; then
+            exit 0
+          else
+            raw=$?
+          fi
+          if [ "$raw" -ne 1 ]; then exit "$raw"; fi
+          python3 -B scripts/verification/go_test_helper_scope.py --raw-exit "$raw"
       - name: Verify Prometheus alert rules
         if: ${{ !cancelled() && steps.test_proxy.outcome == 'success' && steps.fixture_install.outcome == 'success' }}
         shell: pwsh

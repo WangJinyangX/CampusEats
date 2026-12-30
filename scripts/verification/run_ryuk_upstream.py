@@ -10,6 +10,7 @@ import sys
 from uuid import uuid4
 
 from build_toxiproxy import verified_tool
+from go_test_helper_scope import evaluate, retained_test_links
 from prepare_ryuk import BUNDLE, digest, exact_tree, prepare, tree_files
 from ryuk_cold_pull import PulledFixture
 from ryuk_upstream_contract import TARGET, checked_runner, immutable_test_asset, locked_graph, results
@@ -190,6 +191,9 @@ def run_with_fixture(args,status,root,tmp,git,daemon,fixture):
     jsonfile(work/"pre-daemon.json",{k:sorted(v) for k,v in prior.items()})
     status["materialStep"]="complete"
     sent=Sentinels(work,daemon)
+    linked=None
+    test_dir=work/"actual-original-go-test-work";test_dir.mkdir(mode=0o700)
+    test_env=dict(race_env,GOTMPDIR=str(test_dir))
     try:
         status["phase"]="isolation";sent.create()
         status["phase"]="upstream"
@@ -197,11 +201,20 @@ def run_with_fixture(args,status,root,tmp,git,daemon,fixture):
         # Original upstream uses go test -race ./...; don't suppress or retry a failed/skipped case.
         raw=work/"original-upstream.jsonl";err=work/"upstream.stderr"
         with raw.open("xb") as out, err.open("xb") as diag:
-            proc=subprocess.run([go,"test",mflag,"-mod=readonly","-race","-count=1","-json","./..."],
-                                cwd=src,env=race_env,stdout=out,stderr=diag,timeout=1200)
+            # -work retains only the actual executable from the same original invocation.
+            proc=subprocess.run([go,"test",mflag,"-mod=readonly","-race","-count=1","-json","-work","./..."],
+                                cwd=src,env=test_env,stdout=out,stderr=diag,timeout=1200)
         with raw.open(encoding="utf8") as f:summary=results(f,proc.returncode)
         status.update(summary)
         if not summary["allOriginalTests"]:raise ValueError("Original upstream test gate failed")
+        try:
+            linked,link_proof=retained_test_links(test_dir,err,go,test_env,src,(TARGET,upstream_spec["version"]),downloads)
+            jsonfile(work/"original-test-link-proof-private.json",link_proof)
+            status["originalTestLinkProofAvailable"]=True
+        except (KeyError,ValueError,TypeError,OSError,RuntimeError,subprocess.SubprocessError):
+            # An unavailable linked proof cannot erase the original test result
+            # or qualify any actual downloaded-module exemption.
+            linked=None;status["originalTestLinkProofAvailable"]=False
         status["phase"]="postconditions"
         jsonfile(work/"actual-alpine.json",fixture.validate())
         exact_tree(tree_files(src),expected); sent.survived();status["foreignSentinelsSurvived"]=4
@@ -228,7 +241,17 @@ def run_with_fixture(args,status,root,tmp,git,daemon,fixture):
     report=json.loads((out/"result.json").read_bytes())
     if report["coordinatesChecked"]!=len(coords) or report["revision"]!=git or report["bomSha256"]!=sha(bom):raise ValueError("Incomplete actual audit")
     status.update(advisoryCoordinates=len(coords),rawAdvisoryPairs=report["advisoryPackagePairs"],advisoryExit=audit.returncode)
-    if audit.returncode or report["advisoryPackagePairs"]:raise ValueError("Unresolved Go input advisories")
+    if audit.returncode or report["advisoryPackagePairs"]:
+        if audit.returncode!=1 or not report["advisoryPackagePairs"]:raise ValueError("Original Go audit did not complete")
+        try:
+            disposition=evaluate("ryuk",git,work,args.tool.resolve(strict=True),tool,bom,out,audit.returncode,
+                downloads,before,after,normal,race,linked,(TARGET,upstream_spec["version"]),
+                upstream_spec["sourceSha256"],upstream_spec["sourceSum"],sha(BUNDLE/"source-lock.json"))
+        except (KeyError,ValueError,TypeError,OSError,RuntimeError,subprocess.SubprocessError):
+            status["goScopeAvailable"]=False
+            raise ValueError("Unresolved Go input advisories") from None
+        status.update(disposition)
+        if disposition["goUnresolved"]:raise ValueError("Unresolved Go input advisories")
     status["phase"]="done"
 
 
