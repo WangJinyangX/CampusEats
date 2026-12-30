@@ -1,0 +1,191 @@
+"""Run original upstream tests only on a fresh, purpose-specific GitHub-hosted VM."""
+import argparse
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import subprocess
+import sys
+from uuid import uuid4
+
+from build_toxiproxy import verified_tool
+from prepare_ryuk import BUNDLE, digest, exact_tree, prepare, tree_files
+from ryuk_upstream_contract import CONFIG, DIFFID, IMAGE, TARGET, checked_runner, immutable_test_asset, locked_graph, results
+from toxiproxy_provenance import actual_packages, bind_cache, module_cache, overlay_proof, resolution_overlay, sha, tool_modules, verified_downloads
+
+ROOT = Path(__file__).resolve().parents[2]
+SCOPES = ("container", "network", "volume", "image")
+
+
+def call(cmd, home=None, env=None, timeout=90):
+    # Never send raw runner diagnostics into the public log.
+    p = subprocess.run(cmd,cwd=home,env=env,capture_output=True,text=True,timeout=timeout)
+    if p.returncode:
+        raise RuntimeError("Command failed")
+    return p.stdout.strip()
+
+
+def d(*args):
+    return call(["docker",*args])
+
+
+def jsonfile(path, data):
+    with path.open("x",encoding="utf8") as f:
+        json.dump(data,f,sort_keys=True,indent=2);f.write("\n")
+
+
+class Sentinels:
+    """Four foreign-session resources. Only remove exact objects after checking their label and the daemon."""
+    def __init__(self, work, daemon):
+        self.n="campuseats-foreign-"+uuid4().hex
+        self.work=work; self.daemon=daemon; self.ids={}
+
+    def same(self):
+        if d("info","--format","{{.ID}}")!=self.daemon: raise ValueError("Runner daemon changed")
+
+    def snapshot(self, kind, ident):
+        # Do not inspect environment values or unrelated metadata.
+        labels=".Config.Labels" if kind in ("container","image") else ".Labels"
+        identifier=".Id" if kind in ("container","image") else ".ID" if kind=="network" else ".Name"
+        return d(kind,"inspect","--format","{{"+identifier+"}} {{index "+labels+' "org.testcontainers.sessionID"}}',ident)
+
+    def validate(self, kind):
+        self.same()
+        if self.snapshot(kind,self.ids[kind])!=self.ids[kind]+" "+self.n:
+            raise ValueError("Foreign-session sentinel identity changed")
+
+    def create(self):
+        self.same()
+        if d("ps","-aq") or d("volume","ls","-q") or set(d("network","ls","--format","{{.Name}}").splitlines())!={"bridge","none","host"}:
+            raise ValueError("Runner Docker daemon is not fresh")
+        ctx=self.work/"sentinel";ctx.mkdir()
+        (ctx/"Dockerfile").write_text("FROM scratch\nCOPY marker /marker\n",encoding="utf8")
+        (ctx/"marker").write_text(self.n,encoding="ascii")
+        labs=["--label","org.testcontainers=true","--label","org.testcontainers.sessionID="+self.n]
+        tag="campuseats-upstream-sentinel:"+self.n
+        if d("image","ls","--no-trunc","-q",tag):raise ValueError("Sentinel name already exists")
+        call(["docker","build","--pull=false","--network=none",*labs,"--tag",tag,str(ctx)],timeout=180)
+        image=d("image","inspect","--format","{{.Id}}",tag)
+        if not re.fullmatch("sha256:[0-9a-f]{64}",image):raise ValueError("Bad sentinel image")
+        self.ids["image"]=image;self.validate("image")
+        self.ids["network"]=d("network","create","--internal",*labs,self.n)
+        self.ids["volume"]=d("volume","create",*labs,self.n)
+        self.ids["container"]=d("container","create","--network","none",*labs,image,"/not-run")
+        if not all(re.fullmatch("[0-9a-f]{64}",self.ids[k]) for k in ("container","network")) or self.ids["volume"]!=self.n:
+            raise ValueError("Bad sentinel identifiers")
+        for k in SCOPES:self.validate(k)
+
+    def survived(self):
+        for k in SCOPES:self.validate(k)
+        if set(self.ids)!=set(SCOPES):raise ValueError("Missing foreign sentinel")
+
+    def retire(self):
+        errors=[]
+        for kind in SCOPES:
+            if kind not in self.ids:continue
+            try:
+                self.validate(kind)
+                d(kind,"rm",self.ids[kind])
+                self.same()
+                fmt={"container":("ps","-aq","--no-trunc"),"network":("network","ls","--no-trunc","-q"),
+                     "volume":("volume","ls","--format","{{.Name}}"),"image":("image","ls","--no-trunc","-q")}[kind]
+                if self.ids[kind] in d(*fmt).splitlines():raise ValueError("Sentinel still present")
+            except (ValueError,RuntimeError,subprocess.SubprocessError):errors.append(kind)
+        if errors:raise ValueError("Could not verify retiring every owned foreign-session sentinel")
+
+
+def inspect_test_asset():
+    probe=json.loads(d("image","inspect","--format",'{"config":"{{.Id}}","os":"{{.Os}}","arch":"{{.Architecture}}","layers":{{json .RootFS.Layers}}}',IMAGE))
+    if probe["config"]!=CONFIG or probe["os"]!="linux" or probe["arch"]!="amd64" or probe["layers"]!=[DIFFID]:
+        raise ValueError("Test did not use the pinned official image")
+    return probe
+
+
+def run(args, status):
+    if platform.system()!="Linux" or os.geteuid()==0:raise ValueError("Hosted unprivileged user required")
+    root=ROOT;tmp=Path(os.environ["RUNNER_TEMP"]).resolve(strict=True); workspace=root.resolve(strict=True)
+    if workspace==tmp or workspace in tmp.parents or tmp in workspace.parents:raise ValueError("Fresh runner-private scope required")
+    socket=d("context","inspect","--format","{{.Endpoints.docker.Host}}")
+    daemon=d("info","--format","{{.ID}}")
+    git=call(["git","rev-parse","HEAD"],root)
+    checked_runner(os.environ,platform.machine(),workspace,git,socket,daemon)
+    work=tmp/"campuseats-ryuk-upstream-private"; work.mkdir(mode=0o700,exist_ok=False)
+    upstream_spec=json.loads((BUNDLE/"source-lock.json").read_bytes())
+    ts=json.loads((BUNDLE.parent/"toxiproxy-source.json").read_bytes())["tool"]
+    if ts["version"]!=upstream_spec["tool"] or args.tool.resolve().parent!=tmp:raise ValueError("Missing pinned tool in runner temp")
+    tool=verified_tool(args.tool,work,{"tool":ts});go=str(tool/"bin/go")
+    env={"PATH":str(tool/"bin")+":/usr/bin:/bin","HOME":str(work),"GOENV":"off","GOWORK":"off","GOROOT":str(tool),
+         "GOTOOLCHAIN":"local","GOPATH":str(work/"gopath"),"GOCACHE":str(work/"gocache"),"GOFLAGS":"","GOPROXY":"https://proxy.golang.org",
+         "GOSUMDB":"sum.golang.org","GONOSUMDB":"","GOPRIVATE":"","GONOPROXY":"","GOVCS":"*:off","GOOS":"linux","GOARCH":"amd64","GOAMD64":"v1","CGO_ENABLED":"0"}
+    if call([go,"version"],work,env)!="go version go1.27.5 linux/amd64":raise ValueError("Tool identity differs")
+    status["phase"]="source"
+    src=work/"source"
+    original=json.loads(call([go,"mod","download","-json",TARGET+"@"+upstream_spec["version"]],work,env,300))
+    prepare(Path(original["Zip"]),Path(original["Info"]),src)
+    if (original["Sum"],original["GoModSum"])!=(upstream_spec["sourceSum"],upstream_spec["goModSum"]):raise ValueError("Original Go authentication failed")
+    # Pin only the existing test's actual Alpine input; leave the true scratch ImageBuild context unchanged.
+    expected=dict(upstream_spec["prepared"]); testpath=src/"reaper_test.go"
+    with testpath.open("r+b") as sourcefile:
+        pinned=immutable_test_asset(sourcefile.read());sourcefile.seek(0);sourcefile.write(pinned);sourcefile.truncate()
+    expected["reaper_test.go"]=digest(pinned);exact_tree(tree_files(src),expected)
+    if (src/"testdata/Dockerfile").read_bytes().splitlines()[0]!=b"FROM scratch":raise ValueError("Actual ImageBuild input changed")
+    stage_spec={"module":TARGET,"version":upstream_spec["version"],"tool":ts,"binary":{"ryuk":{"package":TARGET}},
+                "sourceArchiveSha256":upstream_spec["sourceSha256"],"sourceSum":upstream_spec["sourceSum"]}
+    status["phase"]="materials"
+    alt=resolution_overlay(src,work)
+    mflag="-modfile="+str(alt)
+    downloads=verified_downloads(call([go,"mod","download",mflag,"-json","all"],src,env,600),stage_spec)
+    locked_graph(downloads,upstream_spec);call([go,"mod","verify",mflag],src,env,300)
+    cc=Path("/usr/bin/gcc").resolve(strict=True);race_env=dict(env,CC=str(cc),CGO_ENABLED="1")
+    normal=actual_packages(call([go,"list",mflag,"-mod=readonly","-deps","-json","."],src,env,300),downloads,stage_spec)
+    race=actual_packages(call([go,"list",mflag,"-mod=readonly","-race","-deps","-test","-json","./..."],src,race_env,300),downloads,stage_spec)
+    vendors=tool_modules(tool); cache=work/"gopath/pkg/mod/cache/download";before=module_cache(cache)
+    jsonfile(work/"roles-before.json",{"normal":normal,"race":race,"compiler":{"sha256":sha(cc),"package":call(["dpkg-query","-S",str(cc)]),
+             "version":call([str(cc),"--version"]).splitlines()[0]},"vendors":sorted(vendors)})
+    status.update(selectedModules=len(downloads),compilePackages=len(normal),racePackages=len(race))
+    sent=Sentinels(work,daemon)
+    try:
+        status["phase"]="isolation";sent.create()
+        status["phase"]="upstream"
+        # Original upstream uses go test -race ./...; don't suppress or retry a failed/skipped case.
+        raw=work/"original-upstream.jsonl";err=work/"upstream.stderr"
+        with raw.open("xb") as out, err.open("xb") as diag:
+            proc=subprocess.run([go,"test",mflag,"-mod=readonly","-race","-count=1","-json","./..."],
+                                cwd=src,env=race_env,stdout=out,stderr=diag,timeout=1200)
+        with raw.open(encoding="utf8") as f:summary=results(f,proc.returncode)
+        status.update(summary)
+        if not summary["allOriginalTests"]:raise ValueError("Original upstream test gate failed")
+        status["phase"]="postconditions"
+        jsonfile(work/"actual-alpine.json",inspect_test_asset())
+        exact_tree(tree_files(src),expected); sent.survived();status["foreignSentinelsSurvived"]=4
+    finally:
+        sent.retire();status["foreignSentinelsRetired"]=len(sent.ids)
+    after=module_cache(cache);bind_cache(before,after,downloads,stage_spec)
+    jsonfile(work/"checksum-overlay.json",overlay_proof(src,alt,after))
+    coords=set(after)|set(downloads)|vendors|{(TARGET,upstream_spec["version"]),("stdlib","1.27.5")}
+    def records(data):return [{"coord":list(k),"files":v} for k,v in sorted(data.items())]
+    jsonfile(work/"actual-materials.json",{"before":records(before),"after":records(after),"selection":upstream_spec["selected"]})
+    bom=work/"inputs.cdx.json";jsonfile(bom,{"bomFormat":"CycloneDX","specVersion":"1.6","version":1,
+        "metadata":{"component":{"type":"application","name":"B2-Ryuk-upstream-test-inputs","version":git}},
+        "components":[{"type":"library","name":n,"version":v,"purl":"pkg:golang/"+n+"@"+v} for n,v in sorted(coords)]})
+    status["phase"]="advisories";out=work/"official-go-advisories"
+    with (work/"advisories.stdout").open("xb") as stdout, (work/"advisories.stderr").open("xb") as stderr:
+        audit=subprocess.run([sys.executable,"-B",str(ROOT/"scripts/verification/audit_maven_advisories.py"),str(bom),str(out),"--ecosystem","Go"],
+                             stdout=stdout,stderr=stderr,timeout=300)
+    report=json.loads((out/"result.json").read_bytes())
+    if report["coordinatesChecked"]!=len(coords) or report["revision"]!=git or report["bomSha256"]!=sha(bom):raise ValueError("Incomplete actual audit")
+    status.update(advisoryCoordinates=len(coords),rawAdvisoryPairs=report["advisoryPackagePairs"],advisoryExit=audit.returncode)
+    if audit.returncode or report["advisoryPackagePairs"]:raise ValueError("Unresolved Go input advisories")
+    status["phase"]="done"
+
+
+def public_main():
+    a=argparse.ArgumentParser();a.add_argument("--tool",type=Path,required=True)
+    status={"phase":"preflight","allOriginalTests":False}
+    try:run(a.parse_args(),status)
+    except (KeyError,ValueError,OSError,RuntimeError,subprocess.SubprocessError):
+        print(json.dumps(status,sort_keys=True));return 1
+    print(json.dumps(status,sort_keys=True));return 0
+
+if __name__=="__main__":raise SystemExit(public_main())

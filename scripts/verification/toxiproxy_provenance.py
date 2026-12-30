@@ -27,6 +27,8 @@ def many(body):
 
 def public_mod(name, version):
     # This only operates on the exact official archive and its authenticated module dependencies.
+    if (name, version) == ("gotest.tools/v3", "v3.5.2"):
+        return name, version  # Pinned official upstream Ryuk test dependency only.
     if not re.fullmatch(r"(?:github\.com|golang\.org|google\.golang\.org|gopkg\.in|go\.uber\.org|go\.yaml\.in|go\.opentelemetry\.io|rsc\.io)/[A-Za-z0-9_.\-/]+", name):
         raise ValueError("Unreviewed public dependency namespace")
     if ".." in name or not re.fullmatch(r"v[0-9][A-Za-z0-9.+\-]*", version):

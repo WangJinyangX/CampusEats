@@ -11,6 +11,36 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  ryuk-upstream:
+    name: Maintained Ryuk / original Linux upstream tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check fixture source, coverage contract and dedicated-runner boundary
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B -m unittest discover -s scripts/verification -p test_prepare_ryuk.py
+          python3 -B -m unittest discover -s scripts/verification -p test_ryuk_upstream_contract.py
+      - name: Run every original registration with a separate foreign-session sentinel
+        id: actual_upstream
+        shell: pwsh
+        run: |
+          . ./scripts/lib/tool-download.ps1
+          $toolSpec=(Get-Content scripts/test-fixtures/toxiproxy-source.json -Raw | ConvertFrom-Json).tool
+          $tool=Join-Path $env:RUNNER_TEMP 'campuseats-go1.27.5.linux-amd64.tar.gz'
+          Receive-PinnedToolArchive -Uri $toolSpec.url -Path $tool -ExpectedSha256 $toolSpec.sha256
+          python3 -B scripts/verification/run_ryuk_upstream.py --tool $tool
+          if($LASTEXITCODE -ne 0){throw 'Upstream tests, isolation, sources, or public dependencies failed. See the scoped counts.'}
+      - name: Scan the actual immutable external Alpine input and its physical packages
+        if: ${{ !cancelled() && steps.actual_upstream.outcome != 'skipped' }}
+        shell: pwsh
+        run: ./scripts/verification/scan-ryuk-upstream-asset.ps1
   windows-permissions:
     runs-on: windows-latest
     timeout-minutes: 10

@@ -1,0 +1,92 @@
+from copy import deepcopy
+import json
+from pathlib import Path
+import unittest
+
+from ryuk_upstream_contract import CONFIG, IMAGE, TARGET, checked_runner, immutable_test_asset, locked_graph, qualified_tests, results
+from toxiproxy_provenance import public_mod
+
+
+class IsolatedUpstreamTest(unittest.TestCase):
+    def events(self):
+        vals = sorted(qualified_tests())
+        events=[{"Action":act,"Test":n,"Package":TARGET} for n in vals for act in ("run","pass")]
+        return events+[{"Action":"pass","Package":TARGET}]
+
+    def summary(self, events, code=0):
+        return results([json.dumps(e) for e in events],code)
+
+    def test_all_original_and_dynamic_pass(self):
+        rows=self.events(); summary=self.summary(rows)
+        self.assertEqual(len(qualified_tests()),41)
+        self.assertEqual((summary["expected"],summary["started"],summary["passed"]),(41,41,41))
+        self.assertTrue(summary["allOriginalTests"])
+        for name in ["TestReapContainer","TestReapImage","TestReapNetwork","TestReapVolume",
+                     "Test_loadConfig/invalid-RYUK_SHUTDOWN_TIMEOUT","Test_newReaper_Run/image-remove-error"]:
+            self.assertIn(name,qualified_tests())
+
+    def test_missing_skip_failure_duplicate_unknown_refused(self):
+        rows=self.events()
+        self.assertFalse(self.summary(rows[1:])["allOriginalTests"])
+        broken=deepcopy(rows);broken[1]["Action"]="skip"
+        self.assertFalse(self.summary(broken)["allOriginalTests"])
+        self.assertFalse(self.summary(rows,1)["allOriginalTests"])
+        for e in (rows[0],{**rows[0],"Test":"invented"},{**rows[0],"Package":"elsewhere"}):
+            with self.assertRaises(ValueError):self.summary([*rows,e])
+
+    def test_only_actual_image_gets_pinned(self):
+        data=b'testImage        = "alpine:latest"\nfoo := archive.Tar("testdata", compression.None)\n'
+        result=immutable_test_asset(data)
+        self.assertIn(IMAGE.encode(),result);self.assertNotIn(b"alpine:latest",result)
+        self.assertIn(b'"testdata"',result)
+        for bad in (data*2,data.replace(b"testdata",b"testresources"),data.replace(b"latest",b"edge")):
+            with self.assertRaises(ValueError):immutable_test_asset(bad)
+        self.assertRegex(CONFIG,r"^sha256:[0-9a-f]{64}$")
+
+    def test_runner_identity_is_not_a_desktop_permission(self):
+        git="d"*40;root=Path("/bound")
+        env=dict(RUNNER_ENVIRONMENT="github-hosted",GITHUB_ACTIONS="true",GITHUB_JOB="ryuk-upstream",
+                 GITHUB_REPOSITORY="WangJinyangX/CampusEats",RUNNER_OS="Linux",RUNNER_ARCH="X64",
+                 GITHUB_WORKSPACE=str(root),GITHUB_SHA=git,GITHUB_RUN_ID="12",GITHUB_RUN_ATTEMPT="1")
+        checked_runner(env,"x86_64",root,git,"unix:///var/run/docker.sock","abcdabcd")
+        for k,v in {"RUNNER_ENVIRONMENT":"self-hosted","GITHUB_JOB":"other","DOCKER_HOST":"tcp://other",
+                    "DOCKER_CONTEXT":"remote","GITHUB_RUN_ATTEMPT":"0","GITHUB_SHA":"x"*40}.items():
+            with self.subTest(key=k),self.assertRaises(ValueError):
+                checked_runner({**env,k:v},"x86_64",root,git,"unix:///var/run/docker.sock","abcdabcd")
+
+    def test_selected_source_needs_physical_identity(self):
+        spec={"selected":[{"module":"example","version":"v1","zipSha256":"a","goModSha256":"b","sum":"c","goModSum":"d"}]}
+        d={("example","v1"):{"archiveSha256":"a","goModSha256":"b","Sum":"c","GoModSum":"d"}}
+        locked_graph(d,spec)
+        for wrong in ({},{**d,("unknown","v0"):next(iter(d.values()))},{("example","v1"):{**d["example","v1"],"archiveSha256":"e"}}):
+            with self.assertRaises(ValueError):locked_graph(wrong,spec)
+
+    def test_foreign_sentinel_absence_owner_and_daemon_fail_closed(self):
+        from unittest.mock import patch
+        from run_ryuk_upstream import Sentinels
+        s=Sentinels(Path("/unused"),"stable-daemon")
+        s.ids={"network":"a"*64}
+        def fake(*args):
+            if args[0]=="info":return "stable-daemon"
+            if "inspect" in args:return s.ids["network"]+" wrong-owner"
+            raise AssertionError("must not remove foreign engine objects")
+        with patch("run_ryuk_upstream.d",side_effect=fake),self.assertRaises(ValueError):s.retire()
+        with patch("run_ryuk_upstream.d",return_value="changed-daemon"),self.assertRaises(ValueError):s.validate("network")
+
+    def test_only_exact_alpine_rootfs_is_accepted(self):
+        from unittest.mock import patch
+        from ryuk_upstream_contract import DIFFID
+        from run_ryuk_upstream import inspect_test_asset
+        obj={"config":CONFIG,"os":"linux","arch":"amd64","layers":[DIFFID]}
+        with patch("run_ryuk_upstream.d",return_value=json.dumps(obj)):
+            self.assertEqual(inspect_test_asset(),obj)
+        with patch("run_ryuk_upstream.d",return_value=json.dumps({**obj,"layers":["sha256:"+"0"*64]})),self.assertRaises(ValueError):
+            inspect_test_asset()
+
+    def test_only_the_pinned_additional_public_test_namespace(self):
+        self.assertEqual(public_mod("gotest.tools/v3","v3.5.2"),("gotest.tools/v3","v3.5.2"))
+        for n,v in (("gotest.tools/v4","v3.5.2"),("gotest.tools/v3","v3.5.3")):
+            with self.assertRaises(ValueError):public_mod(n,v)
+
+
+if __name__=="__main__":unittest.main()
