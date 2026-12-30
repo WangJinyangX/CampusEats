@@ -197,6 +197,18 @@ def runtime_probe(dname,tag,entry,args,nonce):
                   "--entrypoint",entry,tag,*args)
 
 
+def verified_apk_version(version,lock):
+    # The locked official Alpine package's actual signed executable embeds
+    # the package release suffix (-r0); accepting the upstream-only version
+    # would reject the correct bytes, while a wildcard would conceal drift.
+    rows=[x for x in lock["packages"] if x["package"]=="apk-tools"]
+    check(len(rows)==1 and rows[0]["version"]=="3.0.15-r0" and rows[0]["arch"]=="x86_64",
+          "fixed official apk release identity")
+    check(type(version) is str and version=="apk-tools 3.0.15-r0, compiled for x86_64.",
+          "actual official apk release version")
+    return True
+
+
 def verified_installation_marker(work):
     """Require the same actual first build's single fixed successful marker.
 
@@ -286,9 +298,10 @@ def build(environment,status):
                 status["phase"]="build-loader-map"
                 trace=runtime_probe(daemon,tag,"/lib/ld-musl-x86_64.so.1",["--list","/sbin/apk"],nonce)
                 checks["loadedBootstrapELFs"]=loader_map(trace,lock["bootstrapDynamic"])
-                status["phase"]="build-apk-version"
+                status["phase"]="build-apk-version-exec"
                 version=runtime_probe(daemon,tag,"/sbin/apk",["--version"],nonce)
-                check(re.fullmatch(r"apk-tools 3\.0\.15, compiled for x86_64\.",version),"actual official tool version")
+                status["phase"]="build-apk-version-identity"
+                checks["apkVersionIdentityVerified"]=verified_apk_version(version,lock)
             else:
                 check(probe["id"]!=outputs["build"]["id"] and first is not None,"distinct real build and runtime outputs")
                 checks=runtime(actual,lock,received["signedRuntimeELFs"])

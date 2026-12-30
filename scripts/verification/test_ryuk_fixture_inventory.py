@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from build_ryuk_alpine_fixture import loader_map, owned, retire, verified_installation_marker
+from build_ryuk_alpine_fixture import loader_map, owned, retire, verified_installation_marker, verified_apk_version
 from ryuk_alpine_materials import BUNDLE
 from ryuk_cold_pull import PulledFixture
 from ryuk_fixture_inventory import decode_db,expected_db,snapshot
@@ -29,6 +29,22 @@ class PhysicalGate(unittest.TestCase):
         self.config=ident(b"owned")
         self.tag="campuseats-ryuk-final:"+"a"*32
         self.current={"id":self.config,"layers":[ident(b"layer")],"tags":[self.tag],"refs":[]}
+
+    def test_exact_actual_signed_apk_release_version(self):
+        correct="apk-tools 3.0.15-r0, compiled for x86_64."
+        self.assertTrue(verified_apk_version(correct,self.lock))
+        for bad in ("apk-tools 3.0.15, compiled for x86_64.",
+                    "apk-tools 3.0.15-r1, compiled for x86_64.",
+                    "apk-tools 3.0.16-r0, compiled for x86_64.",
+                    "apk-tools 3.0.15-r0, compiled for aarch64.",
+                    correct+"\nextra",correct+" ",correct[:-1],True):
+            with self.subTest(bad=bad),self.assertRaises(ValueError):verified_apk_version(bad,self.lock)
+        for field,value in (("version","3.0.15-r1"),("arch","aarch64")):
+            lock=copy.deepcopy(self.lock)
+            next(x for x in lock["packages"] if x["package"]=="apk-tools")[field]=value
+            with self.assertRaises(ValueError):verified_apk_version(correct,lock)
+        lock=copy.deepcopy(self.lock);lock["packages"].append(next(x for x in lock["packages"] if x["package"]=="apk-tools"))
+        with self.assertRaises(ValueError):verified_apk_version(correct,lock)
 
     def test_actual_first_device_marker_private_bounded_exact_and_single(self):
         good=b"#9 0.42 DOT7_APK_DEVICES_VERIFIED_RETIRED_V1"
