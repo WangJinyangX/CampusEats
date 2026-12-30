@@ -141,7 +141,9 @@ class Proxy(unittest.TestCase):
         history=maintenance.HISTORY
         active=maintenance.SPEC.with_name("toxiproxy-maintained.sum")
         self.assertEqual((len(t.sums(history)),len(t.sums(active))),(115,103))
-        self.assertTrue(t.sums(active).items()<=t.sums(history).items())
+        self.assertEqual((t.sha(history),t.sha(active)),
+                         (lock["historicalMaintainedSumSha256"],lock["maintainedSumSha256"]))
+        self.assertLessEqual(t.sums(active).items(),t.sums(history).items())
         with tempfile.TemporaryDirectory() as tmp:
             src=Path(tmp);original=src/"go.sum";historical=src/"historical.sum";effective=src/"effective.sum"
             row="github.com/example/dependency v1.2.3";stale="github.com/example/history v1.0.0"
