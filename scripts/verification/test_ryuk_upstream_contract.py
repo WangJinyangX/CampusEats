@@ -83,6 +83,21 @@ class IsolatedUpstreamTest(unittest.TestCase):
         with patch("run_ryuk_upstream.d",return_value=json.dumps({**obj,"layers":["sha256:"+"0"*64]})),self.assertRaises(ValueError):
             inspect_test_asset()
 
+    def test_daemon_inventory_requires_every_original_resource_and_only_the_alpine_addition(self):
+        from run_ryuk_upstream import private_initial, post_state
+        baseline={"containers":set(),"volumes":set(),"networks":{c*64+" "+name for c,name in
+                  (("a","bridge"),("b","host"),("c","none"))},"images":{"sha256:"+"9"*64}}
+        private_initial(baseline)
+        after={**baseline,"images":baseline["images"]|{CONFIG}}
+        self.assertTrue(post_state(baseline,after,True)["daemonRetirementMatched"])
+        for k,v in {"containers":{"hidden"},"volumes":{"left"},"networks":{"replacement"},
+                    "images":{CONFIG,"sha256:"+"0"*64}}.items():
+            with self.subTest(k=k):
+                self.assertFalse(post_state(baseline,{**after,k:v},True)["daemonRetirementMatched"])
+        self.assertFalse(post_state(baseline,baseline,True)["daemonRetirementMatched"])
+        self.assertTrue(post_state(baseline,baseline,False)["daemonRetirementMatched"])
+        with self.assertRaises(ValueError):private_initial({**baseline,"volumes":{"belongs-to-someone"}})
+
     def test_only_the_pinned_additional_public_test_namespace(self):
         self.assertEqual(public_mod("gotest.tools/v3","v3.5.2"),("gotest.tools/v3","v3.5.2"))
         for n,v in (("gotest.tools/v4","v3.5.2"),("gotest.tools/v3","v3.5.3")):

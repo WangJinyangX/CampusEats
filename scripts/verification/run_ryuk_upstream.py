@@ -35,6 +35,35 @@ def jsonfile(path, data):
         json.dump(data,f,sort_keys=True,indent=2);f.write("\n")
 
 
+def daemon_inventory(daemon):
+    if d("info","--format","{{.ID}}")!=daemon:raise ValueError("Different runner daemon")
+    def rows(*args):
+        result=d(*args)
+        return set(result.splitlines()) if result else set()
+    return {"containers":rows("ps","-aq","--no-trunc"),"volumes":rows("volume","ls","--format","{{.Name}}"),
+            "networks":rows("network","ls","--no-trunc","--format","{{.ID}} {{.Name}}"),
+            "images":rows("image","ls","--all","--no-trunc","-q")}
+
+
+def private_initial(inventory):
+    if (inventory["containers"] or inventory["volumes"] or len(inventory["networks"])!=3
+            or not all(re.fullmatch(r"[0-9a-f]{64} (bridge|host|none)",n) for n in inventory["networks"])
+            or {n.partition(" ")[2] for n in inventory["networks"]}!={"bridge","none","host"}
+            or any(not re.fullmatch(r"sha256:[0-9a-f]{64}",s) for s in inventory["images"])):
+        raise ValueError("Not a fresh dedicated Docker test VM")
+
+
+def post_state(prior, after, original_pass):
+    # No repair or deletion: unknown objects must still fail and remain for the runner's own retirement.
+    stable=all(prior[k]==after[k] for k in ("containers","volumes","networks"))
+    lost=prior["images"]-after["images"];added=after["images"]-prior["images"]
+    valid=stable and not lost and not (added-{CONFIG}) and (not original_pass or CONFIG in after["images"])
+    return {"daemonRetirementMatched":bool(valid),"baselineImages":len(prior["images"]),"missingBaselineImages":len(lost),
+            "unexpectedNewImages":len(added-{CONFIG}),"additionalContainers":len(after["containers"]-prior["containers"]),
+            "additionalVolumes":len(after["volumes"]-prior["volumes"]),
+            "changedNetworkEntries":len(after["networks"]^prior["networks"])}
+
+
 class Sentinels:
     """Four foreign-session resources. Only remove exact objects after checking their label and the daemon."""
     def __init__(self, work, daemon):
@@ -57,8 +86,6 @@ class Sentinels:
 
     def create(self):
         self.same()
-        if d("ps","-aq") or d("volume","ls","-q") or set(d("network","ls","--format","{{.Name}}").splitlines())!={"bridge","none","host"}:
-            raise ValueError("Runner Docker daemon is not fresh")
         ctx=self.work/"sentinel";ctx.mkdir()
         (ctx/"Dockerfile").write_text("FROM scratch\nCOPY marker /marker\n",encoding="utf8")
         (ctx/"marker").write_text(self.n,encoding="ascii")
@@ -144,6 +171,8 @@ def run(args, status):
     jsonfile(work/"roles-before.json",{"normal":normal,"race":race,"compiler":{"sha256":sha(cc),"package":call(["dpkg-query","-S",str(cc)]),
              "version":call([str(cc),"--version"]).splitlines()[0]},"vendors":sorted(vendors)})
     status.update(selectedModules=len(downloads),compilePackages=len(normal),racePackages=len(race))
+    prior=daemon_inventory(daemon);private_initial(prior)
+    jsonfile(work/"pre-daemon.json",{k:sorted(v) for k,v in prior.items()})
     sent=Sentinels(work,daemon)
     try:
         status["phase"]="isolation";sent.create()
@@ -160,7 +189,13 @@ def run(args, status):
         jsonfile(work/"actual-alpine.json",inspect_test_asset())
         exact_tree(tree_files(src),expected); sent.survived();status["foreignSentinelsSurvived"]=4
     finally:
-        sent.retire();status["foreignSentinelsRetired"]=len(sent.ids)
+        try:
+            sent.retire();status["foreignSentinelsRetired"]=len(sent.ids)
+        finally:
+            after_daemon=daemon_inventory(daemon)
+            jsonfile(work/"post-daemon.json",{k:sorted(v) for k,v in after_daemon.items()})
+            status.update(post_state(prior,after_daemon,status["allOriginalTests"]))
+            if not status["daemonRetirementMatched"]:raise ValueError("Unexpected final Docker resources")
     after=module_cache(cache);bind_cache(before,after,downloads,stage_spec)
     jsonfile(work/"checksum-overlay.json",overlay_proof(src,alt,after))
     coords=set(after)|set(downloads)|vendors|{(TARGET,upstream_spec["version"]),("stdlib","1.27.5")}
