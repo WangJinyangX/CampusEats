@@ -1,0 +1,343 @@
+"""Preview only: exact observed stock npm public identity and original audit replay.
+
+No execution of Node or npm, no network, no new uploaded artifact. The exact PR
+diagnostic emits only a bounded projection. A match does NOT accept risks or
+replace the original full audit gate.
+"""
+from __future__ import annotations
+import hashlib, json, os, re, stat, subprocess, sys
+from pathlib import Path
+
+PIN="bb69e877c30ee0d1eab4d4d2b09bc6dd39b2dc6a16985fe3ee9e31ae859ac04b"
+NAME=re.compile(r"(?:@[a-z0-9_.-]+/)?[a-z0-9_.-]+")
+VERSION=re.compile(r"[0-9][0-9A-Za-z_.+-]*")
+ADVISORY=re.compile(r"GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}")
+MODIFIED=re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z")
+HASH=re.compile(r"[0-9a-f]{64}")
+SHA1=re.compile(r"[0-9a-f]{40}")
+
+def need(ok):
+    if not ok: raise ValueError("stock-public-role-proof-invalid")
+
+def strict(raw):
+    def pairs(items):
+        result={}
+        for k,v in items:
+            need(k not in result);result[k]=v
+        return result
+    def bad(_): raise ValueError("stock-public-role-proof-invalid")
+    return json.loads(raw,object_pairs_hook=pairs,parse_constant=bad)
+
+def integer(x,maximum):
+    need(type(x) is int and 0<=x<=maximum)
+    return x
+
+def relative(v):
+    need(type(v) is str and 0<len(v)<=512 and v.isascii())
+    parts=v.split("/")
+    need(all(p and p not in (".","..") and not any(ord(c)<32 or ord(c)==127 or c in "\\:" for c in p)
+             for p in parts))
+    return parts
+
+def ordinary(p,kind):
+    need(p.is_absolute() and p.resolve(strict=True)==p)
+    s=p.lstat()
+    need(kind(s.st_mode) and not getattr(s,"st_file_attributes",0)&getattr(stat,"FILE_ATTRIBUTE_REPARSE_POINT",0x400))
+    return s
+
+def ident(s):
+    return (s.st_dev,s.st_ino,s.st_mode,s.st_nlink,s.st_size,s.st_mtime_ns,s.st_ctime_ns,
+            getattr(s,"st_file_attributes",0))
+
+def cross(v):
+    return (*v[:6],v[7]) if os.name=="nt" else v
+
+def bounded(p,maximum,expected_size=None,*,only_hash=False):
+    before=ordinary(p,stat.S_ISREG)
+    need(before.st_nlink==1 and before.st_size<=maximum and (expected_size is None or before.st_size==expected_size))
+    h=hashlib.sha256(); full=bytearray(); total=0
+    fd=os.open(p,os.O_RDONLY|getattr(os,"O_NOFOLLOW",0)|getattr(os,"O_BINARY",0))
+    with os.fdopen(fd,"rb") as f:
+        opened=os.fstat(f.fileno())
+        need(cross(ident(opened))==cross(ident(before)) and ident(p.lstat())==ident(before))
+        while b:=f.read(min(1024*1024,before.st_size+1-total)):
+            total+=len(b);need(total<=before.st_size)
+            h.update(b)
+            if not only_hash: full.extend(b)
+        need(total==before.st_size and ident(os.fstat(f.fileno()))==ident(opened) and
+             ident(p.lstat())==ident(before) and p.resolve(strict=True)==p)
+    return h.hexdigest() if only_hash else bytes(full)
+
+def safe_member(root,name):
+    parts=relative(name);p=root
+    for part in parts[:-1]:
+        p=p/part;ordinary(p,stat.S_ISDIR)
+    return root.joinpath(*parts)
+
+def binding(env,git_head):
+    required={"GITHUB_ACTIONS":"true","RUNNER_ENVIRONMENT":"github-hosted","RUNNER_OS":"Linux",
+              "GITHUB_REPOSITORY":"WangJinyangX/CampusEats","GITHUB_JOB":"verify",
+              "GITHUB_EVENT_NAME":"pull_request","GITHUB_REF":"refs/pull/26/merge"}
+    need(all(env.get(k)==v for k,v in required.items()))
+    rev,run,attempt=(env.get(k,"") for k in ("GITHUB_SHA","GITHUB_RUN_ID","GITHUB_RUN_ATTEMPT"))
+    need(type(rev) is str and SHA1.fullmatch(rev) and rev==git_head and type(run) is str and
+         re.fullmatch(r"[1-9][0-9]{0,15}",run) and type(attempt) is str and re.fullmatch(r"[1-9][0-9]{0,3}",attempt))
+    need(int(run)<=2**53-1)
+    return {"source":rev,"run":int(run),"attempt":int(attempt)}
+
+def fixed_candidates(p):
+    raw=bounded(p,300000,284744)
+    need(hashlib.sha256(raw).hexdigest()==PIN)
+    d=strict(raw)
+    need(d["schema"]=="campuseats-stock-npm-fixed-public-candidate-v1" and d["npmVersion"]=="11.21.3" and
+         d["nodeVersion"]=="24.24.0" and len(d["manifests"])==144 and len(d["files"])==1927 and len(d["pairs"])==40)
+    return d
+
+def verify_file_tree(root,files):
+    ordinary(root,stat.S_ISDIR)
+    observed=set()
+    expected_dirs={str(Path(*relative(s)[:k])).replace(os.sep,"/") for s in files for k in range(1,len(relative(s)))}
+    stack=[(root,"")]
+    while stack:
+        p,prefix=stack.pop()
+        ordinary(p,stat.S_ISDIR)
+        with os.scandir(p) as entries:
+            for ent in entries:
+                rel=f"{prefix}/{ent.name}" if prefix else ent.name
+                relative(rel)
+                if ent.is_dir(follow_symlinks=False):
+                    need(rel in expected_dirs)
+                    stack.append((p/ent.name,rel));continue
+                need(ent.is_file(follow_symlinks=False) and rel in files and rel not in observed)
+                row=files[rel]
+                need(set(row)=={"bytes","sha256"} and HASH.fullmatch(row["sha256"]) and
+                     bounded(safe_member(root,rel),256*1024**2,integer(row["bytes"],256*1024**2),only_hash=True)==row["sha256"])
+                observed.add(rel)
+    need(observed==set(files))
+    return len(observed)
+
+def bom_coordinates(bom,root_hash,manifest_rows,source):
+    need(type(bom) is dict and set(bom)=={"bomFormat","specVersion","version","metadata","components"} and
+         bom["bomFormat"]=="CycloneDX" and bom["specVersion"]=="1.5" and type(bom["version"]) is int and bom["version"]==1)
+    metadata=bom["metadata"]
+    need(metadata=={"component":{"type":"application","name":"campuseats-build-tool-input","version":source},
+                    "properties":[{"name":"campuseats:npm-cli-sha256","value":root_hash}]})
+    seen=set(); coords=set()
+    for row in bom["components"]:
+        need(type(row) is dict and set(row)=={"type","name","version","properties"} and row["type"]=="library")
+        props=row["properties"];need(type(props) is list and len(props)==2)
+        need(all(type(p) is dict and set(p)=={"name","value"} for p in props))
+        props={p["name"]:p["value"] for p in props}
+        need(set(props)=={"campuseats:manifest","campuseats:manifest-sha256"})
+        p=props["campuseats:manifest"];relative(p);need(p in manifest_rows and p not in seen)
+        exp=manifest_rows[p];need(exp=={"name":row["name"],"version":row["version"],"sha256":props["campuseats:manifest-sha256"]})
+        seen.add(p);coords.add((exp["name"],exp["version"]))
+    need(seen==set(manifest_rows))
+    return sorted(coords)
+
+def audit_pair_roster(data):
+    need(type(data) is list); result={}
+    for name,version,advisory,modified in data:
+        need(NAME.fullmatch(name) and VERSION.fullmatch(version) and ADVISORY.fullmatch(advisory) and MODIFIED.fullmatch(modified))
+        key=(name,version,advisory);need(key not in result);result[key]=modified
+    return result
+
+def scan_pages(coords,pages):
+    # Exact original querybatch policy, 80 coordinates at a time, continuation
+    # tokens and raw response rows. Reject unknown shape, duplicate advisory
+    # and incomplete coverage; never issue a fresh request.
+    need(coords==sorted(set(coords)) and coords and len(coords)<=1000)
+    seen_tokens={c:set() for c in coords}; checked_coords=set(); found={};serial=0
+    for start in range(0,len(coords),80):
+        pending=[(c,None) for c in coords[start:start+80]]
+        while pending:
+            serial+=1;need(serial<=100 and serial in pages)
+            req,res=pages[serial]
+            expected=[]
+            for (name,v),token in pending:
+                need(NAME.fullmatch(name) and VERSION.fullmatch(v))
+                q={"package":{"ecosystem":"npm","name":name},"version":v}
+                if token is not None:q["page_token"]=token
+                expected.append(q)
+            need(req=={"queries":expected} and type(res) is dict and set(res)=={"results"} and
+                 type(res["results"]) is list and len(res["results"])==len(pending))
+            nxt=[]
+            for (coord,old),item in zip(pending,res["results"]):
+                need(type(item) is dict and set(item)<={"vulns","next_page_token"} and type(item.get("vulns",[])) is list)
+                for a in item.get("vulns",[]):
+                    need(type(a) is dict and set(a)=={"id","modified"} and
+                         type(a["id"]) is str and ADVISORY.fullmatch(a["id"]) and type(a["modified"]) is str and MODIFIED.fullmatch(a["modified"]))
+                    key=(*coord,a["id"]);need(key not in found);found[key]=a["modified"]
+                if "next_page_token" in item:
+                    token=item["next_page_token"]
+                    need(type(token) is str and 0<len(token)<=4096 and token.isascii() and
+                         all(32<ord(c)<127 for c in token) and token not in seen_tokens[coord])
+                    seen_tokens[coord].add(token);nxt.append((coord,token))
+                else:
+                    need(coord not in checked_coords);checked_coords.add(coord)
+            pending=nxt
+    need(checked_coords==set(coords) and set(pages)==set(range(1,serial+1)))
+    return found,serial
+
+def result_roster(raw,coords,found,source,bom_hash):
+    doc=strict(raw)
+    need(type(doc) is dict and set(doc)=={"source","ecosystem","revision","timeUtc","bomSha256",
+         "coordinatesChecked","advisoryPackagePairs","affected"} and doc["source"]=="OSV querybatch" and
+         doc["ecosystem"]=="npm" and doc["revision"]==source and doc["bomSha256"]==bom_hash and
+         integer(doc["coordinatesChecked"],1000)==len(coords) and integer(doc["advisoryPackagePairs"],10000)==len(found) and
+         type(doc["timeUtc"]) is str and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?\+00:00",doc["timeUtc"]))
+    need(type(doc["affected"]) is list)
+    affected=set();pairs={}
+    for r in doc["affected"]:
+        need(type(r) is dict and set(r)=={"package","version","advisories"} and type(r["advisories"]) is dict and r["advisories"])
+        coord=(r["package"],r["version"]);need(coord in set(coords) and coord not in affected);affected.add(coord)
+        for a,m in r["advisories"].items():
+            key=(*coord,a);need(key not in pairs);pairs[key]=m
+    need(pairs==found)
+    return len(affected)
+
+def load_pages(root):
+    ordinary(root,stat.S_ISDIR)
+    members={}
+    with os.scandir(root) as entries:
+        for ent in entries:
+            need(ent.is_file(follow_symlinks=False))
+            p=root/ent.name
+            if ent.name=="result.json":continue
+            m=re.fullmatch(r"(request|response)-([1-9][0-9]{0,2})\.json",ent.name)
+            if m:
+                key=(m[1],int(m[2])); need(key not in members)
+                members[key]=strict(bounded(p,4*1024**2));continue
+            # Original scanner may retain a bounded transport class record. It is
+            # not an advisory response, and neither its raw bytes nor text are needed.
+            need(re.fullmatch(r"transport-[1-9][0-9]{0,2}-[12]\.json",ent.name) and ordinary(p,stat.S_ISREG).st_size<=4096)
+    indexes={i for _,i in members};need(indexes and len(indexes)<=100 and len(members)==2*len(indexes))
+    return {i:(members[("request",i)],members[("response",i)]) for i in indexes}
+
+def projection(identity,files,manifests,coord_count,pairs,affected,pages,expected):
+    # No package name/version, advisory ID, path, raw bytes, error message or
+    # arbitrary value can cross this output boundary.
+    need(set(identity)=={"source","run","attempt"} and SHA1.fullmatch(identity["source"]) and
+         0<integer(identity["run"],9999999999999999) and 0<integer(identity["attempt"],9999))
+    need(files==1927 and manifests==144 and coord_count==144 and 0<=affected<=144 and 0<pages<=100)
+    return {"schema":"campuseats-stock-npm-public-role-preview-v1","identity":identity,
+            "phase":"complete","nodePhysicalMatch":True,"stockPhysicalFilesMatched":files,
+            "stockManifestEntriesMatched":manifests,"coordinateCount":coord_count,
+            "actualAffectedVersions":integer(affected,144),"actualPairs":integer(len(pairs),10000),
+            "actualQueryPages":integer(pages,100),"candidatePairs":40,"allAdvisoryTuplesExact":pairs==expected,
+            "originalAuditGatePreserved":True,"riskAccepted":False,"notFormalCandidate":True}
+
+def capture_stock(env,identity,material):
+    # Exact GitHub-hosted setup-node official distribution; no package command
+    # runs here, and arbitrary local executables/paths are not accepted.
+    import shutil
+    need(os.name=="posix")
+    tr=Path(env["RUNNER_TOOL_CACHE"]);need(tr==Path("/opt/hostedtoolcache"));ordinary(tr,stat.S_ISDIR)
+    base=tr/"node"/"24.24.0"/"x64"
+    ordinary(base,stat.S_ISDIR);ordinary(base/"bin",stat.S_ISDIR)
+    node=base/"bin"/"node";npm=base/"bin"/"npm";npx=base/"bin"/"npx"
+    need(env.get("PATH") and shutil.which("node",path=env["PATH"])==str(node)
+         and shutil.which("npm",path=env["PATH"])==str(npm) and shutil.which("npx",path=env["PATH"])==str(npx))
+    # CAMPUSEATS_FIXTURE_NODE is set after setup-node during existing fixture
+    # initialization; requiring it at the final comparison is separate.
+    # The exact original symlinks are only the two official bin entries.
+    stock=base/"lib"/"node_modules"/"npm";ordinary(stock,stat.S_ISDIR)
+    for p,entry in ((npm,"npm-cli.js"),(npx,"npx-cli.js")):
+        target=stock/"bin"/entry
+        need(stat.S_ISLNK(p.lstat().st_mode) and os.readlink(p)=="../lib/node_modules/npm/bin/"+entry and p.resolve(strict=True)==target)
+    nd=material["node"];need(set(nd)=={"bytes","sha256"} and
+         bounded(node,256*1024**2,integer(nd["bytes"],256*1024**2),only_hash=True)==nd["sha256"])
+    files=verify_file_tree(stock,material["files"])
+    return {"identity":identity,"materialSHA256":PIN,"nodePhysicalMatch":True,
+            "stockPhysicalFilesMatched":files,
+            "npmCliSHA256":material["files"]["bin/npm-cli.js"]["sha256"],
+            "npxCliSHA256":material["files"]["bin/npx-cli.js"]["sha256"]}
+
+def require_same_receipt(pre,post):
+    need(type(pre) is dict and type(post) is dict and pre==post and
+         set(pre)=={"identity","materialSHA256","nodePhysicalMatch","stockPhysicalFilesMatched","npmCliSHA256","npxCliSHA256"} and
+         pre["materialSHA256"]==PIN and pre["nodePhysicalMatch"] is True and type(pre["stockPhysicalFilesMatched"]) is int and
+         pre["stockPhysicalFilesMatched"]==1927 and all(type(pre[k]) is str and HASH.fullmatch(pre[k]) for k in ("npmCliSHA256","npxCliSHA256")))
+
+def private_receipt(env):
+    root=Path(env["RUNNER_TEMP"])
+    ordinary(root,stat.S_ISDIR)
+    d=root/"campuseats-stock-npm-private-role-v1"
+    ordinary(d,stat.S_ISDIR)
+    need(not (d.lstat().st_mode & 0o077))
+    workspace=Path(env["GITHUB_WORKSPACE"]);ordinary(workspace,stat.S_ISDIR)
+    need(d!=workspace and not d.is_relative_to(workspace))
+    return d/"pre.json"
+
+def capture_pre(env,git_head,material_path):
+    identity=binding(env,git_head)
+    root=Path(env["RUNNER_TEMP"]);ordinary(root,stat.S_ISDIR)
+    workspace=Path(env["GITHUB_WORKSPACE"]);ordinary(workspace,stat.S_ISDIR)
+    d=root/"campuseats-stock-npm-private-role-v1"
+    need(d!=workspace and not d.is_relative_to(workspace))
+    d.mkdir(mode=0o700,exist_ok=False)
+    receipt=private_receipt(env)
+    data=capture_stock(env,identity,fixed_candidates(material_path))
+    raw=json.dumps(data,sort_keys=True,separators=(",",":")).encode()
+    need(len(raw)<=4096)
+    fd=os.open(receipt,os.O_WRONLY|os.O_CREAT|os.O_EXCL|getattr(os,"O_NOFOLLOW",0),0o600)
+    with os.fdopen(fd,"wb") as f:f.write(raw)
+    return data
+
+def observe(env,git_head,workspace,material_path):
+    # Private preview adapter: the pre-receipt is an exclusive bounded
+    # same-run artifact outside checkout, created immediately after setup-node.
+    # It is never externally published; only the fixed command emits a projection.
+    identity=binding(env,git_head)
+    need(workspace==Path(env["GITHUB_WORKSPACE"]))
+    ordinary(workspace,stat.S_ISDIR)
+    material=fixed_candidates(material_path)
+    pre=strict(bounded(private_receipt(env),4096))
+    post=capture_stock(env,identity,material)
+    require_same_receipt(pre,post)
+    need(env.get("CAMPUSEATS_FIXTURE_NODE")==str(Path(env["RUNNER_TOOL_CACHE"])/"node"/"24.24.0"/"x64"/"bin"/"node"))
+    bom_path=safe_member(workspace,".local/security/resolved/npm-launcher.cdx.json")
+    raw=bounded(bom_path,2*1024**2)
+    coords=bom_coordinates(strict(raw),post["npmCliSHA256"],material["manifests"],identity["source"])
+    auditroot=workspace/".local"/"security"/"resolved"/"npm-launcher-advisories"
+    ordinary(auditroot,stat.S_ISDIR)
+    found,pages=scan_pages(coords,load_pages(auditroot))
+    affected=result_roster(bounded(auditroot/"result.json",2*1024**2),coords,found,identity["source"],hashlib.sha256(raw).hexdigest())
+    expected=audit_pair_roster(material["pairs"])
+    result=projection(identity,post["stockPhysicalFilesMatched"],len(material["manifests"]),len(coords),found,affected,pages,expected)
+    result["samePreAndPostPhysicalIdentity"]=True
+    return result
+
+def current_git_head(workspace):
+    r=subprocess.run(["git","rev-parse","HEAD"],cwd=workspace,stdin=subprocess.DEVNULL,
+                     stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=15,check=True)
+    head=r.stdout.decode("ascii").strip()
+    need(SHA1.fullmatch(head))
+    return head
+
+def main(argv=None,env=None):
+    argv=sys.argv[1:] if argv is None else argv
+    env=os.environ if env is None else env
+    phase=argv[0] if len(argv)==1 and argv[0] in ("pre","post") else "unknown"
+    try:
+        need(phase!="unknown")
+        identity=binding(env,env.get("GITHUB_SHA",""))
+        workspace=Path(__file__).resolve().parents[2]
+        need(workspace==Path(env["GITHUB_WORKSPACE"]) and workspace==Path.cwd().resolve(strict=True))
+        git_head=current_git_head(workspace);need(git_head==identity["source"])
+        material=workspace/"scripts"/"verification"/"fixed-linux-stock-public.json"
+        if phase=="pre":
+            capture_pre(env,git_head,material)
+            report={"schema":"campuseats-stock-npm-public-role-preview-v1","identity":identity,
+                    "phase":"pre","projectionAvailable":True,"originalAuditGatePreserved":True,"riskAccepted":False}
+        else:
+            report=observe(env,git_head,workspace,material)
+    except Exception:
+        report={"schema":"campuseats-stock-npm-public-role-preview-v1","phase":phase,
+                "projectionAvailable":False,"reason":"invalid-or-unavailable-fixed-shape",
+                "originalAuditGatePreserved":True,"riskAccepted":False}
+    print(json.dumps(report,sort_keys=True,separators=(",",":")),flush=True)
+    return 0
+
+if __name__=="__main__":
+    raise SystemExit(main())

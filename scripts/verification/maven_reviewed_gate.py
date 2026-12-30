@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+from time import monotonic
 from urllib.request import Request, build_opener
 
 from audit_maven_advisories import NoRedirect, public_coords
@@ -143,7 +144,104 @@ def fetch(ident):
         if len(raw)>2*1024*1024:raise ValueError("Overlarge official response")
         return raw
 
-def adjudicate(raw,scope,spec,policy,project,scanner_exit,revision,raw_files,upstream,save_verified=None):
+
+# The public projection is bounded and never contains dependency names, raw records,
+# hashes of private artifacts, paths, exceptions, or free text. It is not a gate.
+PUBLIC_PROFILE_FIELDS=("upstreamRules","ownedInputs","advisoryPairs","artifactLedger",
+    "externalArchives","embeddedImplementations","executedPluginGoals","actualTestJars",
+    "runtimeLibraries","metadataOnlyStarters","packagingTool","packagedMembers")
+
+def mismatch_public_context(env,revision):
+    return (env.get("GITHUB_ACTIONS")=="true" and env.get("RUNNER_ENVIRONMENT")=="github-hosted"
+            and env.get("RUNNER_OS")=="Linux" and env.get("GITHUB_REPOSITORY")=="WangJinyangX/CampusEats"
+            and env.get("GITHUB_JOB")=="verify" and env.get("GITHUB_EVENT_NAME")=="pull_request"
+            and env.get("GITHUB_REF")=="refs/pull/26/merge" and env.get("GITHUB_SHA")==revision
+            and bool(SOURCE.fullmatch(revision)))
+
+def mismatch_public(raw,scope,spec,policy,project,scanner_exit,revision,raw_files,report,upstream,env):
+    if not mismatch_public_context(env,revision) or raw["revision"]!=revision or scope["source"]!=revision:
+        return None
+    run=env.get("GITHUB_RUN_ID","");attempt=env.get("GITHUB_RUN_ATTEMPT","")
+    if not re.fullmatch(r"[1-9][0-9]{0,15}",run) or not re.fullmatch(r"[1-9][0-9]{0,2}",attempt):
+        return None
+    if int(run)>2**53-1:
+        return None
+    count=raw["advisoryPackagePairs"];coordinates=raw["coordinatesChecked"]
+    if (type(scanner_exit) is not int or scanner_exit not in (0,1) or bool(count)!=(scanner_exit==1)
+            or any(type(v) is not int or not 0<=v<=1000000 for v in (count,coordinates))
+            or type(raw_files) is not int or not 1<=raw_files<=100
+            or policy["format"]!="campuseats-reviewed-maven-material-v1"):
+        return None
+    fields=set(PUBLIC_PROFILE_FIELDS)
+    expected=policy["profile"];actual=profile(scope,spec,raw,project)
+    if (set(expected)!=fields or set(actual)!=fields or
+            any(not isinstance(v,str) or not HEX.fullmatch(v) for v in (*expected.values(),*actual.values()))):
+        return None
+    binaries=project_binaries(scope); approved=policy["projectBinaries"]
+    def binary_shape(obj):
+        return (isinstance(obj,dict) and set(obj)=={"application","reactors"}
+                and isinstance(obj["application"],str) and bool(HEX.fullmatch(obj["application"]))
+                and isinstance(obj["reactors"],list) and len(obj["reactors"])==2
+                and all(isinstance(m,dict) and set(m)=={"module","version","sha256"}
+                        and isinstance(m["version"],str) and bool(re.fullmatch(r"[0-9A-Za-z.+-]{1,60}",m["version"]))
+                        and isinstance(m["sha256"],str) and bool(HEX.fullmatch(m["sha256"])) for m in obj["reactors"])
+                and [m["module"] for m in obj["reactors"]]==["campuseats-api","campuseats-common"])
+    if not binary_shape(binaries) or not binary_shape(approved):
+        return None
+    same={name:actual[name]==expected[name] for name in PUBLIC_PROFILE_FIELDS}
+    pairs=report["reviewableExactDescriptorPairs"]
+    if not isinstance(pairs,list) or len(pairs)>1000000 or any(not isinstance(x,dict) or not isinstance(x.get("advisory"),str) for x in pairs):
+        return None
+    ids={x["advisory"] for x in pairs};accepted=policy["completeOfficialContents"]
+    ids_match=(len(ids)==23 and ids==set(spec["publishedAdvisories"])==set(accepted)
+               and all(IDS.fullmatch(i) and isinstance(accepted[i],str) and HEX.fullmatch(accepted[i]) for i in ids))
+    count_match=type(policy["rawAdvisoryPairs"]) is int and count==policy["rawAdvisoryPairs"]==41
+    coordinates_match=type(policy["queriedCoordinates"]) is int and coordinates==policy["queriedCoordinates"]==629
+    descriptors_match=len(pairs)==count
+    checked=None; status="not_checked"
+    # Do not query unknown/new IDs or infer a finding from a count. This is only
+    # the exact old reviewed public set bound to complete current raw batches.
+    if (not same["ownedInputs"]
+            and expected["ownedInputs"]=="828a9d1e0d28824b985437dbfa263a6a3580c2da902f23ebb0c67cb77b33ba72"
+            and actual["ownedInputs"]=="ba46b40a503bb2d3045b17696f47410cd7d7736b0fc5d305e0b2ba62baec2caf"
+            and all(value for key,value in same.items() if key!="ownedInputs")
+            and binaries==approved and count_match and coordinates_match and descriptors_match and ids_match):
+        checked=0;status="all_match";deadline=monotonic()+180
+        for ident in sorted(ids):
+            if monotonic()>=deadline:
+                status="unavailable";break
+            try:
+                physical=upstream(ident)
+            except (ValueError, OSError, RuntimeError):
+                status="unavailable";break
+            if not isinstance(physical,bytes) or not 0<len(physical)<=2*1024*1024:
+                status="unavailable";break
+            try:
+                metadata(spec,ident,physical,accepted[ident])
+            except (ValueError,KeyError,TypeError,UnicodeError):
+                status="mismatch";break
+            checked+=1
+        if status=="all_match" and checked!=23:
+            return None
+    return {"schema":"campuseats-maven-mismatch-counts-v1","source":revision,"run":int(run),"attempt":int(attempt),
+            "originalGatePassed":False,"profileMatches":same,"applicationMatches":binaries["application"]==approved["application"],
+            "reactorsMatch":binaries["reactors"]==approved["reactors"],"rawScannerExit":scanner_exit,
+            "coordinates":coordinates,"rawPairs":count,"completeRawBatches":raw_files,
+            "rawPairCountMatches":count_match,"coordinateCountMatches":coordinates_match,
+            "exactDescriptorCountMatches":descriptors_match,"reviewedAdvisoryIdsMatch":ids_match,
+            "officialStatus":status,"officialRecordsMatched":checked}
+
+def emit_mismatch_public(make,env,revision):
+    if not mismatch_public_context(env,revision):
+        return
+    try:public=make()
+    except Exception:public=None
+    if public is None:
+        public={"schema":"campuseats-maven-mismatch-counts-v1","projectionAvailable":False,
+                "reason":"invalid-or-unavailable-fixed-shape","originalGatePassed":False}
+    print(json.dumps(public,sort_keys=True,separators=(",",":")))
+
+def adjudicate(raw,scope,spec,policy,project,scanner_exit,revision,raw_files,upstream,save_verified=None,on_mismatch=None):
     if not SOURCE.fullmatch(revision) or revision!=raw["revision"] or scope["source"]!=revision or scanner_exit not in (0,1):
         raise ValueError("Incomplete scan or wrong candidate")
     count=raw["advisoryPackagePairs"]
@@ -155,6 +253,10 @@ def adjudicate(raw,scope,spec,policy,project,scanner_exit,revision,raw_files,ups
             policy["profile"]!=profile(scope,spec,raw,project) or policy["projectBinaries"]!=project_binaries(scope) or count!=policy["rawAdvisoryPairs"]
             or raw["coordinatesChecked"]!=policy["queriedCoordinates"] or
             len(report["reviewableExactDescriptorPairs"])!=count or not raw_files):
+        if on_mismatch is not None:
+            # A diagnostic failure cannot alter or replace the original hard failure.
+            try:on_mismatch(report)
+            except Exception:pass
         raise ValueError("Physical input or original finding set changed; do not inherit previous review")
     ids={x["advisory"] for x in report["reviewableExactDescriptorPairs"]}
     if not ids or ids!=set(spec["publishedAdvisories"]):raise ValueError("Unreviewed upstream finding set")
@@ -190,7 +292,12 @@ def main():
     original_dir.mkdir(exist_ok=False)
     def save_verified(ident,physical):
         with (original_dir/(ident+".json")).open("xb") as f:f.write(physical)
-    result=adjudicate(raw,scope,spec,policy,owned_source(Path.cwd(),a.revision),a.raw_exit,a.revision,queries(a.bom,raw,a.directory),get_and_preserve,save_verified)
+    project=owned_source(Path.cwd(),a.revision);batches=queries(a.bom,raw,a.directory)
+    def on_mismatch(report):
+        emit_mismatch_public(lambda:mismatch_public(
+            raw,scope,spec,policy,project,a.raw_exit,a.revision,batches,report,get_and_preserve,os.environ),
+            os.environ,a.revision)
+    result=adjudicate(raw,scope,spec,policy,project,a.raw_exit,a.revision,batches,get_and_preserve,save_verified,on_mismatch)
     with a.out.open("xb") as f:f.write(canonical(result))
     print("Original Maven scanner exit",a.raw_exit,"raw pairs",result["rawPairs"],"exactly inapplicable",result["exactNotApplicablePairs"],
           "unresolved/physical",result["applicableOrUnknownPairs"],"; not a release authorization")

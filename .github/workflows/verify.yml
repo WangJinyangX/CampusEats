@@ -190,6 +190,11 @@ jobs:
           cache-dependency-path: |
             frontend/admin/package-lock.json
             frontend/client/package-lock.json
+      - name: Observe exact official stock npm before original work (diagnostic only)
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.number == 26 }}
+        shell: bash
+        run: |
+          python3 -B scripts/verification/stock_public_role.py pre 2>/dev/null || printf '%s\n' '{"schema":"campuseats-stock-npm-public-role-preview-v1","phase":"pre","projectionAvailable":false,"reason":"invalid-or-unavailable-fixed-shape","originalAuditGatePreserved":true,"riskAccepted":false}'
       - name: Verify bounded pinned-tool HTTP downloads
         shell: pwsh
         run: ./scripts/tests/test-tool-download.ps1
@@ -315,6 +320,8 @@ jobs:
           python3 -B -m unittest discover -s scripts/tests -p test_maven_build_inventory.py
           python3 -B -m unittest discover -s scripts/tests -p test_maven_toolchain.py
           python3 -B -m unittest discover -s scripts/tests -p test_actual_maven_inputs.py
+          python3 -B -m unittest discover -s scripts/tests -p test_maven_public_preview.py
+          python3 -B -m unittest discover -s scripts/tests -p test_stock_public_role.py
           python3 -B -m unittest discover -s scripts/tests -p test_maven_prefix_provenance.py
           python3 -B -m unittest discover -s scripts/tests -p test_sealed_build_reports.py
           python3 -B -m unittest discover -s scripts/tests -p test_public_evidence.py
@@ -466,6 +473,9 @@ jobs:
           npm audit --prefix scripts/test-fixtures --include=dev --include=optional --registry=https://registry.npmjs.org --audit-level=info --json > "$out/test-adapter-npm-audit.json" || gate=1
           node -e 'const d=JSON.parse(require("node:fs").readFileSync(process.argv[1]));if(d.error||d.metadata?.vulnerabilities?.total!==0)process.exit(1)' "$out/test-adapter-npm-audit.json" || gate=1
           python3 -B scripts/verification/audit_maven_advisories.py --ecosystem npm "$out/npm-launcher.cdx.json" "$out/npm-launcher-advisories" || gate=1
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$GITHUB_REF" == refs/pull/26/merge ]]; then
+            python3 -B scripts/verification/stock_public_role.py post 2>/dev/null || printf '%s\n' '{"schema":"campuseats-stock-npm-public-role-preview-v1","phase":"post","projectionAvailable":false,"reason":"invalid-or-unavailable-fixed-shape","originalAuditGatePreserved":true,"riskAccepted":false}'
+          fi
           exit "$gate"
       - name: Compare maintained npm advisory and physical SBOM readers with the original CLI
         if: ${{ !cancelled() && steps.fixture_install.outcome == 'success' }}
