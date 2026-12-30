@@ -215,6 +215,43 @@ def current_go_release(policy,work):
         return None
 
 
+def affected_package_is_present(row,found,downloads,after,normal,race):
+    # The official Go advisory lists import packages, not directory prefixes.
+    # A separate subpackage (e.g. http2/hpack) is not the http2 package.
+    # Actual -test list variants keep the same package and a bracketed suffix.
+    name,version=row["coordinate"]
+    affected={prefix+pkg for pkg in row["externalPaths"] for prefix in ("","vendor/","cmd/vendor/")}
+    for graph in (normal,race):
+        for path,owner in graph.items():
+            base,sep,suffix=path.partition(" [")
+            if base not in affected:
+                continue
+            if sep and not re.fullmatch(r"[A-Za-z0-9_.+/\-]+\.test\]",suffix):
+                return True
+            if base.startswith(("vendor/","cmd/vendor/")):
+                return True
+            # A directly imported, different version is not the absent old
+            # vendor source only when its actual owner, authenticated archive,
+            # descriptor and same complete official raw query are all bound.
+            if type(owner) is not list or len(owner)!=2:
+                return True
+            current=tuple(owner)
+            if current[0]!=name or current[1]=="v"+version or current not in downloads:
+                return True
+            if any(k[:2]==(name,current[1].removeprefix("v")) for k in found):
+                return True
+            material=after.get(current,{})
+            source=downloads[current]
+            if not ({"mod","zip","ziphash"}<=set(material)
+                    and material["zip"].get("sha256")==source.get("archiveSha256")
+                    and material["mod"].get("sha256")==source.get("goModSha256")
+                    and material["mod"].get("sum")==source.get("GoModSum")
+                    and material["ziphash"].get("sum")==source.get("Sum")
+                    and all(source.get(k) for k in ("archiveSha256","goModSha256","GoModSum","Sum"))):
+                return True
+    return False
+
+
 def decisions(policy,kind,found,vendor,downloads,before,after,owners,normal,race,linked,root_lock_sha,freshness):
     # Pair matching is a condition, never a count-based removal. A separately
     # downloaded copy of a vendor coordinate cannot inherit the Go-distro scope.
@@ -229,8 +266,7 @@ def decisions(policy,kind,found,vendor,downloads,before,after,owners,normal,race
             need(row["kind"] in ("absent-vendor-implementation","official-vendor-backport",
                  "official-stdlib-backport-external-implementation-absent","official-go127-unicode17-scope"))
             if row["kind"] in ("absent-vendor-implementation","official-stdlib-backport-external-implementation-absent"):
-                if any(p==prefix+pkg or p.startswith(prefix+pkg+"/")
-                       for graph in (normal,race) for p in graph for pkg in row["externalPaths"] for prefix in ("","vendor/","cmd/vendor/")):continue
+                if affected_package_is_present(row,found,downloads,after,normal,race):continue
             disposition="reviewed-official-go-distribution-scope"
         known[key]={"decision":disposition,"officialDetailSHA256":row["officialDetailSHA256"],"role":"exact official Go distribution vendor in disposable upstream helper build/test only"}
     if kind=="toxiproxy":

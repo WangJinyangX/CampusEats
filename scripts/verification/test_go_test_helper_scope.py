@@ -36,6 +36,32 @@ class Scope(unittest.TestCase):
         absent=next(k for k in actual if k[2]=="GO-2026-6860")
         self.assertNotIn(absent,self.evaluate(found,normal={"vendor/golang.org/x/net/html":["stdlib","1.27.5"]}))
 
+    def test_exact_go_affected_packages_and_current_independent_owner(self):
+        row=next(r for r in self.policy["vendorRecords"] if r["id"]=="GO-2026-6603")
+        n,v=row["coordinate"];key=(n,v,row["id"]);f={key:row["providerModified"]}
+        root="golang.org/x/net/http2";hp="vendor/"+root+"/hpack";vendor=["stdlib","1.27.5"]
+        self.assertIn(key,self.evaluate(f,normal={hp:vendor},race={hp:vendor}))
+        for path in ("vendor/"+root,"vendor/"+root+" [github.com/example/helper.test]",
+                     "vendor/"+root+" [unknown]",root):
+            self.assertNotIn(key,self.evaluate(f,normal={path:vendor}))
+        repaired=(n,"v0.64.0")
+        source={"archiveSha256":"a"*64,"goModSha256":"b"*64,"Sum":"h1:archive","GoModSum":"h1:mod"}
+        files={"zip":{"sha256":source["archiveSha256"]},"mod":{"sha256":source["goModSha256"],"sum":source["GoModSum"]},
+               "ziphash":{"sum":source["Sum"]}}
+        current={root:list(repaired)}
+        args={"normal":current,"downloads":{repaired:source},"after":{repaired:files}}
+        self.assertIn(key,self.evaluate(f,**args))
+        for wrong in ({"downloads":{}},{"after":{repaired:{"mod":files["mod"]}}},
+                      {"normal":{root:["unknown/module","v0.64.0"]}},
+                      {"normal":{"vendor/"+root:list(repaired)}},
+                      {"before":{(n,"v"+v):{"mod":{}}}}):
+            self.assertNotIn(key,self.evaluate(f,**{**args,**wrong}))
+        another=(n,"0.64.0","GO-2026-99999")
+        self.assertNotIn(key,self.evaluate({**f,another:"new-actual-warning"},**args))
+        nested=next(r for r in self.policy["vendorRecords"] if r["id"]=="GO-2026-5932")
+        nk=(*nested["coordinate"],nested["id"]);nf={nk:nested["providerModified"]}
+        self.assertNotIn(nk,self.evaluate(nf,normal={"vendor/golang.org/x/crypto/openpgp/armor":vendor}))
+
     def test_exact_descriptor_only_not_whole_module_waiver(self):
         row=self.policy["toxiproxyDescriptor"];n,v=row["coordinate"];key=(n,v[1:],row["id"])
         f={key:row["providerModified"]};coord=(n,v);after={coord:{"mod":row["physicalMod"]}}
