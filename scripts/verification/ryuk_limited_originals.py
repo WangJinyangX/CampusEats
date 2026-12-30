@@ -2,6 +2,7 @@
 import hashlib
 import json
 import re
+import subprocess
 from datetime import datetime
 from pathlib import Path
 
@@ -90,14 +91,24 @@ def roles(raw, work):
         check(hashlib.sha256(data).hexdigest()==expected)
         vendors.update(tuple(x[2:].split()) for x in data.decode("ascii").splitlines() if x.startswith("# "))
     check(r["vendors"]==[list(t) for t in sorted(vendors)])
-    cc=r["compiler"]
+    bind_compiler(r["compiler"],Path("/usr/bin/gcc").resolve(strict=True))
+
+
+def bind_compiler(cc,exe):
     check(type(cc) is dict and set(cc)=={"sha256","package","version"} and
           type(cc["sha256"]) is str and HASH.fullmatch(cc["sha256"]) and
           type(cc["package"]) is str and re.fullmatch(r"gcc-([0-9]{1,2})-x86-64-linux-gnu: /usr/bin/x86_64-linux-gnu-gcc-\1",cc["package"]) and
           type(cc["version"]) is str and re.fullmatch(r"x86_64-linux-gnu-gcc-([0-9]{1,2}) \(Ubuntu [0-9a-z.+~:-]{4,48}\) \1\.[0-9]{1,2}\.[0-9]{1,2}",cc["version"]))
     # Rebind the named compiler identity, not an arbitrary token in a hash-shaped field.
-    exe=Path("/usr/bin/gcc").resolve(strict=True)
     with exe.open("rb") as f:check(hashlib.file_digest(f,"sha256").hexdigest()==cc["sha256"])
+
+    def read_public(argv):
+        reply=subprocess.run(argv,env={"PATH":"/usr/bin:/bin","LC_ALL":"C"},capture_output=True,timeout=10,check=True)
+        check(0<len(reply.stdout)<=16384)
+        return reply.stdout.decode("ascii").strip()
+    package=read_public(["/usr/bin/dpkg-query","-S",str(exe)])
+    version=read_public([str(exe),"--version"]).splitlines()[0]
+    check(package==cc["package"] and version==cc["version"])
 
 
 def materials(raw, work):

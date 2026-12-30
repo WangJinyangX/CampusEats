@@ -67,6 +67,31 @@ class Once(unittest.TestCase):
                         altered(raw,after=[{"coord":list(q),"files":record,"private":"account"}])):
                 with self.assertRaises((KeyError,ValueError)):lim.materials(encoded(bad),Path("/unread"))
 
+    def test_gcc_fields_must_match_real_same_host_even_when_unknown_text_satisfies_syntax(self):
+        from types import SimpleNamespace
+        from hashlib import sha256
+        with TemporaryDirectory() as td:
+            path=Path(td)/"gcc";path.write_bytes(b"synthetic-compiler")
+            c={"package":"gcc-13-x86-64-linux-gnu: /usr/bin/x86_64-linux-gnu-gcc-13",
+               "version":"x86_64-linux-gnu-gcc-13 (Ubuntu 13.3.0-6ubuntu2~24.04) 13.3.0","sha256":sha256(path.read_bytes()).hexdigest()}
+            def output(cmd,**kwargs):
+                return SimpleNamespace(stdout=c["package"].encode("ascii") if "-S" in cmd else c["version"].encode("ascii")+bytes([10])+b"second line")
+            with patch.object(lim.subprocess,"run",side_effect=output):
+                lim.bind_compiler(c,path)
+                for bad in (altered(c,version=c["version"].replace("13.3.0-6ubuntu2~24.04","private-label")),
+                            altered(c,package=c["package"].replace("13","14"))):
+                    with self.assertRaises(ValueError):lim.bind_compiler(bad,path)
+
+    def test_one_time_entry_rejects_any_nonactual_job_argument_before_inspecting_the_event(self):
+        from types import SimpleNamespace
+        import sealed_build_reports as seal
+        ns=SimpleNamespace(source="a"*40,run="10",attempt="1",profile="ryuk-run-once")
+        env={"GITHUB_REPOSITORY":"WangJinyangX/CampusEats","RUNNER_ENVIRONMENT":"github-hosted",
+             "GITHUB_SHA":ns.source,"GITHUB_RUN_ID":ns.run,"GITHUB_RUN_ATTEMPT":ns.attempt}
+        for name,v in (("GITHUB_SHA","b"*40),("GITHUB_RUN_ID","11"),("GITHUB_RUN_ATTEMPT","2")):
+            with patch.dict(seal.os.environ,altered(env,**{name:v}),clear=True),patch.object(seal,"seal_payload",side_effect=AssertionError):
+                with self.assertRaises(ValueError):seal.seal(ns)
+
     def test_resolver_roles_reject_modified_private_data_before_any_host_io(self):
         for val in ({"normal":{"private.path":["public.module","v1.0.0"]},"race":{},"vendors":[],"compiler":{}},
                     {"normal":{},"race":{},"vendors":[],"compiler":{},"debug":"unknown"}):
