@@ -27,6 +27,7 @@ jobs:
           set -euo pipefail
           python3 -B -m unittest discover -s scripts/verification -p test_prepare_ryuk.py
           python3 -B -m unittest discover -s scripts/verification -p test_ryuk_upstream_contract.py
+          python3 -B -m unittest discover -s scripts/verification -p test_ryuk_public_advisories.py
       - name: Run every original registration with a separate foreign-session sentinel
         id: actual_upstream
         shell: pwsh
@@ -41,6 +42,36 @@ jobs:
         if: ${{ !cancelled() && steps.actual_upstream.outcome != 'skipped' }}
         shell: pwsh
         run: ./scripts/verification/scan-ryuk-upstream-asset.ps1
+      - name: Seal only reviewed public Go advisory originals
+        id: seal_ryuk_public
+        if: always()
+        shell: bash
+        env:
+          PREVIOUS_STATUS: ${{ job.status }}
+        run: |
+          set -eu
+          umask 077
+          private="$RUNNER_TEMP/campuseats-ryuk-upstream-private"
+          if [ ! -d "$private/official-go-advisories" ]; then
+            echo "No public advisory originals were produced."
+            [ "$PREVIOUS_STATUS" != success ]
+            exit
+          fi
+          if ! python3 -B scripts/verification/sealed_build_reports.py seal --profile ryuk-public-osv --source "$GITHUB_SHA" --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --state "$PREVIOUS_STATUS" --reports "$private" --out "$RUNNER_TEMP/campuseats-ryuk-public-go-sealed" > "$RUNNER_TEMP/ryuk-seal.stdout" 2> "$RUNNER_TEMP/ryuk-seal.stderr"; then
+            echo "The public material did not pass the evidence boundary; nothing will be transferred."
+            exit 1
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Transfer only the public-input ciphertext and receipt
+        if: always() && steps.seal_ryuk_public.outcome == 'success' && steps.seal_ryuk_public.outputs.ready == 'true'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: sealed-ryuk-public-go-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/campuseats-ryuk-public-go-sealed/originals.cms
+            ${{ runner.temp }}/campuseats-ryuk-public-go-sealed/receipt.json
+          if-no-files-found: error
+          retention-days: 7
   windows-permissions:
     runs-on: windows-latest
     timeout-minutes: 10

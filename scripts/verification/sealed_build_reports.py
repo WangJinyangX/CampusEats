@@ -31,10 +31,14 @@ def safe_name(name):
     return name
 
 
-def manifest(root,source,run,attempt,state):
+def require_identity(source,run,attempt,state):
     if not re.fullmatch("[0-9a-f]{40}",source) or not all(re.fullmatch("[1-9][0-9]*",str(x)) for x in (run,attempt)):
         raise ValueError("Require exact GitHub source, run and attempt")
     if state not in ("success","failure","cancelled","skipped"):raise ValueError("Unknown step outcome")
+
+
+def manifest(root,source,run,attempt,state):
+    require_identity(source,run,attempt,state)
     records={}
     for scope in COLLECT:
         directory=root/scope
@@ -71,12 +75,26 @@ def seal(args):
         raise ValueError("Only seal from the actual repository's ephemeral workflow")
     if os.environ.get("GITHUB_SHA")!=args.source or os.environ.get("GITHUB_RUN_ID")!=str(args.run) or os.environ.get("GITHUB_RUN_ATTEMPT")!=str(args.attempt):
         raise ValueError("Unexpected job identity")
+    public=getattr(args,"profile","build")=="ryuk-public-osv"
+    if public:
+        tmp=os.environ.get("RUNNER_TEMP")
+        if (os.environ.get("GITHUB_JOB")!="ryuk-upstream" or not tmp or
+                args.reports!=Path(tmp)/"campuseats-ryuk-upstream-private" or args.out!=Path(tmp)/"campuseats-ryuk-public-go-sealed"):
+            raise ValueError("Public-input receipt is limited to the dedicated job")
     seal_payload(args)
 
 
 def seal_payload(args):
     pin(args.cert)
-    doc=manifest(args.reports,args.source,args.run,args.attempt,args.state)
+    limited=None
+    if getattr(args,"profile","build")=="ryuk-public-osv":
+        from ryuk_public_advisories import FORMAT, originals
+        require_identity(args.source,args.run,args.attempt,args.state)
+        limited=originals(args.reports,args.source)
+        doc={"format":FORMAT,"source":args.source,"run":str(args.run),"attempt":str(args.attempt),"state":args.state,
+             "files":{k:{"sha256":hashlib.sha256(v).hexdigest(),"bytes":len(v)} for k,v in limited.items()}}
+    else:
+        doc=manifest(args.reports,args.source,args.run,args.attempt,args.state)
     args.out.mkdir(exist_ok=False)
     with TemporaryDirectory() as tmp:
         bundled=Path(tmp)/"originals.tar.gz"
@@ -86,8 +104,11 @@ def seal_payload(args):
             for name in doc["files"]:
                 before=doc["files"][name]
                 info=tarfile.TarInfo(name);info.size=before["bytes"];info.mode=0o600
-                with (args.reports/name).open("rb") as f:archive.addfile(info,f)
-                if digest(args.reports/name)!=before["sha256"]:raise ValueError("An original changed while sealing")
+                if limited is not None:
+                    archive.addfile(info, BytesIO(limited[name]))  # Same immutable validated bytes, no path re-open.
+                else:
+                    with (args.reports/name).open("rb") as f:archive.addfile(info,f)
+                    if digest(args.reports/name)!=before["sha256"]:raise ValueError("An original changed while sealing")
         encrypted=args.out/"originals.cms"
         subprocess.run(["openssl","cms","-encrypt","-binary","-aes-256-gcm","-outform","DER","-in",str(bundled),"-out",str(encrypted),
                         "-recip",str(args.cert),"-keyopt","rsa_padding_mode:oaep","-keyopt","rsa_oaep_md:sha256","-keyopt","rsa_mgf1_md:sha256"],check=True)
@@ -100,7 +121,9 @@ def seal_payload(args):
 def verify(args):
     pin(args.cert);private_area(args.private)
     envelope=args.source_dir/"originals.cms";receipt=json.loads((args.source_dir/"receipt.json").read_bytes())
-    want={"format":"campuseats-g07-v1","source":args.source,"run":str(args.run),"attempt":str(args.attempt),"recipientSha256":RECIPIENT}
+    from ryuk_public_advisories import FORMAT, PREFIX
+    limited=getattr(args,"profile","build")=="ryuk-public-osv"
+    want={"format":FORMAT if limited else "campuseats-g07-v1","source":args.source,"run":str(args.run),"attempt":str(args.attempt),"recipientSha256":RECIPIENT}
     if any(receipt.get(k)!=v for k,v in want.items()) or receipt["cipherBytes"]!=envelope.stat().st_size or receipt["cipherSha256"]!=digest(envelope):
         raise ValueError("The downloaded envelope has a different identity")
     with TemporaryDirectory(dir=args.private) as tmp:
@@ -121,6 +144,8 @@ def verify(args):
                         doc=json.loads(raw)
                         if any(doc.get(k)!=v for k,v in want.items() if k!="recipientSha256") or doc["state"]!=receipt["state"]:raise ValueError("Unbound manifest")
                     else:
+                        if limited and not re.fullmatch(re.escape(PREFIX)+r"(?:request|response)-[1-4]\.json",item.name):
+                            raise ValueError("Unknown public-input original")
                         row=doc["files"].get(item.name,{})
                         if not item.name.startswith(tuple(k+"/" for k in COLLECT)) or row.get("bytes")!=item.size or row.get("sha256")!=hashlib.file_digest(stream,"sha256").hexdigest():
                             raise ValueError("Original evidence does not match")
@@ -130,6 +155,7 @@ def verify(args):
 
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("mode",choices=["seal","verify"]);p.add_argument("--source",required=True);p.add_argument("--run",required=True);p.add_argument("--attempt",required=True)
+    p.add_argument("--profile",choices=("build","ryuk-public-osv"),default="build")
     p.add_argument("--cert",type=Path,default=Path(__file__).with_name("g07-evidence-recipient.crt"))
     for arg in ("reports","out","source-dir","private","key"):p.add_argument("--"+arg,type=Path)
     p.add_argument("--state"); a=p.parse_args()
