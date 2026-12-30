@@ -18,7 +18,7 @@ from toxiproxy_provenance import tool_modules, module_cache, bind_cache
 
 ROOT=Path(__file__).resolve().parents[2]
 POLICY=Path(__file__).with_name("go-test-helper-exact-scope-v1.json")
-POLICY_SHA="2acdea0e7a51a86796b0fa3bcfde719d3c904a69938c754dec4f0e495586c0a5"
+POLICY_SHA="03294c5879962512c18e102368a54ad037bd70c5fd926d9f598904191455386b"
 HEX=re.compile(r"[0-9a-f]{64}")
 ADVISORY=re.compile(r"(?:(?:GO|CVE)-[0-9]{4}-[0-9]{4,8}|GHSA-[23456789cfghjmpqrvwx]{4}(?:-[23456789cfghjmpqrvwx]{4}){2})")
 WHEN=re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z")
@@ -129,6 +129,19 @@ def complete_raw(kind,bom_path,directory,identity,actual_coords,raw_exit):
     return found,raw_sha(report_raw)
 
 
+def vendor_manifest_map(manifest,expected):
+    # Compare the entire official compiler/stdlib manifest, not merely
+    # affected-module records. Original exact manifest SHA is checked by caller.
+    lines=manifest.decode("utf8").splitlines();actual={}
+    for line in lines:
+        if line.startswith("# "):
+            fields=line.split()
+            need(len(fields)==3 and fields[1] not in actual)
+            actual[fields[1]]=fields[2]
+    need(actual==expected)
+    return set(lines),actual
+
+
 def actual_vendor_scope(policy,archive,gohome,progress):
     progress["goScopePhase"]="official-archive"
     spec=policy["officialGoDistribution"]
@@ -143,9 +156,8 @@ def actual_vendor_scope(policy,archive,gohome,progress):
     for prefix in VENDORS:
         d=gohome/prefix[3:];manifest=bounded(d/"modules.txt",4*1024**2)
         need(raw_sha(manifest)==policy["vendorManifestSHA256"][prefix])
-        lines=manifest.decode("utf-8").splitlines();manifests[prefix]=set(lines)
-        actual={line.split()[1]:line.split()[2] for line in lines if line.startswith("# ")}
-        need(actual==policy["vendorModules"][prefix]);vendors.update((k,v) for k,v in actual.items())
+        manifests[prefix],actual=vendor_manifest_map(manifest,policy["vendorModules"][prefix])
+        vendors.update(actual.items())
     need(vendors==tool_modules(gohome))
     progress["goScopePhase"]="official-vendor-paths"
     for row in policy["vendorRecords"]:

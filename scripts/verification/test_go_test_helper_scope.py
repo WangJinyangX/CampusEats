@@ -84,6 +84,17 @@ class Scope(unittest.TestCase):
             write(directory/"response-1.json",response);write(directory/"result.json",{**report,"advisoryPackagePairs":0})
             with self.assertRaises(ValueError):evaluate()
 
+    def test_vendor_manifest_full_inventory_not_only_affected_subset(self):
+        a="# github.com/example/tool v1.2.3\n"
+        b="# golang.org/x/text v0.37.0\n"
+        full=(a+b).encode()
+        expected={"github.com/example/tool":"v1.2.3","golang.org/x/text":"v0.37.0"}
+        self.assertEqual(scope.vendor_manifest_map(full,expected)[1],expected)
+        for wrong in ({"golang.org/x/text":"v0.37.0"},{**expected,"github.com/example/extra":"v1.0.0"},
+                      {**expected,"github.com/example/tool":"v1.2.4"}):
+            with self.subTest(wrong=wrong),self.assertRaises(ValueError):scope.vendor_manifest_map(full,wrong)
+        with self.assertRaises(ValueError):scope.vendor_manifest_map(full+b.encode(),expected)
+
     def test_original_work_marker_exact_go_json_and_private_failure_phase(self):
         with TemporaryDirectory() as tmp:
             r=Path(tmp).resolve();events=r/"stdout.jsonl";err=r/"stderr"
