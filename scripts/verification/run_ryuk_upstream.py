@@ -160,19 +160,36 @@ def run(args, status):
     stage_spec={"module":TARGET,"version":upstream_spec["version"],"tool":ts,"binary":{"ryuk":{"package":TARGET}},
                 "sourceArchiveSha256":upstream_spec["sourceSha256"],"sourceSum":upstream_spec["sourceSum"]}
     status["phase"]="materials"
+    status["materialStep"]="overlay"
     alt=resolution_overlay(src,work)
     mflag="-modfile="+str(alt)
-    downloads=verified_downloads(call([go,"mod","download",mflag,"-json","all"],src,env,600),stage_spec)
-    locked_graph(downloads,upstream_spec);call([go,"mod","verify",mflag],src,env,300)
+    status["materialStep"]="official-download"
+    actual_download=call([go,"mod","download",mflag,"-json","all"],src,env,600)
+    status["materialStep"]="download-identity"
+    downloads=verified_downloads(actual_download,stage_spec)
+    status["materialStep"]="source-lock"
+    locked_graph(downloads,upstream_spec)
+    status["selectedModules"]=len(downloads)
+    status["materialStep"]="go-verify"
+    call([go,"mod","verify",mflag],src,env,300)
+    status["materialStep"]="compiler-identity"
     cc=Path("/usr/bin/gcc").resolve(strict=True);race_env=dict(env,CC=str(cc),CGO_ENABLED="1")
+    status["materialStep"]="normal-graph"
     normal=actual_packages(call([go,"list",mflag,"-mod=readonly","-deps","-json","."],src,env,300),downloads,stage_spec)
+    status["materialStep"]="race-graph"
     race=actual_packages(call([go,"list",mflag,"-mod=readonly","-race","-deps","-test","-json","./..."],src,race_env,300),downloads,stage_spec)
-    vendors=tool_modules(tool); cache=work/"gopath/pkg/mod/cache/download";before=module_cache(cache)
+    status["materialStep"]="compiler-vendor"
+    vendors=tool_modules(tool)
+    status["materialStep"]="physical-modules"
+    cache=work/"gopath/pkg/mod/cache/download";before=module_cache(cache)
+    status["materialStep"]="compiler-package"
     jsonfile(work/"roles-before.json",{"normal":normal,"race":race,"compiler":{"sha256":sha(cc),"package":call(["dpkg-query","-S",str(cc)]),
              "version":call([str(cc),"--version"]).splitlines()[0]},"vendors":sorted(vendors)})
     status.update(selectedModules=len(downloads),compilePackages=len(normal),racePackages=len(race))
+    status["materialStep"]="daemon-baseline"
     prior=daemon_inventory(daemon);private_initial(prior)
     jsonfile(work/"pre-daemon.json",{k:sorted(v) for k,v in prior.items()})
+    status["materialStep"]="complete"
     sent=Sentinels(work,daemon)
     try:
         status["phase"]="isolation";sent.create()

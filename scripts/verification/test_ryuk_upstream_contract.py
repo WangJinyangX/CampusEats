@@ -98,6 +98,20 @@ class IsolatedUpstreamTest(unittest.TestCase):
         self.assertTrue(post_state(baseline,baseline,False)["daemonRetirementMatched"])
         with self.assertRaises(ValueError):private_initial({**baseline,"volumes":{"belongs-to-someone"}})
 
+    def test_broad_downloads_and_package_roles_are_not_interchangeable(self):
+        spec=json.loads((Path(__file__).resolve().parents[1]/"test-fixtures/ryuk/source-lock.json").read_bytes())
+        def source_row(r):
+            return {"archiveSha256":r["zipSha256"], "goModSha256":r["goModSha256"], "Sum":r["sum"],"GoModSum":r["goModSum"]}
+        actual={(r["module"],r["version"]):source_row(r) for r in spec["selected"]}
+        required=("google.golang.org/grpc","v1.67.0")
+        self.assertIn(required,actual)
+        locked_graph(actual,spec)
+        for extra in (False,True):
+            altered=dict(actual)
+            if extra: altered[("google.golang.org/unknown","v1.0.0")]=actual[required]
+            else: del altered[required]
+            with self.assertRaises(ValueError):locked_graph(altered,spec)
+
     def test_only_the_pinned_additional_public_test_namespace(self):
         self.assertEqual(public_mod("gotest.tools/v3","v3.5.2"),("gotest.tools/v3","v3.5.2"))
         for n,v in (("gotest.tools/v4","v3.5.2"),("gotest.tools/v3","v3.5.3")):

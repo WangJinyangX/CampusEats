@@ -70,7 +70,7 @@ class PublicOnly(unittest.TestCase):
             self.assertIn(("stdlib","1.27.5"),coords); self.assertIn(("golang.org/x/text","0.37.0"),coords)
             self.assertNotIn(("internal.invalid/private","1.0"),coords)
             self.assertTrue({("stdlib","1.27.5"),("golang.org/x/text","0.37.0")}<=floor<=coords)
-            self.assertEqual(len(selected),47)
+            self.assertEqual(len(selected),58)
     def test_dedicated_format_never_uses_generic_scope_collection_or_discards_a_failure(self):
         import argparse
         import tarfile

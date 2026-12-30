@@ -78,7 +78,7 @@ class SourceFixtureTest(unittest.TestCase):
         spec = json.loads((BUNDLE / "source-lock.json").read_bytes())
         rows = spec["selected"]
         self.assertEqual(len(rows), len({(r["module"], r["version"]) for r in rows}))
-        self.assertEqual(len(rows), 47)
+        self.assertEqual(len(rows), 58)
         for r in rows:
             self.assertGreater(r["zipBytes"], 0)
             for key in ("zipSha256", "goModSha256"):
