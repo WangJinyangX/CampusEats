@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from locked_archives import unpack, hash_file
 
 LOCKS={
-    "admin":("c03dfd6f9d05ec4412aa57861bd7a259e82f28c16bcb64ce54f73510c6e4a8d7","c372d3cc487981e89c8b340dcf10c2af48afcbce7036b74138e2fcbe01a58e7f"),
+    "admin":("975d56bd5bf90803229d6d5e99a1f64b42cce5a965ab1b0239bc6bca93b6bfde","543ff51c458c18b7612b1943272807b83c4a70e029ec22faa904db2e7ef240ec"),
     "client":("8283bfb2d8f359c22d2c01d06aec6d14c81c8e42f131581ca49ccdd673a01028","01cbe9c3c43e2721db1bbad989cbb5ceec754343894ea37fb8deb52d457ee319")}
 # Produced by the fixed official Arborist graph; pin physical locations, not just totals.
 PLANS={
