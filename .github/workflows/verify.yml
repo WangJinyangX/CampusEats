@@ -28,6 +28,7 @@ jobs:
           python3 -B -m unittest discover -s scripts/verification -p test_prepare_ryuk.py
           python3 -B -m unittest discover -s scripts/verification -p test_ryuk_upstream_contract.py
           python3 -B -m unittest discover -s scripts/verification -p test_ryuk_public_advisories.py
+          python3 -B -m unittest discover -s scripts/verification -p test_ryuk_limited_originals.py
       - name: Run every original registration with a separate foreign-session sentinel
         id: actual_upstream
         shell: pwsh
@@ -70,6 +71,36 @@ jobs:
           path: |
             ${{ runner.temp }}/campuseats-ryuk-public-go-sealed/originals.cms
             ${{ runner.temp }}/campuseats-ryuk-public-go-sealed/receipt.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Validate the one specifically authorized set of isolated originals
+        id: ryuk_scoped_once
+        if: always() && github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.event.number == 26 && github.event.before == 'ad08c6a0aa8aa310b2b640758c4aadf5772879b6' && github.run_attempt == 1
+        shell: bash
+        env:
+          ORIGINAL_JOB_STATE: ${{ job.status }}
+        run: |
+          set -eu
+          umask 077
+          private="$RUNNER_TEMP/campuseats-ryuk-upstream-private"
+          if [[ ! -f "$private/roles-before.json" && ! -f "$private/original-upstream.jsonl" && ! -f "$private/actual-materials.json" && ! -f "$private/alpine-scan/original.json" && ! -f "$private/alpine-scan/components.cdx.json" ]]; then
+            echo "No eligible original was produced."
+            [[ "$ORIGINAL_JOB_STATE" != success ]]
+            exit
+          fi
+          if ! python3 -B scripts/verification/sealed_build_reports.py seal --profile ryuk-run-once --source "$GITHUB_SHA" --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --state "$ORIGINAL_JOB_STATE" --reports "$private" --out "$RUNNER_TEMP/campuseats-ryuk-authorized-once" >"$RUNNER_TEMP/ryuk-once.stdout" 2>"$RUNNER_TEMP/ryuk-once.stderr"; then
+            echo "The isolated evidence did not meet the one-time privacy contract; no originals transferred."
+            exit 1
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Keep only the one-time validated ciphertext and receipt for seven days
+        if: always() && steps.ryuk_scoped_once.outcome == 'success' && steps.ryuk_scoped_once.outputs.ready == 'true'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: sealed-ryuk-approved-once-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/campuseats-ryuk-authorized-once/originals.cms
+            ${{ runner.temp }}/campuseats-ryuk-authorized-once/receipt.json
           if-no-files-found: error
           retention-days: 7
   windows-permissions:

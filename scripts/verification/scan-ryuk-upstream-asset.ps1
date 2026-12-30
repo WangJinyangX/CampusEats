@@ -17,6 +17,10 @@ if (!(Test-Path -LiteralPath (Split-Path $out -Parent)) -or (Test-Path -LiteralP
 [void][IO.Directory]::CreateDirectory($out)
 $id=(& docker image inspect --format '{{.Id}}' $ref 2> (Join-Path $out 'inspect.stderr')) -join ''
 if ($LASTEXITCODE -ne 0 -or $id -cne $expected) { throw 'The original test did not obtain this actual immutable input.' }
+# Private verification witness only, never selected for the evidence envelope. No container starts here.
+$publicWitness=Join-Path (Split-Path $out -Parent) 'alpine-public-reference.tar'
+& docker image save --output $publicWitness $ref *> (Join-Path $out 'public-witness.log')
+if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $publicWitness -PathType Leaf)) { throw 'Failed to bind the immutable public reference.' }
 $trivy=Get-PinnedProjectTrivy $root ''
 $report=Join-Path $out 'original.json'; $log=Join-Path $out 'private.log'
 & $trivy image --image-src docker --cache-dir $cache --timeout 12m --no-progress --scanners vuln,secret,license --pkg-types os,library --list-all-pkgs --format json --output $report $id *> $log

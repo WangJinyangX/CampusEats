@@ -81,6 +81,15 @@ def seal(args):
         if (os.environ.get("GITHUB_JOB")!="ryuk-upstream" or not tmp or
                 args.reports!=Path(tmp)/"campuseats-ryuk-upstream-private" or args.out!=Path(tmp)/"campuseats-ryuk-public-go-sealed"):
             raise ValueError("Public-input receipt is limited to the dedicated job")
+    if getattr(args,"profile","build")=="ryuk-run-once":
+        from ryuk_limited_originals import one_update
+        tmp=Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
+        if args.reports!=tmp/"campuseats-ryuk-upstream-private" or args.out!=tmp/"campuseats-ryuk-authorized-once":
+            raise ValueError("Unexpected one-time evidence location")
+        raw=subprocess.check_output(["git","cat-file","commit",args.source],cwd=Path(__file__).resolve().parents[2])
+        parents=[v[7:].decode("ascii") for v in raw.partition(bytes([10,10]))[0].splitlines() if v.startswith(b"parent ")]
+        event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
+        one_update(event,os.environ,parents)
     seal_payload(args)
 
 
@@ -92,6 +101,12 @@ def seal_payload(args):
         require_identity(args.source,args.run,args.attempt,args.state)
         limited=originals(args.reports,args.source)
         doc={"format":FORMAT,"source":args.source,"run":str(args.run),"attempt":str(args.attempt),"state":args.state,
+             "files":{k:{"sha256":hashlib.sha256(v).hexdigest(),"bytes":len(v)} for k,v in limited.items()}}
+    elif getattr(args,"profile","build")=="ryuk-run-once":
+        from ryuk_limited_originals import contents
+        require_identity(args.source,args.run,args.attempt,args.state)
+        limited=contents(args.reports,args.source,args.state)
+        doc={"format":"campuseats-ryuk-once-v1","source":args.source,"run":str(args.run),"attempt":str(args.attempt),"state":args.state,
              "files":{k:{"sha256":hashlib.sha256(v).hexdigest(),"bytes":len(v)} for k,v in limited.items()}}
     else:
         doc=manifest(args.reports,args.source,args.run,args.attempt,args.state)
@@ -123,7 +138,8 @@ def verify(args):
     envelope=args.source_dir/"originals.cms";receipt=json.loads((args.source_dir/"receipt.json").read_bytes())
     from ryuk_public_advisories import FORMAT, PREFIX
     limited=getattr(args,"profile","build")=="ryuk-public-osv"
-    want={"format":FORMAT if limited else "campuseats-g07-v1","source":args.source,"run":str(args.run),"attempt":str(args.attempt),"recipientSha256":RECIPIENT}
+    once=getattr(args,"profile","build")=="ryuk-run-once"
+    want={"format":"campuseats-ryuk-once-v1" if once else FORMAT if limited else "campuseats-g07-v1","source":args.source,"run":str(args.run),"attempt":str(args.attempt),"recipientSha256":RECIPIENT}
     if any(receipt.get(k)!=v for k,v in want.items()) or receipt["cipherBytes"]!=envelope.stat().st_size or receipt["cipherSha256"]!=digest(envelope):
         raise ValueError("The downloaded envelope has a different identity")
     with TemporaryDirectory(dir=args.private) as tmp:
@@ -146,6 +162,11 @@ def verify(args):
                     else:
                         if limited and not re.fullmatch(re.escape(PREFIX)+r"(?:request|response)-[1-4]\.json",item.name):
                             raise ValueError("Unknown public-input original")
+                        if once:
+                            from ryuk_limited_originals import LIMITS
+                            allowed={"resolved/ryuk-run-once/"+k:v for k,v in LIMITS.items()}
+                            if item.name not in allowed or not 0<item.size<=allowed[item.name]:
+                                raise ValueError("Unknown one-time original")
                         row=doc["files"].get(item.name,{})
                         if not item.name.startswith(tuple(k+"/" for k in COLLECT)) or row.get("bytes")!=item.size or row.get("sha256")!=hashlib.file_digest(stream,"sha256").hexdigest():
                             raise ValueError("Original evidence does not match")
@@ -155,7 +176,7 @@ def verify(args):
 
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("mode",choices=["seal","verify"]);p.add_argument("--source",required=True);p.add_argument("--run",required=True);p.add_argument("--attempt",required=True)
-    p.add_argument("--profile",choices=("build","ryuk-public-osv"),default="build")
+    p.add_argument("--profile",choices=("build","ryuk-public-osv","ryuk-run-once"),default="build")
     p.add_argument("--cert",type=Path,default=Path(__file__).with_name("g07-evidence-recipient.crt"))
     for arg in ("reports","out","source-dir","private","key"):p.add_argument("--"+arg,type=Path)
     p.add_argument("--state"); a=p.parse_args()
