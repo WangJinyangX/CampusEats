@@ -1,6 +1,7 @@
 {
+  "historicalMaintainedSumSha256": "307aae9dda1ddccbaafcb3717a070b777152e4cc34056b16fad2b38e2d49a863",
   "maintainedModSha256": "1f003f324374188ffc77634370371be466a1c71a2921fa8d2db10e3767ebc4c7",
-  "maintainedSumSha256": "307aae9dda1ddccbaafcb3717a070b777152e4cc34056b16fad2b38e2d49a863",
+  "maintainedSumSha256": "17ed41110a55b9d7805b37ce98a667e1ed6318dab2ed53923f17396d21627049",
   "officialSourceModuleSha256": "43a9970140d14432d607f2a45a6bc2d7727ed072dc32c443cf3615822e2da280",
   "officialSourceSumSha256": "127315ccf1e9c9c23d24ed6a6b76602d7eb999082480b3559978f7d9c19b45e8",
   "releaseIdentity": "2.13.0-campuseats.2",

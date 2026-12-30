@@ -7,6 +7,29 @@ import zipfile
 from toxiproxy_provenance import SPEC, many, sha, sums
 
 PROFILE = SPEC.with_name("toxiproxy-maintenance.json")
+HISTORY = SPEC.with_name("toxiproxy-maintained-history.sum")
+
+
+def ledger_proof(src, sumfile, lock, history=HISTORY):
+    # Keep the official and prior maintenance ledgers intact as history, not as
+    # effective dependencies. The latter is the actual Go-generated download lock.
+    if sha(history)!=lock["historicalMaintainedSumSha256"] or sha(sumfile)!=lock["maintainedSumSha256"]:
+        raise ValueError("Historical or effective dependency checksum ledger changed")
+    original=sums(src/"go.sum");previous=sums(history);effective=sums(sumfile)
+    if not original.items()<=previous.items() or not effective.items()<=previous.items():
+        raise ValueError("Original checksums or effective reviewed material changed")
+    selected={}
+    for r in lock["selected"]:
+        coord=(r["module"],r["version"])
+        if coord in selected:raise ValueError("Duplicate selected module")
+        selected[coord]=r
+    if not selected or any(effective.get((coord,kind))!=r[field]
+                           for coord,r in selected.items() for kind,field in ((False,"sum"),(True,"modSum"))):
+        raise ValueError("Actual effective ledger lacks selected source or module checksum")
+    return {"historicalMaintainedSumSha256":sha(history),"historicalMaintainedRows":len(previous),
+            "officialUpstreamRows":len(original),"effectiveRows":len(effective),
+            "historicalNonEffectiveRows":len(previous.keys()-effective.keys()),
+            "officialNonEffectiveRows":len(original.keys()-effective.keys())}
 
 def inputs(src, work):
     lock=json.loads(PROFILE.read_bytes())
@@ -20,8 +43,7 @@ def inputs(src, work):
         if sha(src/original)!=lock[source_key] or hashlib.sha256(data).hexdigest()!=lock[target_key]:
             raise ValueError("Official source or project-maintained dependency input changed")
         with target.open("xb") as f:f.write(data)
-    if not sums(src/"go.sum").items()<=sums(sumfile).items():
-        raise ValueError("A checksum from the official source ledger is missing")
+    ledger_proof(src,sumfile,lock)
     return mod,lock
 
 def checked_sources(downloads, lock, stream, output):
@@ -56,7 +78,8 @@ def finished(src, mod, lock):
         raise ValueError("Source or locked maintained inputs changed during the build")
     return {"kind":"local maintenance, not the official versioned Go installation","upstreamModSha256":sha(src/"go.mod"),
             "upstreamSumSha256":sha(src/"go.sum"),"effectiveModSha256":sha(mod),"effectiveSumSha256":sha(mod.with_suffix(".sum")),
-            "inputProfileSha256":sha(PROFILE),"maintainedDisplayVersion":lock["releaseIdentity"]}
+            "inputProfileSha256":sha(PROFILE),"maintainedDisplayVersion":lock["releaseIdentity"],
+            **ledger_proof(src,mod.with_suffix(".sum"),lock)}
 
 
 def original_test_events(lines, expected):

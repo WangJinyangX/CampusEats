@@ -10,6 +10,41 @@
     "workflowSource": "9546111c3de784ff23518f9a032b8cf7c9d26b5a"
   },
   "fixedPublicMaterialSHA256": "bb69e877c30ee0d1eab4d4d2b09bc6dd39b2dc6a16985fe3ee9e31ae859ac04b",
+  "fixtureLedgerInputRebinding": {
+    "changedSources": {
+      ".gitattributes": {
+        "newBlob": "c009c2325f43bd4fdb7fa8b18bd4094feab4ab3a",
+        "oldBlob": "650672bec4d630d1e7bb05415e83a0ff6d8afcae"
+      },
+      "scripts/test-fixtures/toxiproxy-maintained-history.sum": {
+        "newBlob": "8dc0ced939641203cae013cb719ad9ba71e8c2c5",
+        "oldBlob": null
+      },
+      "scripts/test-fixtures/toxiproxy-maintained.sum": {
+        "newBlob": "d4c550108642b712159c97c281891be768a91583",
+        "oldBlob": "8dc0ced939641203cae013cb719ad9ba71e8c2c5"
+      },
+      "scripts/test-fixtures/toxiproxy-maintenance.json": {
+        "newBlob": "0c0bec71117c53a61b0852a4ff3f3b7443d013c0",
+        "oldBlob": "ba6f46b0257e2846b80f4f60bebfb02306ec1206"
+      }
+    },
+    "currentActualRolesRevalidatedByNextCI": true,
+    "currentGoLockReceiptSHA256": "dec05e97abba3f2c11d0301a42eee984c1782b8ae568da5ad53f6385c539524c",
+    "currentRoleTreeBlobCount": 173,
+    "currentRoleTreeSHA256": "92be00da08a7d85905f5b257ac8f737e8bd5c272091812881a947e12ebc87d55",
+    "previousActualAcceptedRiskPairs": 40,
+    "previousActualAttempt": 1,
+    "previousActualPublicProjectionSHA256": "59d30989a1b23327ab914624564ab883ac2f4023850539c1f8bcb1c227cdb760",
+    "previousActualRawExit": 1,
+    "previousActualRawPairs": 40,
+    "previousActualRun": 52783785599,
+    "previousActualWorkflowSource": "cdb2f75f2c25e7006561d3726804a76f0539a0cd",
+    "previousReviewedHead": "5ccbbda60898c545c77af27df559d2468993e000",
+    "previousRoleTreeBlobCount": 172,
+    "previousRoleTreeSHA256": "b7b85116a36b3f23115790918db298bca462d4f1820bb57c8c0392b5225d0cbb",
+    "reviewBasis": "Only public Toxiproxy fixture-checksum ledger inputs and their exact LF declaration changed. No npm executable, physical input, invocation or workflow changed. Exact current role and current official versions still required."
+  },
   "officialFreshness": {
     "requiredTags": {
       "latest": "12.2.3",
@@ -42,7 +77,7 @@
   "reviewBasis": "Only the exact official stock npm CLI tool role in the hosted verifier. The current official v11 release and latest official v12 release retain the same forty public advisory identities; v12 declares compatible Node support but offers no security improvement. Three individual same-major package updates exist, but they are not a published whole CLI repair, and a manually modified vendor bundle is not the reviewed official CLI. Retain the raw forty findings and original exit 1; actual exact package/advisory versions and modified dates, physical inputs, hosted role and current official release tags must still match. No application, maintained installer, Docker stage, runtime, Go, or other report is covered.",
   "reviewedCoordinates": 144,
   "reviewedPhysicalFiles": 1927,
-  "roleTreeBlobCount": 172,
+  "roleTreeBlobCount": 173,
   "roleTreeInputs": [
     ".gitattributes",
     "deploy/docker/web.Dockerfile",
@@ -60,7 +95,7 @@
     "scripts/verification/shadow_frontend_business.py",
     "scripts/verification/shadow_npm_readers.py"
   ],
-  "roleTreeSHA256": "b7b85116a36b3f23115790918db298bca462d4f1820bb57c8c0392b5225d0cbb",
+  "roleTreeSHA256": "92be00da08a7d85905f5b257ac8f737e8bd5c272091812881a947e12ebc87d55",
   "sameMajorComponentComparisonSHA256": "48e1f522b0569a3771a262d8717325ee88af7efb1b297b06b834e6edb3c757a3",
   "schema": "campuseats-npm-stock-reviewed-role-risk-v1",
   "scope": "github-hosted-verify-stock-npm-cli",

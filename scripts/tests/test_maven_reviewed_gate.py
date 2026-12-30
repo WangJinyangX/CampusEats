@@ -84,7 +84,15 @@ class ReviewedMavenGate(unittest.TestCase):
         self.assertEqual(len(public["profile"]),12)
         rebind=public["currentOwnedInputRebinding"]
         self.assertEqual(public["reviewedRun"],52614564545)
-        self.assertEqual(public["profile"]["ownedInputs"],rebind["currentOwnedInputs"])
+        latest=public["fixtureLedgerInputRebinding"]
+        self.assertEqual(public["profile"]["ownedInputs"],latest["currentOwnedInputs"])
+        self.assertEqual(latest["previousOwnedInputs"],rebind["currentOwnedInputs"])
+        self.assertEqual((latest["previousActualRawExit"],latest["previousActualFindings"],
+                          latest["previousActualInapplicable"],latest["previousActualUnresolved"]),(1,41,41,0))
+        self.assertEqual(set(latest["changedSources"]),{
+            "scripts/test-fixtures/toxiproxy-maintenance.json",
+            "scripts/test-fixtures/toxiproxy-maintained.sum",
+            "scripts/test-fixtures/toxiproxy-maintained-history.sum"})
         self.assertEqual(rebind["previousOwnedInputs"],"828a9d1e0d28824b985437dbfa263a6a3580c2da902f23ebb0c67cb77b33ba72")
         self.assertEqual(rebind["currentOwnedInputs"],"ba46b40a503bb2d3045b17696f47410cd7d7736b0fc5d305e0b2ba62baec2caf")
         self.assertEqual((rebind["rawScannerExit"],rebind["rawAdvisoryPairs"],rebind["queriedCoordinates"],rebind["otherProfileFieldsMatched"],rebind["reviewedOfficialRecordsMatched"]),(1,41,629,11,23))

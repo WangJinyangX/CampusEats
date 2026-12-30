@@ -136,6 +136,32 @@ class Proxy(unittest.TestCase):
             with self.assertRaises(ValueError):t.overlay_proof(src,mod,cache)
             active.write_text(original);mod.write_text("module changed\n")
             with self.assertRaises(ValueError):t.overlay_proof(src,mod,cache)
+    def test_history_and_effective_ledgers_are_separately_bound(self):
+        lock=json.loads(maintenance.PROFILE.read_bytes())
+        history=maintenance.HISTORY
+        active=maintenance.SPEC.with_name("toxiproxy-maintained.sum")
+        self.assertEqual((len(t.sums(history)),len(t.sums(active))),(115,103))
+        self.assertTrue(t.sums(active).items()<=t.sums(history).items())
+        with tempfile.TemporaryDirectory() as tmp:
+            src=Path(tmp);original=src/"go.sum";historical=src/"historical.sum";effective=src/"effective.sum"
+            row="github.com/example/dependency v1.2.3";stale="github.com/example/history v1.0.0"
+            h1=self.spec["sourceSum"];hmod=self.spec["goModSum"]
+            old=f"{stale} {h1}\n"
+            current=f"{row} {h1}\n{row}/go.mod {hmod}\n"
+            original.write_text(old);historical.write_text(old+current);effective.write_text(current)
+            policy={"historicalMaintainedSumSha256":t.sha(historical),"maintainedSumSha256":t.sha(effective),
+                    "selected":[{"module":"github.com/example/dependency","version":"v1.2.3","sum":h1,"modSum":hmod}]}
+            proof=maintenance.ledger_proof(src,effective,policy,historical)
+            self.assertEqual((proof["historicalNonEffectiveRows"],proof["officialNonEffectiveRows"]),(1,1))
+            historical.write_text(current)
+            with self.assertRaises(ValueError):maintenance.ledger_proof(src,effective,policy,historical)
+            with self.assertRaises(ValueError):maintenance.ledger_proof(src,effective,{**policy,"historicalMaintainedSumSha256":t.sha(historical)},historical)
+            historical.write_text(old+current)
+            effective.write_text(f"{row} {h1}\n")
+            with self.assertRaises(ValueError):maintenance.ledger_proof(src,effective,{**policy,"maintainedSumSha256":t.sha(effective)},historical)
+            effective.write_text(current+f"{stale}/go.mod {hmod}\n")
+            with self.assertRaises(ValueError):maintenance.ledger_proof(src,effective,{**policy,"maintainedSumSha256":t.sha(effective)},historical)
+
     def test_private_modules_not_uploaded(self):
         for name in ("internal.example/a","../project","github.com/../../user"):
             with self.assertRaises(ValueError): public_coords([{"name":name,"version":"v1.0.0"}],"Go")

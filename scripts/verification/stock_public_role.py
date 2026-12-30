@@ -9,7 +9,7 @@ import hashlib, json, os, re, stat, subprocess, sys, urllib.request
 from pathlib import Path
 
 PIN="bb69e877c30ee0d1eab4d4d2b09bc6dd39b2dc6a16985fe3ee9e31ae859ac04b"
-POLICY_PIN="e28704ba761f99fb8b602e14d08a893627c18c24df61e1e094a69ecdf6c21601"
+POLICY_PIN="99a467cbfad71f4696cc2e84d82cc40c291179476b9d6f196f23421ed178af13"
 ROLE_PATHS=('.gitattributes', 'deploy/docker/web.Dockerfile', 'frontend/admin', 'frontend/client', 'frontend/contracts', 'frontend/shared', 'scripts/audit-resolved-inputs.ps1', 'scripts/build-frontends.ps1', 'scripts/node-verified-install', 'scripts/test-fixtures', 'scripts/verification/check-client-audit.mjs', 'scripts/verification/fixture_install_coverage.py', 'scripts/verification/npm_launcher_inventory.py', 'scripts/verification/shadow_frontend_business.py', 'scripts/verification/shadow_npm_readers.py')
 FRESHNESS_URL="https://registry.npmjs.org/-/package/npm/dist-tags"
 NAME=re.compile(r"(?:@[a-z0-9_.-]+/)?[a-z0-9_.-]+")

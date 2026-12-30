@@ -41,6 +41,37 @@
     "reviewBasis": "Exact old/new source closure comparison: 16 changed paths are confined to scripts/test-fixtures; the other 11 profile fields, packaged application and reactor identity, complete original advisory pair set and official records were independently matched. Original 41 findings and exit 1 remain; this is not a categorical exclusion or release authorization.",
     "reviewedOfficialRecordsMatched": 23
   },
+  "fixtureLedgerInputRebinding": {
+    "changedSources": {
+      "scripts/test-fixtures/toxiproxy-maintained-history.sum": {
+        "newBlob": "8dc0ced939641203cae013cb719ad9ba71e8c2c5",
+        "oldBlob": null
+      },
+      "scripts/test-fixtures/toxiproxy-maintained.sum": {
+        "newBlob": "d4c550108642b712159c97c281891be768a91583",
+        "oldBlob": "8dc0ced939641203cae013cb719ad9ba71e8c2c5"
+      },
+      "scripts/test-fixtures/toxiproxy-maintenance.json": {
+        "newBlob": "0c0bec71117c53a61b0852a4ff3f3b7443d013c0",
+        "oldBlob": "ba6f46b0257e2846b80f4f60bebfb02306ec1206"
+      }
+    },
+    "currentActualRolesRevalidatedByNextCI": true,
+    "currentGoLockReceiptSHA256": "dec05e97abba3f2c11d0301a42eee984c1782b8ae568da5ad53f6385c539524c",
+    "currentOwnedBlobCount": 267,
+    "currentOwnedInputs": "1ff8b2bf6e2f7db0aa33e07cbf888d4d7a674162a11837b461e85de1507f58ee",
+    "previousActualAttempt": 1,
+    "previousActualFindings": 41,
+    "previousActualInapplicable": 41,
+    "previousActualPublicProjectionSHA256": "59d30989a1b23327ab914624564ab883ac2f4023850539c1f8bcb1c227cdb760",
+    "previousActualRawExit": 1,
+    "previousActualRun": 52783785599,
+    "previousActualUnresolved": 0,
+    "previousActualWorkflowSource": "cdb2f75f2c25e7006561d3726804a76f0539a0cd",
+    "previousOwnedInputs": "ba46b40a503bb2d3045b17696f47410cd7d7736b0fc5d305e0b2ba62baec2caf",
+    "previousReviewedHead": "5ccbbda60898c545c77af27df559d2468993e000",
+    "reviewBasis": "Only three public Toxiproxy fixture ledger files changed; no Maven source, POM, plugin, archive, or actual-role gate changed. Prior reviewed actual result retained separately."
+  },
   "format": "campuseats-reviewed-maven-material-v1",
   "profile": {
     "actualTestJars": "11462d014d31b826ce57931ea8d3e430e3b5095c3262ececdbd7bf96c20db17b",
@@ -50,7 +81,7 @@
     "executedPluginGoals": "7d249f9e6b4f5308761ebaecc9e52bcf335b075b5ac6aff3f141e2df11919a75",
     "externalArchives": "fe4bb3b1432d5549a077695a068047d29a5bb1dac831c7a54bb7b5a81faf4ca3",
     "metadataOnlyStarters": "fe7647d272b5e2f36273b6273e5eff1764917ef622e6dc89655251766a6566e1",
-    "ownedInputs": "ba46b40a503bb2d3045b17696f47410cd7d7736b0fc5d305e0b2ba62baec2caf",
+    "ownedInputs": "1ff8b2bf6e2f7db0aa33e07cbf888d4d7a674162a11837b461e85de1507f58ee",
     "packagedMembers": "7cb2e572ea3b964376134a457d946e1b00f18568c3749e21b37395d8bd264dde",
     "packagingTool": "16e249237237b22689895a1824bdc81d00e1817a0a3f4ad65ff9543f52bc041f",
     "runtimeLibraries": "f93000939770774042afda45c8ba86ecf817abfad8c4630c305b444a75774b8c",
