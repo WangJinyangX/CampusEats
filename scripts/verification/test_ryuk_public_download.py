@@ -1,6 +1,7 @@
 """The exact signed input set, including ssl_client, is the only allowed CDN request surface."""
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch,Mock
 from urllib.error import HTTPError
@@ -41,3 +42,15 @@ class PublicDownloads(unittest.TestCase):
         with patch("build_ryuk_alpine_fixture.build_opener",return_value=op),self.assertRaises(HTTPError):
             get_public(n,Path("."),*public_files()[n],status=state)
         self.assertEqual(state,{"phase":"fetch-ssl_client-http-404"})
+
+    def test_transient_first_failure_requires_actual_second_verified_response(self):
+        op=Mock(); retry=HTTPError("not-logged",503,"private",{},None)
+        response=Mock();response.status=200;response.headers={};response.read.return_value=b"index-test"
+        response.geturl.return_value="https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/APKINDEX.tar.gz"
+        ctx=Mock();ctx.__enter__=Mock(return_value=response);ctx.__exit__=Mock(return_value=False)
+        with TemporaryDirectory() as tmp,patch("build_ryuk_alpine_fixture.build_opener",return_value=op):
+            target=Path(tmp);op.open.side_effect=[retry,retry]
+            with self.assertRaises(HTTPError):get_public("APKINDEX.tar.gz",target,*public_files()["APKINDEX.tar.gz"])
+            self.assertEqual(list(target.iterdir()),[])
+            op.open.side_effect=[retry,ctx];get_public("APKINDEX.tar.gz",target,*public_files()["APKINDEX.tar.gz"])
+            self.assertEqual((target/"APKINDEX.tar.gz").read_bytes(),b"index-test")

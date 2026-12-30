@@ -5,7 +5,7 @@ import json
 import tarfile
 import unittest
 
-from ryuk_fixture_oci import CFG, INDEX, MAN, OCI, ValidatedImage, ident
+from ryuk_fixture_oci import CFG, INDEX, MAN, ValidatedImage, ident
 from ryuk_fixture_source import LoopbackFixture, response
 
 

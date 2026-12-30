@@ -5,7 +5,7 @@ from pathlib import Path
 import tarfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock,patch
+from unittest.mock import patch
 
 from build_ryuk_alpine_fixture import loader_map, owned, retire
 from ryuk_alpine_materials import BUNDLE

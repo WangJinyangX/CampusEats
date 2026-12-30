@@ -47,24 +47,28 @@ def get_public(name,dest,limit,expected=None,status=None):
     url="https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/"+name
     op=build_opener(ProxyHandler({}),Direct())
     for attempt in range(2):
+        data=None  # A context manager cannot turn an incomplete read into successful bytes.
         try:
             with op.open(Request(url,headers={"Accept-Encoding":"identity"}),timeout=45) as r:
                 phase("official-response")
                 check(r.status==200 and r.geturl()==url and r.headers.get("Content-Encoding","identity")=="identity",
                       "official HTTPS package response")
                 data=r.read(limit+1)
-            break
         except HTTPError as e:
             phase("http-"+str(e.code) if e.code in (301,302,307,308,400,403,404,410,429,500,502,503,504) else "http-other")
             if attempt or e.code not in (502,503,504):raise
+            continue
         except (TimeoutError,URLError):
             phase("transport")
             if attempt:raise
-    phase("verify-bytes")
-    check(0<len(data)<=limit and (expected is None or (len(data)==limit and sha256(data).hexdigest()==expected)),
-          "bounded public file with locked identity")
-    phase("store")
-    create(dest/name,data)
+            continue
+        phase("verify-bytes")
+        check(isinstance(data,bytes) and 0<len(data)<=limit and (expected is None or (len(data)==limit and sha256(data).hexdigest()==expected)),
+              "bounded public file with locked identity")
+        phase("store")
+        create(dest/name,data)
+        return
+    raise RuntimeError("No verified response was obtained.")
 
 
 def command(args,timeout=100):
