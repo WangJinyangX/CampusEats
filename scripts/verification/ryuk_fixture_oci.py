@@ -21,8 +21,36 @@ MAX_TAR=160*1024**2
 MAX_LAYER=96*1024**2
 
 
+# Only closed, fixed labels can leave a diagnostic runner. Never echo exception messages.
+PROOF_FAILURES={
+    "unexpected image directory":"archive-directory", "archive member":"archive-member",
+    "actual physical blob identity":"blob-bytes", "exact single saved tag":"single-saved-tag",
+    "explicit save config":"config-path", "engine export identity":"config-and-diffids",
+    "Docker layer count":"saved-layer-count", "explicit saved layer":"saved-layer-path",
+    "Docker archive actual ordered diffIDs":"saved-layer-diffid", "Docker OCI layout":"layout-version",
+    "platform index":"index-shape", "known attestation descriptor only":"attestation-shape",
+    "self-contained descriptor":"descriptor-shape", "descriptor binds physical bytes":"descriptor-bytes",
+    "unknown descriptor role":"descriptor-type", "platform descriptor":"platform",
+    "single actual platform manifest":"leaf-count", "actual image architecture":"architecture",
+    "image manifest, not another artifact":"platform-manifest",
+    "Docker saved selection and native OCI manifest disagree":"native-and-save-disagree",
+    "engine root is on the selected descriptor path":"engine-selected-path",
+    "BuildKit root has no matching physical manifest or index on selected path":"unbound-build-root",
+    "classic exporter and physical config":"classic-config-identity",
+    "classic explicit config descriptor":"classic-config-descriptor",
+    "classic export name":"classic-name", "BuildKit descriptor identity and actual size":"root-descriptor",
+    "reported config must be the physical selected config":"reported-config",
+}
+
+
+class ImageProofError(ValueError):
+    def __init__(self, what):
+        super().__init__("Invalid test image: "+what)
+        self.public_code=PROOF_FAILURES.get(what,"other-checked-condition")
+
+
 def check(ok,what):
-    if not ok:raise ValueError("Invalid test image: "+what)
+    if not ok:raise ImageProofError(what)
 
 
 def ident(blob):
@@ -166,7 +194,7 @@ class ValidatedImage:
             # Canonical gzip timestamp and OS byte. Used when the export lacks an OCI image layout.
             gz=bytearray(gzip.compress(plain,compresslevel=6,mtime=0));gz[9]=255
             compressed.append(bytes(gz))
-        result=cls.__new__(cls);result.engine_id=engine_id
+        result=cls.__new__(cls);result.engine_id=engine_id;result.saved_tag=tag
         result.source_descriptors={};result.source_leaf=None
         if "oci-layout" in blobs or "index.json" in blobs:
             check(obj(blobs["oci-layout"])=={"imageLayoutVersion":"1.0.0"},"Docker OCI layout")
@@ -196,10 +224,29 @@ class ValidatedImage:
         result.archive_sha=ident(raw)
         return result
 
-    def bind_buildkit(self,md):
+    def bind_buildkit(self,md,*,classic=False):
         """Bind the build output to bytes, never treating an engine ID as an image config by convention."""
         root=md.get("containerimage.digest")
-        # In a legacy store, only accept a build descriptor if its *real digest* can be reconstructed.
+        if classic and root==self.config_id:
+            # The Moby classic exporter returns the image-store ID and config digest, NOT the
+            # subsequently created Docker-save platform manifest. Require two independent roles.
+            kind,physical=self.blob_payloads[self.config_id]
+            check(self.engine_id==root==md.get("containerimage.config.digest")==ident(physical)
+                  and kind in {CFG,DOCKER_CFG} and self.source_leaf in self.source_descriptors
+                  and self.source_descriptors[self.source_leaf][0] in {MAN,DOCKER_MAN}
+                  and self.source_leaf!=root and self.source_leaf!=self.index_sha,
+                  "classic exporter and physical config")
+            d=md.get("containerimage.descriptor")
+            if "containerimage.descriptor" in md:
+                check(isinstance(d,dict) and set(d)=={"digest","mediaType","size"}
+                      and d["digest"]==root and d["mediaType"]==DOCKER_CFG and type(d["size"]) is int
+                      and d["size"]==len(physical),"classic explicit config descriptor")
+            check(md.get("image.name") in (self.saved_tag,"docker.io/library/"+self.saved_tag),
+                  "classic export name")
+            return {"root":root,"role":"moby-classic-config","media":DOCKER_CFG,"bytes":len(physical),
+                    "descriptorSupplied":d is not None,"platform":self.source_leaf,
+                    "config":self.config_id,"engineId":self.engine_id}
+        # Otherwise a build root must be a physically proven actual image manifest or index.
         proven=self.source_descriptors or {self.manifest:(self.media,len(self.manifest_bytes))}
         check(root in proven,"BuildKit root has no matching physical manifest or index on selected path")
         media,size=proven[root]

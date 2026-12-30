@@ -4,7 +4,7 @@ from hashlib import sha256
 import re
 import subprocess
 
-from build_ryuk_alpine_fixture import daemon_roots, detail, docker
+from build_ryuk_alpine_fixture import daemon_roots, detail, docker, export_binding
 from ryuk_alpine_materials import BUNDLE, regular
 from ryuk_fixture_inventory import runtime
 from ryuk_fixture_oci import MAX_TAR, ValidatedImage, check
@@ -21,7 +21,7 @@ class PulledFixture:
         check(all(self.meta.get(k)==v for k,v in self.image.summary().items()),"same-run validated OCI identity")
         raw=regular(self.work/"final-private-bake.json",2*1024**2)
         check(self.meta["metadataSha256"]==sha256(raw).hexdigest() and
-              self.meta["buildkit"]==self.image.bind_buildkit(json.loads(raw)),"same-run physical build evidence")
+              self.meta["buildkit"]==export_binding(self.image,json.loads(raw),daemon),"same-run physical build evidence")
         self.pulled_id=None
         lock=json.loads(regular(BUNDLE/"alpine-rootfs-lock.json",80000))
         recomputed=runtime(self.image,lock,orig["signedRuntimeELFs"])

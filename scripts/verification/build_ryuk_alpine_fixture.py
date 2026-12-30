@@ -7,6 +7,7 @@ import platform
 import re
 import subprocess
 import sys
+import tarfile
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 from uuid import uuid4
@@ -14,7 +15,7 @@ from uuid import uuid4
 from prepare_ryuk_alpine_context import create, materialize
 from ryuk_alpine_materials import BUNDLE, RUNTIME, regular
 from ryuk_fixture_inventory import bootstrap_stage, runtime, snapshot
-from ryuk_fixture_oci import MAX_TAR, ValidatedImage, check
+from ryuk_fixture_oci import ImageProofError, MAX_TAR, ValidatedImage, check
 from ryuk_upstream_contract import checked_runner
 
 
@@ -106,6 +107,54 @@ def owned(daemon,tag,current,prior):
           "new exclusive config/tag and no consumer")
 
 
+def classic_builder_listing(listing):
+    # Inspect only the current builder, with no bootstrap. Do not print its endpoint or labels.
+    if len(listing)>128*1024 or listing.count("\nNodes:\n")!=1:return False
+    head,nodes=listing.split("\nNodes:\n",1)
+    def values(part,name):
+        return re.findall("^"+name+r":[ \t]*([^\r\n]+?)[ \t]*$",part,re.MULTILINE)
+    return (values(head,"Name")==["default"] and values(head,"Driver")==["docker"]
+            and values(nodes,"Name")==["default"] and
+            values(nodes,"Endpoint") in (["default"],["unix:///var/run/docker.sock"])
+            and values(nodes,"Status")==["running"])
+
+
+def export_binding(img,metadata,daemon):
+    if metadata.get("containerimage.digest")!=img.config_id:
+        return img.bind_buildkit(metadata)
+    # Observe the current builder, storage and endpoint; never modify the Docker configuration.
+    check(docker("info","--format","{{.ID}}")==daemon,"same daemon before exporter classification")
+    builder=docker("buildx","inspect")
+    context=docker("context","show")
+    socket=docker("context","inspect","--format","{{.Endpoints.docker.Host}}")
+    classic=(context=="default" and socket=="unix:///var/run/docker.sock"
+             and os.environ.get("BUILDX_BUILDER","") in ("","default") and classic_builder_listing(builder)
+             and docker("info","--format","{{.Driver}}")=="overlay2")
+    check(docker("info","--format","{{.ID}}")==daemon,"same daemon after exporter classification")
+    return img.bind_buildkit(metadata,classic=classic)
+
+
+def save_evidence(dest,tag,probe,metadata,daemon,short,status):
+    check(short in {"build","final"},"known appliance stage")
+    status["phase"]=short+"-saved-file"
+    data=regular(dest,MAX_TAR)
+    status["phase"]=short+"-saved-archive"
+    try:
+        img=ValidatedImage.from_docker_save(data,tag,probe["id"],probe["layers"])
+        status["phase"]=short+"-buildkit-bind"
+        binding=export_binding(img,metadata,daemon)
+    except ImageProofError as exc:
+        status["phase"]+="-"+exc.public_code
+        raise
+    return img,binding
+
+
+def record_ownership(records,short,daemon,tag,probe,prior):
+    check(short in {"build","final"} and short not in records,"new image ownership evidence")
+    owned(daemon,tag,probe,prior)
+    records[short]=probe
+
+
 def retire(daemon,tag,prior,record):
     if not docker("image","ls","--all","--no-trunc","-q",tag):
         return
@@ -182,14 +231,11 @@ def build(environment,status):
             status["phase"]=short+"-config-and-owner"
             probe=detail(tag)
             # Never claim unrelated existing roots or tags, even if a repeated identical build hits the cache.
-            owned(daemon,tag,probe,priors)
+            record_ownership(outputs,short,daemon,tag,probe,priors)
             md=json.loads(regular(meta,2*1024**2))
             dest=work/(short+"-physical.tar")
             command(["docker","image","save","--output",str(dest),tag],240)
-            status["phase"]=short+"-saved-image"
-            actual=ValidatedImage.from_docker_save(regular(dest,MAX_TAR),tag,probe["id"],probe["layers"])
-            binding=actual.bind_buildkit(md)
-            outputs[short]=probe
+            actual,binding=save_evidence(dest,tag,probe,md,daemon,short,status)
             status["phase"]=short+"-physical-inventory"
             if short=="build":
                 first=snapshot(actual)
@@ -231,6 +277,6 @@ def build(environment,status):
 if __name__=="__main__":
     status={"phase":"initial"}
     try:build(os.environ,status)
-    except (OSError,ValueError,RuntimeError,KeyError,TypeError,subprocess.SubprocessError):
+    except (OSError,ValueError,RuntimeError,KeyError,TypeError,tarfile.TarError,subprocess.SubprocessError):
         print("Alpine fixture failed during "+status["phase"]+"; diagnostics remain runner-private.")
         sys.exit(1)
