@@ -12,7 +12,7 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 from uuid import uuid4
 
 from prepare_ryuk_alpine_context import create, materialize
-from ryuk_alpine_materials import BUNDLE, regular
+from ryuk_alpine_materials import BUNDLE, RUNTIME, regular
 from ryuk_fixture_inventory import bootstrap_stage, runtime, snapshot
 from ryuk_fixture_oci import MAX_TAR, ValidatedImage, check
 from ryuk_upstream_contract import checked_runner
@@ -23,24 +23,47 @@ class Direct(HTTPRedirectHandler):
         return None
 
 
-def get_public(name,dest,limit,expected=None):
-    check(name=="APKINDEX.tar.gz" or re.fullmatch(r"[a-z0-9+-]+-[0-9][a-z0-9._+-]+-r[0-9]+\.apk",name),
-          "fixed public package name")
+def public_files():
+    """Only these 16 checked repository rows and the signed official index may enter the fetch stage."""
+    rows=json.loads(regular(BUNDLE/"alpine-rootfs-lock.json",80000))["packages"]
+    check(isinstance(rows,list) and len(rows)==len(RUNTIME) and {r["package"] for r in rows}==RUNTIME,
+          "exact official package roster")
+    out={"APKINDEX.tar.gz":(4*1024**2,None)}
+    for row in rows:
+        version=row["version"]; digest=row["sha256"]; size=row["bytes"]
+        check(re.fullmatch(r"[0-9][a-z0-9._+-]*-r[0-9]+",version) and isinstance(size,int) and 0<size<=8*1024**2
+              and re.fullmatch(r"[0-9a-f]{64}",digest),"locked official package identity")
+        out[row["package"]+"-"+version+".apk"]=(size,digest)
+    return out
+
+
+def get_public(name,dest,limit,expected=None,status=None):
+    allowed=public_files()
+    check(name in allowed and allowed[name]==(limit,expected),"fixed public package name, size and checksum")
+    label="index" if name=="APKINDEX.tar.gz" else next(n for n in sorted(RUNTIME,key=len,reverse=True) if name.startswith(n+"-"))
+    def phase(result):
+        if status is not None:status["phase"]="fetch-"+label+"-"+result
+    phase("request")
     url="https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/"+name
     op=build_opener(ProxyHandler({}),Direct())
     for attempt in range(2):
         try:
             with op.open(Request(url,headers={"Accept-Encoding":"identity"}),timeout=45) as r:
+                phase("official-response")
                 check(r.status==200 and r.geturl()==url and r.headers.get("Content-Encoding","identity")=="identity",
                       "official HTTPS package response")
                 data=r.read(limit+1)
             break
         except HTTPError as e:
+            phase("http-"+str(e.code) if e.code in (301,302,307,308,400,403,404,410,429,500,502,503,504) else "http-other")
             if attempt or e.code not in (502,503,504):raise
         except (TimeoutError,URLError):
+            phase("transport")
             if attempt:raise
+    phase("verify-bytes")
     check(0<len(data)<=limit and (expected is None or (len(data)==limit and sha256(data).hexdigest()==expected)),
           "bounded public file with locked identity")
+    phase("store")
     create(dest/name,data)
 
 
@@ -131,9 +154,9 @@ def build(environment,status):
     work.mkdir(mode=0o700);supply=work/"supply";supply.mkdir(mode=0o700)
     lock=json.loads(regular(BUNDLE/"alpine-rootfs-lock.json",80000))
     status["phase"]="official-index-and-packages"
-    get_public("APKINDEX.tar.gz",supply,4*1024**2)
+    get_public("APKINDEX.tar.gz",supply,4*1024**2,status=status)
     for r in lock["packages"]:
-        get_public(r["package"]+"-"+r["version"]+".apk",supply,r["bytes"],r["sha256"])
+        get_public(r["package"]+"-"+r["version"]+".apk",supply,r["bytes"],r["sha256"],status)
     ctx=work/"context"
     status["phase"]="authenticate-all-16-and-bootstrap"
     received=materialize(supply,supply/"APKINDEX.tar.gz",Path("/usr/bin/openssl"),ctx)
