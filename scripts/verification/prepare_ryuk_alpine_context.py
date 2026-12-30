@@ -3,9 +3,11 @@
 This module cannot build an image, start a service, or publish any file.
 """
 import argparse
+from io import BytesIO
 import json
 import os
 import stat
+import tarfile
 from pathlib import Path
 
 from ryuk_alpine_materials import BUNDLE, KEY, RUNTIME, digest, regular, require, split_streams, verify_materials
@@ -35,15 +37,25 @@ def materialize(directory, index_path, openssl, target):
     create(target/"repositories",b"https://cdn.alpinelinux.org/v3.25/main\nhttps://cdn.alpinelinux.org/v3.25/community\n")
     create(target/"Dockerfile",regular(BUNDLE/"Alpine.fixture.Dockerfile",16*1024))
     # Only the fixed package paths verified above can enter this context, never the source directory as a whole.
-    payloads={}
+    payloads={}; elf_inventory={}
     for row in receipt["records"]:
         filename=row["package"]+"-"+row["version"]+".apk"
         data=regular(directory/filename,row["bytes"])
         require(digest(data)==row["sha256"],"physical package changed after verification")
         pkg=row["package"]
         require(pkg in RUNTIME,"runtime-only input")
+        signed_data=split_streams(data,3)[2][1]
+        with tarfile.open(fileobj=BytesIO(signed_data),mode="r:") as arc:
+            for m in arc:
+                require(not m.islnk(),"review every new payload hardlink")
+                if m.isfile():
+                    f=arc.extractfile(m); head=f.read(4)
+                    if head==bytes.fromhex("7f454c46"):
+                        require(m.name not in elf_inventory and m.name and not m.name.startswith("/") and
+                                all(x not in ("",".","..") for x in m.name.split("/")),"unique signed ELF path")
+                        elf_inventory[m.name]=digest(head+f.read())
         if pkg in FILES.values():
-            payloads[pkg]=split_streams(data,3)[2][1]
+            payloads[pkg]=signed_data
         create(target/"repo/x86_64"/filename,data)
     material=bootstrap(lock["bootstrapDynamic"],payloads,{r["package"]:r["version"] for r in receipt["records"]})
     create(target/"bootstrap/root.tar",material)
@@ -63,7 +75,7 @@ def materialize(directory, index_path, openssl, target):
         else:
             actual[rel]=digest(regular(f,8*1024**2))
     require(set(actual)==expected and len(actual)==22,"complete single-use context")
-    return {"schema":1,"expectedRuntimePackages":len(RUNTIME),"bootstrapRuntimeProviders":len(set(FILES.values())),"files":actual,"verification":receipt,
+    return {"schema":1,"expectedRuntimePackages":len(RUNTIME),"bootstrapRuntimeProviders":len(set(FILES.values())),"files":actual,"verification":receipt,"signedRuntimeELFs":elf_inventory,
             "installedOrExecuted":False,"candidateReady":False}
 
 

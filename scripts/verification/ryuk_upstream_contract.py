@@ -42,11 +42,14 @@ def results(lines, rc):
             "allOriginalTests":ok, "packageExit":rc}
 
 
-def immutable_test_asset(raw):
+def immutable_test_asset(raw, ref):
     before = b'testImage        = "alpine:latest"'
     if raw.count(before) != 1 or b'archive.Tar("testdata", compression.None)' not in raw:
         raise ValueError("Upstream fixture/image identity changed")
-    return raw.replace(before, b'testImage        = "' + IMAGE.encode() + b'"')
+    match=re.fullmatch(r"127[.]0[.]0[.]1:([1-9][0-9]{1,4})/campuseats/ryuk-fixture@sha256:[0-9a-f]{64}",ref)
+    if not match or not 1024<=int(match[1])<=65535:
+        raise ValueError("Only the real dedicated runner fixture source is allowed")
+    return raw.replace(before, b'testImage        = "' + ref.encode() + b'"')
 
 
 def checked_runner(env, machine, root, current, socket, daemon):

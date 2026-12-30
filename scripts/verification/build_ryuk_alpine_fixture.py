@@ -1,0 +1,210 @@
+"""Build and identify a synthetic Alpine fixture only in the repository's disposable upstream-test VM."""
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import subprocess
+import sys
+from urllib.error import HTTPError, URLError
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+from uuid import uuid4
+
+from prepare_ryuk_alpine_context import create, materialize
+from ryuk_alpine_materials import BUNDLE, regular
+from ryuk_fixture_inventory import bootstrap_stage, runtime, snapshot
+from ryuk_fixture_oci import MAX_TAR, ValidatedImage, check
+from ryuk_upstream_contract import checked_runner
+
+
+class Direct(HTTPRedirectHandler):
+    def redirect_request(self,*_args,**_kwargs):
+        return None
+
+
+def get_public(name,dest,limit,expected=None):
+    check(name=="APKINDEX.tar.gz" or re.fullmatch(r"[a-z0-9+-]+-[0-9][a-z0-9._+-]+-r[0-9]+\.apk",name),
+          "fixed public package name")
+    url="https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/"+name
+    op=build_opener(ProxyHandler({}),Direct())
+    for attempt in range(2):
+        try:
+            with op.open(Request(url,headers={"Accept-Encoding":"identity"}),timeout=45) as r:
+                check(r.status==200 and r.geturl()==url and r.headers.get("Content-Encoding","identity")=="identity",
+                      "official HTTPS package response")
+                data=r.read(limit+1)
+            break
+        except HTTPError as e:
+            if attempt or e.code not in (502,503,504):raise
+        except (TimeoutError,URLError):
+            if attempt:raise
+    check(0<len(data)<=limit and (expected is None or (len(data)==limit and sha256(data).hexdigest()==expected)),
+          "bounded public file with locked identity")
+    create(dest/name,data)
+
+
+def command(args,timeout=100):
+    p=subprocess.run(args,capture_output=True,text=True,timeout=timeout)
+    check(not p.returncode,"required local command")
+    return p.stdout.strip()
+
+
+def docker(*args):
+    return command(["docker",*args])
+
+
+def detail(tag):
+    fmt='{"id":"{{.Id}}","layers":{{json .RootFS.Layers}},"os":"{{.Os}}","arch":"{{.Architecture}}","tags":{{json .RepoTags}},"refs":{{json .RepoDigests}}}'
+    x=json.loads(docker("image","inspect","--format",fmt,tag))
+    check(x["os"]=="linux" and x["arch"]=="amd64" and re.fullmatch(r"sha256:[a-f0-9]{64}",x["id"]) and
+          isinstance(x["layers"],list) and x["layers"] and all(re.fullmatch(r"sha256:[a-f0-9]{64}",k) for k in x["layers"]),
+          "actual daemon config/platform")
+    return x
+
+
+def daemon_roots():
+    return set(docker("image","ls","--all","--no-trunc","--quiet").splitlines())
+
+
+def check_fresh_tag(tag):
+    check(re.fullmatch(r"campuseats-ryuk-(?:build|final):[a-f0-9]{32}",tag) and
+          not docker("image","ls","--all","--no-trunc","-q",tag),"owned new image tag")
+
+
+def owned(daemon,tag,current,prior):
+    check(docker("info","--format","{{.ID}}")==daemon and current["id"] not in prior and
+          current["tags"]==[tag] and not current["refs"] and
+          not docker("ps","--all","--no-trunc","--quiet","--filter","ancestor="+current["id"]),
+          "new exclusive config/tag and no consumer")
+
+
+def retire(daemon,tag,prior,record):
+    if not docker("image","ls","--all","--no-trunc","-q",tag):
+        return
+    current=detail(tag)
+    check(record is not None and (current["id"],current["layers"])==(record["id"],record["layers"]),
+          "only recorded config and layers may be retired")
+    owned(daemon,tag,current,prior)
+    docker("image","rm","--no-prune",tag)
+    check(current["id"] not in daemon_roots() and not docker("image","ls","--all","--no-trunc","-q",tag),
+          "retired target not an engine image")
+
+
+def loader_map(text,spec):
+    observed=set()
+    for line in text.splitlines():
+        line=line.strip()
+        if not line:continue
+        m=re.fullmatch(r"(?:([A-Za-z0-9_.+-]+)\s+=>\s+)?(/[A-Za-z0-9_./+-]+)\s+\(0x[a-fA-F0-9]+\)",line)
+        check(m,"musl loader reports only explicit files in the scratch root")
+        name,path=m.groups(); raw=path[1:]
+        if raw in spec["links"]:
+            r=spec["links"][raw];raw=str(Path(raw).parent/r["target"]).replace("\\","/")
+        check(raw in spec["regular"],"unknown resolved bootstrap DSO or provider")
+        if name:check(name in spec["regular"][raw]["soname"],"loader SONAME binding")
+        observed.add(raw)
+    check(observed==set(spec["regular"])-{"sbin/apk"},"complete actual loader resolution")
+    return sorted(observed)
+
+
+def runtime_probe(dname,tag,entry,args,nonce):
+    check(docker("info","--format","{{.ID}}")==dname,"same actual daemon for runtime probe")
+    # Docker removes only the newly named diagnostic container, never unknown resources.
+    cname="campuseats-ryuk-apk-"+nonce+"-"+("loader" if entry.startswith("/lib/") else "version")
+    check(not docker("ps","-aq","--filter","name=^/"+cname+"$"),"new probe name")
+    return docker("run","--rm","--pull=never","--read-only","--network","none","--cap-drop","ALL",
+                  "--security-opt","no-new-privileges","--name",cname,"--label","campuseats.fixture.owner="+nonce,
+                  "--env","LD_PRELOAD=","--env","LD_LIBRARY_PATH=","--env","OPENSSL_CONF=/dev/null",
+                  "--env","OPENSSL_MODULES=/unavailable","--env","OPENSSL_ENGINES=/unavailable",
+                  "--entrypoint",entry,tag,*args)
+
+
+def build(environment,status):
+    status["phase"]="runner"
+    check(platform.system()=="Linux" and os.geteuid()!=0,"dedicated unprivileged Linux runner")
+    root=Path(__file__).resolve().parents[2]
+    tmp=Path(environment["RUNNER_TEMP"]).resolve(strict=True);work=tmp/"campuseats-ryuk-appliance"
+    check(tmp!=root and tmp not in root.parents and root not in tmp.parents,"separate runner-private evidence")
+    daemon=docker("info","--format","{{.ID}}");git=command(["git","-C",str(root),"rev-parse","HEAD"])
+    checked_runner(environment,platform.machine(),root,git,docker("context","inspect","--format","{{.Endpoints.docker.Host}}"),daemon)
+    work.mkdir(mode=0o700);supply=work/"supply";supply.mkdir(mode=0o700)
+    lock=json.loads(regular(BUNDLE/"alpine-rootfs-lock.json",80000))
+    status["phase"]="official-index-and-packages"
+    get_public("APKINDEX.tar.gz",supply,4*1024**2)
+    for r in lock["packages"]:
+        get_public(r["package"]+"-"+r["version"]+".apk",supply,r["bytes"],r["sha256"])
+    ctx=work/"context"
+    status["phase"]="authenticate-all-16-and-bootstrap"
+    received=materialize(supply,supply/"APKINDEX.tar.gz",Path("/usr/bin/openssl"),ctx)
+    create(work/"signed-materials.json",json.dumps(received).encode())
+    status["phase"]="initial-daemon"
+    nonce=uuid4().hex
+    outputs={}; priors=daemon_roots(); names={k:"campuseats-ryuk-"+k+":"+nonce for k in ("build","final")}
+    for tag in names.values():check_fresh_tag(tag)
+    first=None
+    try:
+        for short,target in (("build","fixture-materials"),("final","fixture-base")):
+            status["phase"]=short+"-offline-install"
+            tag=names[short]; meta=work/(short+"-private-bake.json")
+            with (work/(short+"-private-build.stdout")).open("xb") as o,(work/(short+"-private-build.stderr")).open("xb") as e:
+                p=subprocess.run(["docker","buildx","build","--platform","linux/amd64","--pull=false","--network=none",
+                                 "--load","--metadata-file",str(meta),"--progress","plain","--target",target,
+                                 "--tag",tag,str(ctx)],stdout=o,stderr=e,timeout=420)
+            check(not p.returncode,"actual signed Alpine package installation and build")
+            status["phase"]=short+"-config-and-owner"
+            probe=detail(tag)
+            # Never claim unrelated existing roots or tags, even if a repeated identical build hits the cache.
+            owned(daemon,tag,probe,priors)
+            md=json.loads(regular(meta,2*1024**2))
+            check(md.get("containerimage.config.digest")==probe["id"] and re.fullmatch("sha256:[0-9a-f]{64}",md.get("containerimage.digest","")),
+                  "BuildKit output matches the real daemon config")
+            outputs[short]=probe
+            dest=work/(short+"-physical.tar")
+            command(["docker","image","save","--output",str(dest),tag],240)
+            status["phase"]=short+"-saved-image"
+            actual=ValidatedImage.from_docker_save(regular(dest,MAX_TAR),tag,probe["id"],probe["layers"])
+            status["phase"]=short+"-physical-inventory"
+            if short=="build":
+                first=snapshot(actual)
+                checks=bootstrap_stage(actual,lock,received)
+                # Independent raw package-DB pass for the actual installed root, in addition to the full image scan.
+                # These are copied bytes, never a fabricated package database. No synthetic traffic data is involved.
+                witness=work/"actual-stage-db-witness";witness.mkdir(mode=0o700)
+                for rel in ("etc/alpine-release","usr/lib/os-release","lib/apk/db/installed"):
+                    item=first.get("rootfs/"+rel)
+                    check(item and item[0]=="file" and item[2]==0,"actual signed-install DB/OS identity witness")
+                    dest=witness/rel;dest.parent.mkdir(parents=True,exist_ok=True);create(dest,item[4])
+                status["phase"]="build-loader-map"
+                trace=runtime_probe(daemon,tag,"/lib/ld-musl-x86_64.so.1",["--list","/sbin/apk"],nonce)
+                checks["loadedBootstrapELFs"]=loader_map(trace,lock["bootstrapDynamic"])
+                status["phase"]="build-apk-version"
+                version=runtime_probe(daemon,tag,"/sbin/apk",["--version"],nonce)
+                check(re.fullmatch(r"apk-tools 3\.0\.15, compiled for x86_64\.",version),"actual official tool version")
+            else:
+                check(probe["id"]!=outputs["build"]["id"] and first is not None,"distinct real build and runtime outputs")
+                checks=runtime(actual,lock,received["signedRuntimeELFs"])
+                final=snapshot(actual)
+                copied={k[7:]:v for k,v in first.items() if k.startswith("rootfs/")}
+                changed={k for k in set(final)|set(copied) if final.get(k)!=copied.get(k)}
+                check(changed<={"etc/shadow"},"actual final-stage COPY compared to complete installed first-stage tree")
+                checks["explicitRootLockOnly"]=sorted(changed)
+            create(work/(short+"-inventory.json"),json.dumps(checks,sort_keys=True).encode())
+            # Retain raw metadata privately on runner. The following is not the raw BuildKit original.
+            output={"tag":tag,"config":probe["id"],"layers":probe["layers"],"buildkit":md["containerimage.digest"],
+                    "metadataSha256":sha256(regular(meta,2*1024**2)).hexdigest(),**actual.summary()}
+            create(work/(short+"-source.json"),json.dumps(output,sort_keys=True).encode())
+    finally:
+        for short in ("final","build"):
+            retire(daemon,names[short],priors,outputs.get(short))
+        check(daemon_roots()==priors,"dedicated daemon image inventory restored before the real cold target pull")
+    status["phase"]="prepared"
+    print("Alpine fixture: two real stages; 16 authenticated installed packages, 6 bootstrap ELFs; exact build refs retired.")
+
+
+if __name__=="__main__":
+    status={"phase":"initial"}
+    try:build(os.environ,status)
+    except (OSError,ValueError,RuntimeError,KeyError,TypeError,subprocess.SubprocessError):
+        print("Alpine fixture failed during "+status["phase"]+"; diagnostics remain runner-private.")
+        sys.exit(1)

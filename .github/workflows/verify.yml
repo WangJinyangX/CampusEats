@@ -29,6 +29,15 @@ jobs:
           python3 -B -m unittest discover -s scripts/verification -p test_ryuk_upstream_contract.py
           python3 -B -m unittest discover -s scripts/verification -p test_ryuk_public_advisories.py
           python3 -B -m unittest discover -s scripts/verification -p test_ryuk_limited_originals.py
+            python3 -B -m unittest discover -s scripts/verification -p test_ryuk_alpine_materials.py
+            python3 -B -m unittest discover -s scripts/verification -p test_ryuk_alpine_bootstrap.py
+            python3 -B -m unittest discover -s scripts/verification -p test_ryuk_fixture_*.py
+      - name: Build and inspect both signed package stages on the dedicated daemon
+        id: ryuk_fixture_build
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B scripts/verification/build_ryuk_alpine_fixture.py
       - name: Run every original registration with a separate foreign-session sentinel
         id: actual_upstream
         shell: pwsh
@@ -39,8 +48,8 @@ jobs:
           Receive-PinnedToolArchive -Uri $toolSpec.url -Path $tool -ExpectedSha256 $toolSpec.sha256
           python3 -B scripts/verification/run_ryuk_upstream.py --tool $tool
           if($LASTEXITCODE -ne 0){throw 'Upstream tests, isolation, sources, or public dependencies failed. See the scoped counts.'}
-      - name: Scan the actual immutable external Alpine input and its physical packages
-        if: ${{ !cancelled() && steps.actual_upstream.outcome != 'skipped' }}
+      - name: Scan both real Alpine build outputs and their complete physical package inventory
+        if: ${{ !cancelled() && steps.ryuk_fixture_build.outcome == 'success' }}
         shell: pwsh
         run: ./scripts/verification/scan-ryuk-upstream-asset.ps1
       - name: Seal only reviewed public Go advisory originals

@@ -11,7 +11,8 @@ from uuid import uuid4
 
 from build_toxiproxy import verified_tool
 from prepare_ryuk import BUNDLE, digest, exact_tree, prepare, tree_files
-from ryuk_upstream_contract import CONFIG, DIFFID, IMAGE, TARGET, checked_runner, immutable_test_asset, locked_graph, results
+from ryuk_cold_pull import PulledFixture
+from ryuk_upstream_contract import TARGET, checked_runner, immutable_test_asset, locked_graph, results
 from toxiproxy_provenance import actual_packages, bind_cache, module_cache, overlay_proof, resolution_overlay, sha, tool_modules, verified_downloads
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -53,13 +54,13 @@ def private_initial(inventory):
         raise ValueError("Not a fresh dedicated Docker test VM")
 
 
-def post_state(prior, after, original_pass):
+def post_state(prior, after, original_pass, expected_config):
     # No repair or deletion: unknown objects must still fail and remain for the runner's own retirement.
     stable=all(prior[k]==after[k] for k in ("containers","volumes","networks"))
     lost=prior["images"]-after["images"];added=after["images"]-prior["images"]
-    valid=stable and not lost and not (added-{CONFIG}) and (not original_pass or CONFIG in after["images"])
+    valid=stable and not lost and not (added-{expected_config}) and (not original_pass or expected_config in after["images"])
     return {"daemonRetirementMatched":bool(valid),"baselineImages":len(prior["images"]),"missingBaselineImages":len(lost),
-            "unexpectedNewImages":len(added-{CONFIG}),"additionalContainers":len(after["containers"]-prior["containers"]),
+            "unexpectedNewImages":len(added-{expected_config}),"additionalContainers":len(after["containers"]-prior["containers"]),
             "additionalVolumes":len(after["volumes"]-prior["volumes"]),
             "changedNetworkEntries":len(after["networks"]^prior["networks"])}
 
@@ -113,20 +114,13 @@ class Sentinels:
             if kind not in self.ids:continue
             try:
                 self.validate(kind)
-                d(kind,"rm",self.ids[kind])
+                d(kind,"rm",*(["--no-prune"] if kind=="image" else []),self.ids[kind])
                 self.same()
                 fmt={"container":("ps","-aq","--no-trunc"),"network":("network","ls","--no-trunc","-q"),
                      "volume":("volume","ls","--format","{{.Name}}"),"image":("image","ls","--no-trunc","-q")}[kind]
                 if self.ids[kind] in d(*fmt).splitlines():raise ValueError("Sentinel still present")
             except (ValueError,RuntimeError,subprocess.SubprocessError):errors.append(kind)
         if errors:raise ValueError("Could not verify retiring every owned foreign-session sentinel")
-
-
-def inspect_test_asset():
-    probe=json.loads(d("image","inspect","--format",'{"config":"{{.Id}}","os":"{{.Os}}","arch":"{{.Architecture}}","layers":{{json .RootFS.Layers}}}',IMAGE))
-    if probe["config"]!=CONFIG or probe["os"]!="linux" or probe["arch"]!="amd64" or probe["layers"]!=[DIFFID]:
-        raise ValueError("Test did not use the pinned official image")
-    return probe
 
 
 def run(args, status):
@@ -137,6 +131,11 @@ def run(args, status):
     daemon=d("info","--format","{{.ID}}")
     git=call(["git","rev-parse","HEAD"],root)
     checked_runner(os.environ,platform.machine(),workspace,git,socket,daemon)
+    with PulledFixture(tmp,daemon) as fixture:
+        run_with_fixture(args,status,root,tmp,git,daemon,fixture)
+
+
+def run_with_fixture(args,status,root,tmp,git,daemon,fixture):
     work=tmp/"campuseats-ryuk-upstream-private"; work.mkdir(mode=0o700,exist_ok=False)
     upstream_spec=json.loads((BUNDLE/"source-lock.json").read_bytes())
     ts=json.loads((BUNDLE.parent/"toxiproxy-source.json").read_bytes())["tool"]
@@ -154,7 +153,7 @@ def run(args, status):
     # Pin only the existing test's actual Alpine input; leave the true scratch ImageBuild context unchanged.
     expected=dict(upstream_spec["prepared"]); testpath=src/"reaper_test.go"
     with testpath.open("r+b") as sourcefile:
-        pinned=immutable_test_asset(sourcefile.read());sourcefile.seek(0);sourcefile.write(pinned);sourcefile.truncate()
+        pinned=immutable_test_asset(sourcefile.read(),fixture.src.ref);sourcefile.seek(0);sourcefile.write(pinned);sourcefile.truncate()
     expected["reaper_test.go"]=digest(pinned);exact_tree(tree_files(src),expected)
     if (src/"testdata/Dockerfile").read_bytes().splitlines()[0]!=b"FROM scratch":raise ValueError("Actual ImageBuild input changed")
     stage_spec={"module":TARGET,"version":upstream_spec["version"],"tool":ts,"binary":{"ryuk":{"package":TARGET}},
@@ -194,6 +193,7 @@ def run(args, status):
     try:
         status["phase"]="isolation";sent.create()
         status["phase"]="upstream"
+        fixture.cold()  # still absent immediately before the original SDK create -> pull -> create sequence
         # Original upstream uses go test -race ./...; don't suppress or retry a failed/skipped case.
         raw=work/"original-upstream.jsonl";err=work/"upstream.stderr"
         with raw.open("xb") as out, err.open("xb") as diag:
@@ -203,7 +203,7 @@ def run(args, status):
         status.update(summary)
         if not summary["allOriginalTests"]:raise ValueError("Original upstream test gate failed")
         status["phase"]="postconditions"
-        jsonfile(work/"actual-alpine.json",inspect_test_asset())
+        jsonfile(work/"actual-alpine.json",fixture.validate())
         exact_tree(tree_files(src),expected); sent.survived();status["foreignSentinelsSurvived"]=4
     finally:
         try:
@@ -211,7 +211,7 @@ def run(args, status):
         finally:
             after_daemon=daemon_inventory(daemon)
             jsonfile(work/"post-daemon.json",{k:sorted(v) for k,v in after_daemon.items()})
-            status.update(post_state(prior,after_daemon,status["allOriginalTests"]))
+            status.update(post_state(prior,after_daemon,status["allOriginalTests"],fixture.image.config_id))
             if not status["daemonRetirementMatched"]:raise ValueError("Unexpected final Docker resources")
     after=module_cache(cache);bind_cache(before,after,downloads,stage_spec)
     jsonfile(work/"checksum-overlay.json",overlay_proof(src,alt,after))

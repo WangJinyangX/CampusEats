@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import unittest
 
-from ryuk_upstream_contract import CONFIG, IMAGE, TARGET, checked_runner, immutable_test_asset, locked_graph, qualified_tests, results
+from ryuk_upstream_contract import CONFIG, TARGET, checked_runner, immutable_test_asset, locked_graph, qualified_tests, results
 from toxiproxy_provenance import public_mod
 
 
@@ -36,11 +36,14 @@ class IsolatedUpstreamTest(unittest.TestCase):
 
     def test_only_actual_image_gets_pinned(self):
         data=b'testImage        = "alpine:latest"\nfoo := archive.Tar("testdata", compression.None)\n'
-        result=immutable_test_asset(data)
-        self.assertIn(IMAGE.encode(),result);self.assertNotIn(b"alpine:latest",result)
+        ref="127.0.0.1:54321/campuseats/ryuk-fixture@sha256:"+"a"*64
+        result=immutable_test_asset(data,ref)
+        self.assertIn(ref.encode(),result);self.assertNotIn(b"alpine:latest",result)
         self.assertIn(b'"testdata"',result)
         for bad in (data*2,data.replace(b"testdata",b"testresources"),data.replace(b"latest",b"edge")):
-            with self.assertRaises(ValueError):immutable_test_asset(bad)
+            with self.assertRaises(ValueError):immutable_test_asset(bad,ref)
+        for invalid in ("alpine:latest",ref.replace("127.0.0.1","other"),ref.replace("54321","65536"),ref.replace("54321","81")):
+            with self.assertRaises(ValueError):immutable_test_asset(data,invalid)
         self.assertRegex(CONFIG,r"^sha256:[0-9a-f]{64}$")
 
     def test_runner_identity_is_not_a_desktop_permission(self):
@@ -74,14 +77,17 @@ class IsolatedUpstreamTest(unittest.TestCase):
         with patch("run_ryuk_upstream.d",return_value="changed-daemon"),self.assertRaises(ValueError):s.validate("network")
 
     def test_only_exact_alpine_rootfs_is_accepted(self):
-        from unittest.mock import patch
+        from unittest.mock import Mock, patch
+        from ryuk_cold_pull import PulledFixture
         from ryuk_upstream_contract import DIFFID
-        from run_ryuk_upstream import inspect_test_asset
-        obj={"config":CONFIG,"os":"linux","arch":"amd64","layers":[DIFFID]}
-        with patch("run_ryuk_upstream.d",return_value=json.dumps(obj)):
-            self.assertEqual(inspect_test_asset(),obj)
-        with patch("run_ryuk_upstream.d",return_value=json.dumps({**obj,"layers":["sha256:"+"0"*64]})),self.assertRaises(ValueError):
-            inspect_test_asset()
+        f=PulledFixture.__new__(PulledFixture);f.daemon="test-only"
+        f.image=Mock(config_id=CONFIG,diff_ids=[DIFFID]);f.src=Mock(ref="test-ref")
+        obj={"id":CONFIG,"os":"linux","arch":"amd64","refs":["test-ref"],"layers":[DIFFID]}
+        with patch("ryuk_cold_pull.docker",return_value="test-only"),patch("ryuk_cold_pull.detail",return_value=obj):
+            self.assertEqual(f.validate()["layers"],[DIFFID])
+        for wrong in ({"layers":["sha256:"+"0"*64]},{"id":"sha256:"+"0"*64},{"refs":["old-ref"]}):
+            with patch("ryuk_cold_pull.docker",return_value="test-only"),patch("ryuk_cold_pull.detail",return_value={**obj,**wrong}),self.assertRaises(ValueError):
+                f.validate()
 
     def test_daemon_inventory_requires_every_original_resource_and_only_the_alpine_addition(self):
         from run_ryuk_upstream import private_initial, post_state
@@ -89,13 +95,13 @@ class IsolatedUpstreamTest(unittest.TestCase):
                   (("a","bridge"),("b","host"),("c","none"))},"images":{"sha256:"+"9"*64}}
         private_initial(baseline)
         after={**baseline,"images":baseline["images"]|{CONFIG}}
-        self.assertTrue(post_state(baseline,after,True)["daemonRetirementMatched"])
+        self.assertTrue(post_state(baseline,after,True,CONFIG)["daemonRetirementMatched"])
         for k,v in {"containers":{"hidden"},"volumes":{"left"},"networks":{"replacement"},
                     "images":{CONFIG,"sha256:"+"0"*64}}.items():
             with self.subTest(k=k):
-                self.assertFalse(post_state(baseline,{**after,k:v},True)["daemonRetirementMatched"])
-        self.assertFalse(post_state(baseline,baseline,True)["daemonRetirementMatched"])
-        self.assertTrue(post_state(baseline,baseline,False)["daemonRetirementMatched"])
+                self.assertFalse(post_state(baseline,{**after,k:v},True,CONFIG)["daemonRetirementMatched"])
+        self.assertFalse(post_state(baseline,baseline,True,CONFIG)["daemonRetirementMatched"])
+        self.assertTrue(post_state(baseline,baseline,False,CONFIG)["daemonRetirementMatched"])
         with self.assertRaises(ValueError):private_initial({**baseline,"volumes":{"belongs-to-someone"}})
 
     def test_broad_downloads_and_package_roles_are_not_interchangeable(self):
