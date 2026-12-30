@@ -6,6 +6,7 @@ import subprocess
 from datetime import datetime
 from pathlib import Path
 
+from ryuk_limited_contract import TIMESTAMP, check
 from ryuk_public_advisories import VENDOR, approved_coordinates, physical_coordinates, read_fixed, strict
 from ryuk_upstream_contract import TARGET, qualified_tests
 from toxiproxy_provenance import module_cache
@@ -17,16 +18,10 @@ ROLE_HASHES = {
 }
 NAMES = qualified_tests()
 HASH = re.compile(r"[0-9a-f]{64}")
-TIMESTAMP = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?(?:Z|[+-]00:00)")
 ELAPSED = re.compile(r"[0-9]{1,4}(?:\.[0-9]{1,9})?")
 LIMITS = {"original-upstream.jsonl": 2*1024**2, "roles-before.json": 1024**2,
           "actual-materials.json": 4*1024**2, "alpine-scan/original.json": 4*1024**2,
           "alpine-scan/components.cdx.json": 4*1024**2}
-
-
-def check(condition):
-    if not condition:
-        raise ValueError("Unapproved evidence")
 
 
 def canonical_sha(data):

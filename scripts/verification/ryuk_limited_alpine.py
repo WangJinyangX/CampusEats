@@ -3,12 +3,10 @@ import base64
 import gzip
 import hashlib
 from io import BytesIO
-import json
-from pathlib import Path
 import re
 import tarfile
 
-from ryuk_limited_originals import TIMESTAMP, check
+from ryuk_limited_contract import TIMESTAMP, check
 from ryuk_public_advisories import read_fixed, strict
 from ryuk_upstream_contract import IMAGE, CONFIG, DIFFID
 
