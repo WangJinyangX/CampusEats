@@ -80,7 +80,7 @@ class IsolatedUpstreamTest(unittest.TestCase):
         from unittest.mock import Mock, patch
         from ryuk_cold_pull import PulledFixture
         from ryuk_upstream_contract import DIFFID
-        f=PulledFixture.__new__(PulledFixture);f.daemon="test-only"
+        f=PulledFixture.__new__(PulledFixture);f.daemon="test-only"; f.pulled_id=None
         f.image=Mock(config_id=CONFIG,diff_ids=[DIFFID]);f.src=Mock(ref="test-ref")
         obj={"id":CONFIG,"os":"linux","arch":"amd64","refs":["test-ref"],"layers":[DIFFID]}
         with patch("ryuk_cold_pull.docker",return_value="test-only"),patch("ryuk_cold_pull.detail",return_value=obj):

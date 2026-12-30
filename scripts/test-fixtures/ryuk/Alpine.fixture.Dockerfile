@@ -10,7 +10,7 @@ RUN --network=none ["/sbin/apk","--version"]
 COPY --chmod=0644 keys/alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub /rootfs/etc/apk/keys/alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub
 COPY --chmod=0644 repositories /rootfs/etc/apk/repositories
 COPY repo/ /publicrepo/
-RUN --network=none ["/sbin/apk","--root","/rootfs","--arch","x86_64","--keys-dir","etc/apk/keys","--repositories-file","/publicrepo/empty","--no-network","--no-logfile","--no-progress","--repository","/publicrepo","add","--initdb","alpine-baselayout","alpine-keys","alpine-release","apk-tools","busybox","musl-utils"]
+RUN --network=none ["/sbin/apk","--root","/rootfs","--arch","x86_64","--keys-dir","etc/apk/keys","--repositories-file","/publicrepo/empty","--network=no","--no-logfile","--no-progress","--repository","/publicrepo","add","--initdb","alpine-baselayout","alpine-keys","alpine-release","apk-tools","busybox","musl-utils"]
 
 FROM scratch AS fixture-base
 COPY --from=fixture-materials /rootfs/ /

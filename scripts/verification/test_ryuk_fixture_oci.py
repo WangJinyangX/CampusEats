@@ -79,6 +79,34 @@ class ImageEvidence(unittest.TestCase):
         self.assertFalse(any(ident(att) in k for k in result.published_routes()))
         self.assertEqual(set(result.published_routes()),set(obj.published_routes()))
 
+    def test_nested_index_store_actual_engine_and_buildkit_binding(self):
+        img=derived(); entries=native(img); idx=entries.pop()[1]; idx_id=ident(idx)
+        leaf=img.manifest
+        d={"mediaType":INDEX,"digest":idx_id,"size":len(idx)}
+        root=j({"schemaVersion":2,"mediaType":INDEX,"manifests":[d]})
+        entries.extend([("blobs/sha256/"+idx_id[7:],idx),("index.json",root)])
+        tag="campuseats-fixture:owned"; row={"RepoTags":[tag],"Config":"blobs/sha256/"+img.config_id[7:],
+                                           "Layers":["blobs/sha256/"+x[7:] for x in img.layer_ids]}
+        raw=pack(entries+[("manifest.json",j([row]))])
+        for engine in [idx_id,leaf,img.config_id]:
+            v=ValidatedImage.from_docker_save(raw,tag,engine,img.diff_ids)
+            b=v.bind_buildkit({"containerimage.digest":idx_id,"containerimage.descriptor":d})
+            self.assertEqual((b["root"],b["platform"],b["config"],b["engineId"]),(idx_id,leaf,img.config_id,engine))
+            for bad in [{"containerimage.digest":img.config_id},{"containerimage.digest":ident(b"unselected")},
+                        {"containerimage.digest":idx_id,"containerimage.descriptor":dict(d,size=1)},
+                        {"containerimage.digest":idx_id,"containerimage.descriptor":dict(d,mediaType=MAN)},
+                        {"containerimage.digest":idx_id,"containerimage.config.digest":leaf}]:
+                with self.assertRaises(ValueError):v.bind_buildkit(bad)
+        with self.assertRaises(ValueError):ValidatedImage.from_docker_save(raw,tag,ident(b"unselected"),img.diff_ids)
+
+    def test_legacy_config_filename_and_synthetic_root_are_not_unverified_buildkit_identity(self):
+        x=derived()
+        self.assertEqual(x.bind_buildkit({"containerimage.digest":x.manifest})["platform"],x.manifest)
+        with self.assertRaises(ValueError):x.bind_buildkit({"containerimage.digest":x.config_id})
+        files,c,d=legacy(); fake=ident(b"other")[7:]+".json"; row=json.loads(files[-1][1]);row[0]["Config"]=fake
+        bad=[(fake,files[0][1]),files[1],("manifest.json",j(row))]
+        with self.assertRaises(ValueError):ValidatedImage.from_docker_save(pack(bad),"campuseats-fixture:owned",c,[d])
+
     def test_all_routes_fixed_scope_no_write_no_listing(self):
         obj=derived();routes=obj.published_routes();root="/v2/campuseats/ryuk-fixture/"
         for bad in ("/",root+"tags/list",root+"manifests/latest",root+"manifests/"+obj.manifest+"?x=1",

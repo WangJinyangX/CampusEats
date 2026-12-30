@@ -91,9 +91,11 @@ def platform_doc(raw,blobs,depth=0):
         m=descriptor(d,blobs,{MAN,DOCKER_MAN}); p=d.get("platform",{})
         check(not p or (p.get("os")=="linux" and p.get("architecture")=="amd64" and
                         set(p)<= {"os","architecture","variant"} and p.get("variant","v1")=="v1"),"platform descriptor")
-        possible.append((d["digest"],mt,m))
+        possible.append((d["digest"],mt,m,{}))
     check(len(possible)==1,"single actual platform manifest")
-    return possible[0]
+    dg,mt,payload,ancestors=possible[0]
+    ancestors[ident(raw)]=(doc.get("mediaType",INDEX),len(raw))
+    return dg,mt,payload,ancestors
 
 
 def layer_data(blob,mtype):
@@ -115,7 +117,9 @@ class ValidatedImage:
         self.origin="oci-layout";self.archive_sha=ident(raw)
 
     def _oci(self,blobs):
-        self.manifest,self.media,manifest=platform_doc(blobs["index.json"],blobs)
+        self.manifest,self.media,manifest,self.source_descriptors=platform_doc(blobs["index.json"],blobs)
+        self.source_descriptors[self.manifest]=(self.media,len(manifest))
+        self.source_leaf=self.manifest
         md=obj(manifest)
         check(md.get("schemaVersion")==2 and md.get("mediaType")==self.media and
               not set(md)&{"subject","artifactType"},"image manifest, not another artifact")
@@ -136,7 +140,7 @@ class ValidatedImage:
         self.index_sha=ident(blobs["index.json"])
 
     @classmethod
-    def from_docker_save(cls, raw, tag, expected_config, expected_diffids):
+    def from_docker_save(cls, raw, tag, engine_id, expected_diffids):
         """Original save bytes/identity remain distinct from the plain derived OCI manifest."""
         blobs=archive(raw)
         saved=obj(blobs["manifest.json"])
@@ -145,7 +149,8 @@ class ValidatedImage:
         check(re.fullmatch(r"(?:blobs/sha256/[0-9a-f]{64}|[a-f0-9]{64}\.json)",cfg) and cfg in blobs,
               "explicit save config")
         conf=blobs[cfg];config=obj(conf)
-        check(ident(conf)==expected_config and config["rootfs"]["diff_ids"]==list(expected_diffids) and
+        physical_config=ident(conf)
+        check(cfg in (physical_config[7:]+".json","blobs/sha256/"+physical_config[7:]) and config["rootfs"]["diff_ids"]==list(expected_diffids) and
               config["rootfs"]["type"]=="layers" and (config["os"],config["architecture"])==("linux","amd64"),
               "engine export identity")
         layer_names=row["Layers"]
@@ -161,17 +166,21 @@ class ValidatedImage:
             # Canonical gzip timestamp and OS byte. Used when the export lacks an OCI image layout.
             gz=bytearray(gzip.compress(plain,compresslevel=6,mtime=0));gz[9]=255
             compressed.append(bytes(gz))
-        result=cls.__new__(cls)
+        result=cls.__new__(cls);result.engine_id=engine_id
+        result.source_descriptors={};result.source_leaf=None
         if "oci-layout" in blobs or "index.json" in blobs:
             check(obj(blobs["oci-layout"])=={"imageLayoutVersion":"1.0.0"},"Docker OCI layout")
             result._oci(blobs)
-            check(result.config_id==expected_config and result.diff_ids==list(expected_diffids) and result.layers==layers,
+            check(result.config_id==physical_config and result.diff_ids==list(expected_diffids) and result.layers==layers,
                   "Docker saved selection and native OCI manifest disagree")
+            check(engine_id in {physical_config,*result.source_descriptors},"engine root is on the selected descriptor path")
             result.origin="docker-save-with-oci"
             if result.media==MAN and result.blob_payloads[result.config_id][0]==CFG and all(
                     result.blob_payloads[k][0].startswith(OCI) for k in result.layer_ids):
                 result.archive_sha=ident(raw)
                 return result
+        if not result.source_descriptors:
+            check(engine_id==physical_config,"legacy image store ID must be the saved config digest")
         original_index=getattr(result,"index_sha",None)
         original_manifest=getattr(result,"manifest",None)
         def desc(kind,data):return {"mediaType":kind,"digest":ident(data),"size":len(data)}
@@ -187,6 +196,22 @@ class ValidatedImage:
         result.archive_sha=ident(raw)
         return result
 
+    def bind_buildkit(self,md):
+        """Bind the build output to bytes, never treating an engine ID as an image config by convention."""
+        root=md.get("containerimage.digest")
+        # In a legacy store, only accept a build descriptor if its *real digest* can be reconstructed.
+        proven=self.source_descriptors or {self.manifest:(self.media,len(self.manifest_bytes))}
+        check(root in proven,"BuildKit root has no matching physical manifest or index on selected path")
+        media,size=proven[root]
+        desc=md.get("containerimage.descriptor")
+        if desc is not None:
+            check(isinstance(desc,dict) and (desc.get("digest"),desc.get("mediaType"),desc.get("size"))==(root,media,size)
+                  and type(desc["size"]) is int,"BuildKit descriptor identity and actual size")
+        if "containerimage.config.digest" in md:
+            check(md["containerimage.config.digest"]==self.config_id,"reported config must be the physical selected config")
+        return {"root":root,"media":media,"bytes":size,"platform":self.source_leaf or self.manifest,
+                "config":self.config_id,"engineId":self.engine_id}
+
     def published_routes(self):
         root="/v2/campuseats/ryuk-fixture/"
         paths={root+"manifests/"+self.manifest:(self.media,self.manifest,self.manifest_bytes)}
@@ -195,7 +220,7 @@ class ValidatedImage:
         return paths
 
     def summary(self):
-        return {"source":self.origin,"archive":self.archive_sha,"sourceIndex":self.index_sha,"originalPlatform":getattr(self,"original_manifest",self.manifest),"manifest":self.manifest,"config":self.config_id,
+        return {"source":self.origin,"archive":self.archive_sha,"sourceIndex":self.index_sha,"originalPlatform":getattr(self,"source_leaf",None) or getattr(self,"original_manifest",self.manifest),"manifest":self.manifest,"config":self.config_id,
                 "layerDigests":self.layer_ids,"diffIDs":self.diff_ids}
 
 

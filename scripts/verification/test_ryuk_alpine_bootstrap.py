@@ -58,7 +58,7 @@ class DynamicBootstrap(unittest.TestCase):
         self.assertIn('ADD bootstrap/root.tar /',text)
         self.assertIn('["/lib/ld-musl-x86_64.so.1","--list","/sbin/apk"]',text)
         self.assertIn('["/sbin/apk","--root","/rootfs"',text)
-        self.assertIn('"--no-network"',text)
+        self.assertIn('"--network=no"',text)
         self.assertNotIn("--no-scripts",text)
         self.assertNotIn("--allow-untrusted",text)
         self.assertNotIn("apk.static",text)

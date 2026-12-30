@@ -157,13 +157,12 @@ def build(environment,status):
             # Never claim unrelated existing roots or tags, even if a repeated identical build hits the cache.
             owned(daemon,tag,probe,priors)
             md=json.loads(regular(meta,2*1024**2))
-            check(md.get("containerimage.config.digest")==probe["id"] and re.fullmatch("sha256:[0-9a-f]{64}",md.get("containerimage.digest","")),
-                  "BuildKit output matches the real daemon config")
-            outputs[short]=probe
             dest=work/(short+"-physical.tar")
             command(["docker","image","save","--output",str(dest),tag],240)
             status["phase"]=short+"-saved-image"
             actual=ValidatedImage.from_docker_save(regular(dest,MAX_TAR),tag,probe["id"],probe["layers"])
+            binding=actual.bind_buildkit(md)
+            outputs[short]=probe
             status["phase"]=short+"-physical-inventory"
             if short=="build":
                 first=snapshot(actual)
@@ -191,7 +190,7 @@ def build(environment,status):
                 checks["explicitRootLockOnly"]=sorted(changed)
             create(work/(short+"-inventory.json"),json.dumps(checks,sort_keys=True).encode())
             # Retain raw metadata privately on runner. The following is not the raw BuildKit original.
-            output={"tag":tag,"config":probe["id"],"layers":probe["layers"],"buildkit":md["containerimage.digest"],
+            output={"tag":tag,"engineId":probe["id"],"layers":probe["layers"],"buildkit":binding,
                     "metadataSha256":sha256(regular(meta,2*1024**2)).hexdigest(),**actual.summary()}
             create(work/(short+"-source.json"),json.dumps(output,sort_keys=True).encode())
     finally:

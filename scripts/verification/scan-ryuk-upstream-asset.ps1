@@ -19,12 +19,17 @@ $lock = Get-Content -LiteralPath (Join-Path $root 'scripts/test-fixtures/ryuk/al
 $want = @($lock.packages | ForEach-Object { "$($_.package)@$($_.version)" } | Sort-Object)
 if ($want.Count -ne 16 -or @($want | Select-Object -Unique).Count -ne 16) { throw 'Incomplete package contract.' }
 $unresolved = 0
+. (Join-Path $PSScriptRoot 'ryuk-stage-scan-binding.ps1')
+$baselineDB=$null
 foreach ($role in @('final','build','installed-db')) {
   $report=Join-Path $out "$role.original.json"
   $cdx=Join-Path $out "$role.components.cdx.json"
   $log=Join-Path $out "$role.private.log"
   $argsCommon=@('--cache-dir',$cache,'--timeout','12m','--no-progress','--list-all-pkgs','--format','json','--output',$report)
-  if ($role -cne 'final') { $argsCommon += '--skip-db-update' }
+  if ($role -cne 'final') {
+    Assert-B2SameDB $baselineDB (Get-B2DBBinding $cache)
+    $argsCommon += '--skip-db-update'
+  }
   if ($role -ceq 'installed-db') {
     # Supplement the entire bootstrap image scan with a scan of its copied, real /rootfs package DB.
     # The full image scan, ELF/SONAME checks, and final runtime scan are not replaced by this witness.
@@ -41,9 +46,10 @@ foreach ($role in @('final','build','installed-db')) {
   }
   if ($LASTEXITCODE -ne 0) { throw 'Actual Trivy execution failed.' }
   $doc=Get-Content -LiteralPath $report -Raw|ConvertFrom-Json
-  $db=Get-Content -LiteralPath (Join-Path $cache 'db/metadata.json') -Raw|ConvertFrom-Json
-  if ($doc.SchemaVersion -ne 2 -or !$db.UpdatedAt) { throw 'Missing scanner report or actual DB identity.' }
-  if ($role -cne 'installed-db' -and $doc.Metadata.ImageID -cne $source.config) { throw 'Report belongs to another image.' }
+  $db=Get-B2DBBinding $cache
+  if ($null -eq $baselineDB) { $baselineDB=$db } else { Assert-B2SameDB $baselineDB $db }
+  if ($doc.SchemaVersion -ne 2) { throw 'Missing full Trivy report.' }
+  if ($role -cne 'installed-db') { Assert-B2ScanImage $doc.Metadata $source }
   $hits=0;$secrets=0;$pkgs=0
   foreach ($r in @($doc.Results)) {
     if ($r.Packages) { $pkgs+=@($r.Packages).Count }
@@ -62,6 +68,19 @@ foreach ($role in @('final','build','installed-db')) {
     $purls=@($bom.components|Where-Object {$_.purl -clike 'pkg:apk/alpine/*'}|ForEach-Object {"$($_.name)@$($_.version)"}|Sort-Object)
     if ($purls.Count -ne $want.Count -or @((Compare-Object -ReferenceObject $want -DifferenceObject $purls -CaseSensitive)).Count) { throw 'CycloneDX target does not cover every physical package.' }
   }
+  $proof=[ordered]@{scope=$role;db=$db;report=(Get-B2ScanHash $report);cycloneDX=(Get-B2ScanHash $cdx)}
+  if ($role -cne 'installed-db') { $proof.archive=$source.archive; $proof.config=$source.config; $proof.layers=@($source.diffIDs) }
+  if ($role -ceq 'build') {
+    $invpath=Join-Path $work 'build-inventory.json'
+    $inv=Get-Content -LiteralPath $invpath -Raw | ConvertFrom-Json
+    if ($inv.bootstrapELFs -ne 6 -or $inv.runtimePackages -ne $want.Count -or
+        $inv.signedInputs -ne 18 -or @($inv.loadedBootstrapELFs).Count -ne 5) {
+      throw 'The scratch bootstrap image must also bind its real loader, signed input files and installed package database.'
+    }
+    $proof.physicalBootstrapInventory=Get-B2ScanHash $invpath
+  }
+  if ($role -ceq 'installed-db') { $proof.actualInstalledDB=Get-B2ScanHash $dbfile }
+  $proof|ConvertTo-Json -Depth 8|Set-Content -LiteralPath (Join-Path $out "$role.binding.private.json") -Encoding utf8
   $unresolved += $hits+$secrets
   Write-Host "Alpine $role actual scan: packages=$pkgs, raw vulnerabilities=$hits, secret matches=$secrets."
 }

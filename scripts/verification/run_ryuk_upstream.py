@@ -54,13 +54,13 @@ def private_initial(inventory):
         raise ValueError("Not a fresh dedicated Docker test VM")
 
 
-def post_state(prior, after, original_pass, expected_config):
+def post_state(prior, after, original_pass, expected_engine_id):
     # No repair or deletion: unknown objects must still fail and remain for the runner's own retirement.
     stable=all(prior[k]==after[k] for k in ("containers","volumes","networks"))
     lost=prior["images"]-after["images"];added=after["images"]-prior["images"]
-    valid=stable and not lost and not (added-{expected_config}) and (not original_pass or expected_config in after["images"])
+    valid=stable and not lost and not (added-{expected_engine_id}) and (not original_pass or expected_engine_id in added)
     return {"daemonRetirementMatched":bool(valid),"baselineImages":len(prior["images"]),"missingBaselineImages":len(lost),
-            "unexpectedNewImages":len(added-{expected_config}),"additionalContainers":len(after["containers"]-prior["containers"]),
+            "unexpectedNewImages":len(added-{expected_engine_id}),"additionalContainers":len(after["containers"]-prior["containers"]),
             "additionalVolumes":len(after["volumes"]-prior["volumes"]),
             "changedNetworkEntries":len(after["networks"]^prior["networks"])}
 
@@ -211,7 +211,7 @@ def run_with_fixture(args,status,root,tmp,git,daemon,fixture):
         finally:
             after_daemon=daemon_inventory(daemon)
             jsonfile(work/"post-daemon.json",{k:sorted(v) for k,v in after_daemon.items()})
-            status.update(post_state(prior,after_daemon,status["allOriginalTests"],fixture.image.config_id))
+            status.update(post_state(prior,after_daemon,status["allOriginalTests"],fixture.pulled_id))
             if not status["daemonRetirementMatched"]:raise ValueError("Unexpected final Docker resources")
     after=module_cache(cache);bind_cache(before,after,downloads,stage_spec)
     jsonfile(work/"checksum-overlay.json",overlay_proof(src,alt,after))

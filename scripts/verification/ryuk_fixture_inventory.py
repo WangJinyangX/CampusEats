@@ -9,12 +9,13 @@ from ryuk_fixture_oci import canonical_member, check, ident
 def snapshot(image):
     current={}
     for data in image.layers:
-        staged={}; masks=[]
+        staged={}; masks=[]; seen=set()
         with tarfile.open(fileobj=BytesIO(data),mode="r:") as arc:
             for m in arc:
                 if m.isdir() and m.name in (".","./",""):continue
                 n=canonical_member(m.name); base=PurePosixPath(n).name
-                check(n not in staged and len(current)+len(staged)<22000,"bounded distinct image paths")
+                check(n not in seen and len(current)+len(seen)<22000,"bounded distinct image paths including whiteouts")
+                seen.add(n)
                 if base.startswith(".wh."):
                     check(m.isfile() and not m.size,"known whiteout shape")
                     masks.append((n,base));continue

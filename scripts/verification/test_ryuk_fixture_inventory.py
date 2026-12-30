@@ -41,7 +41,7 @@ class PhysicalGate(unittest.TestCase):
         b=layer([("bin/.wh.a",b""),("etc/.wh..wh..opq",b""),("etc/c",b"new")])
         tree=snapshot(SimpleNamespace(layers=[a,b]))
         self.assertEqual(set(tree),{"etc/c"});self.assertEqual(tree["etc/c"][-1],b"new")
-        for bad in ([("../foo",b"x")],[("same",b"a"),("same",b"b")],[("etc/.wh.a",b"unexpected")]):
+        for bad in ([("../foo",b"x")],[("same",b"a"),("same",b"b")],[("etc/.wh.a",b"unexpected")],[("etc/.wh.a",b""),("etc/.wh.a",b"")]):
             with self.assertRaises(ValueError):snapshot(SimpleNamespace(layers=[layer(bad)]))
 
     def test_actual_loader_paths_cover_all_six_physical_elfs(self):
@@ -77,12 +77,44 @@ class PhysicalGate(unittest.TestCase):
             retire("daemon",self.tag,set(),None)
 
     def test_cold_only_if_exact_ref_missing_not_generic_failure(self):
-        f=PulledFixture.__new__(PulledFixture);f.daemon="daemon";f.image=SimpleNamespace(config_id=self.config)
-        f.src=SimpleNamespace(ref="127.0.0.1:56433/campuseats/ryuk-fixture@"+ident(b"manifest"))
-        with patch("ryuk_cold_pull.docker",return_value="daemon"),patch("ryuk_cold_pull.daemon_roots",return_value=set()):
+        f=self.fixture()
+        with patch("ryuk_cold_pull.daemon_roots",return_value=set()):
             good=SimpleNamespace(returncode=1,stdout="[]",stderr="Error response from daemon: No such image: "+f.src.ref)
-            with patch("ryuk_cold_pull.subprocess.run",return_value=good):f.cold()
+            with patch("ryuk_cold_pull.subprocess.run",return_value=good):f.cold_identity()
             with patch("ryuk_cold_pull.subprocess.run",return_value=SimpleNamespace(returncode=1,stdout="",stderr="permission denied")),self.assertRaises(ValueError):
-                f.cold()
-        with patch("ryuk_cold_pull.docker",return_value="daemon"),patch("ryuk_cold_pull.daemon_roots",return_value={self.config}),self.assertRaises(ValueError):
-            f.cold()
+                f.cold_identity()
+        for root in (self.config,f.image.manifest,f.image.engine_id):
+            with patch("ryuk_cold_pull.daemon_roots",return_value={root}),self.assertRaises(ValueError):f.cold_identity()
+        with patch("ryuk_cold_pull.daemon_roots",return_value={ident(b"existing-index")}),patch(
+                "ryuk_cold_pull.docker",return_value=json.dumps(f.image.diff_ids)),self.assertRaises(ValueError):f.cold_identity()
+
+    def fixture(self):
+        f=PulledFixture.__new__(PulledFixture);f.daemon="daemon";f.prior=set();f.pulled_id=None
+        f.image=SimpleNamespace(config_id=self.config,manifest=ident(b"served-leaf"),engine_id=ident(b"unserved-build-index"),
+                                diff_ids=[ident(b"layer")])
+        f.src=SimpleNamespace(ref="127.0.0.1:56433/campuseats/ryuk-fixture@"+f.image.manifest)
+        return f
+
+    def test_signed_served_leaf_not_original_unserved_build_index_or_unrelated_ref(self):
+        f=self.fixture();info={"id":f.image.manifest,"layers":f.image.diff_ids,"tags":[],"refs":[f.src.ref]}
+        for val,want in [(self.config,True),(f.image.manifest,True),(f.image.engine_id,False),(ident(b"other"),False)]:
+            f.pulled_id=None
+            with patch.object(f,"same"),patch("ryuk_cold_pull.detail",return_value=dict(info,id=val)):
+                if want:self.assertEqual(f.confirmed_pull()["id"],val)
+                else:
+                    with self.assertRaises(ValueError):f.confirmed_pull()
+        for bad in (dict(info,refs=["another"]),dict(info,layers=[ident(b"wrong")])):
+            with patch.object(f,"same"),patch("ryuk_cold_pull.detail",return_value=bad),self.assertRaises(ValueError):f.confirmed_pull()
+
+    def test_no_daemon_trust_change_or_unrelated_tag_deletion(self):
+        f=self.fixture()
+        for cfg,ok in [(["127.0.0.0/8"],True),([],False),(["127.0.0.2/32"],False)]:
+            with patch.object(f,"same"),patch("ryuk_cold_pull.docker",return_value=json.dumps(cfg)),patch.object(f,"cold_identity") as cold:
+                if ok:f.cold();cold.assert_called_once()
+                else:
+                    with self.assertRaises(ValueError):f.cold()
+                    cold.assert_not_called()
+        with patch.object(f,"same"),patch.object(f,"ref_absent",return_value=False),patch.object(f,"confirmed_pull",
+                return_value={"id":self.config,"refs":[f.src.ref,"other"],"tags":[]}),patch("ryuk_cold_pull.docker") as d:
+            with self.assertRaises(ValueError):f.retire()
+            d.assert_not_called()
