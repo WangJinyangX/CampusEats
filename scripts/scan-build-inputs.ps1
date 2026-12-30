@@ -86,9 +86,9 @@ try {
     foreach($batch in @($fixtures.instances|Group-Object config)){
       $items=@($batch.Group);$ref=$items[0].requested;$config=$batch.Name
       if($config -cnotmatch '^sha256:[a-f0-9]{64}$' -or $items[0].platform -cne 'linux/amd64'){throw 'Unsupported test image platform/config.'}
-      $class=if($ref -like 'testcontainers/ryuk:*' -or $ref -ceq 'campuseats-fixture/toxiproxy:2.13.0-go1.27.5'){'lang-pkgs'}else{'os-pkgs'}
+      $class=if($ref -like 'testcontainers/ryuk:*' -or $ref -ceq 'campuseats-fixture/toxiproxy:2.13.0-go1.27.5-r2'){'lang-pkgs'}else{'os-pkgs'}
       $identity=@{config=$config;requested=$ref;platform=$items[0].platform;registryRefs=$items[0].registryRefs;uses=$items.Count}
-      if($ref -ceq 'campuseats-fixture/toxiproxy:2.13.0-go1.27.5'){
+      if($ref -ceq 'campuseats-fixture/toxiproxy:2.13.0-go1.27.5-r2'){
         $built=Get-Content -LiteralPath (Join-Path $root '.local/security/resolved/toxiproxy-build/built.json') -Raw|ConvertFrom-Json
         if($built.source -cne $Revision -or $config -cne $built.config -or $items[0].archiveSha256 -cne $built.dockerArchiveSha256){throw 'Fault-test helper build does not match the running fixture.'}
         $identity.dockerArchiveSha256=$built.dockerArchiveSha256

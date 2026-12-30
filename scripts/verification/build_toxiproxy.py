@@ -11,8 +11,9 @@ import zipfile
 import hashlib
 
 from stage_archive import export
+from toxiproxy_maintenance import inputs, checked_sources, build_profile, finished, original_test_events
 from toxiproxy_provenance import (
-    REF, SPEC, actual_packages, bind_cache, linked, module_cache, overlay_proof, resolution_overlay, sha, tool_modules, verified_downloads,
+    REF, SPEC, actual_packages, bind_cache, linked, module_cache, sha, tool_modules, verified_downloads,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -118,8 +119,11 @@ def main():
     src,root_meta=source_proof(spec,rec)
     root_meta["sourceTreeSha256"]=source_tree(Path(rec["Zip"]),src,spec["module"],spec["version"])
     write(reports/"source.json",root_meta)
-    mod=resolution_overlay(src,work);alt="-modfile="+str(mod)
-    downloads=verified_downloads(run([go,"mod","download",alt,"-json","all"],src),spec)
+    mod,lock=inputs(src,work);alt="-modfile="+str(mod)
+    raw=run([go,"mod","download",alt,"-json","all"],src)
+    downloads=verified_downloads(raw,spec)
+    checked_sources(downloads,lock,raw,ctx/"THIRD-PARTY-NOTICES")
+    profile=build_profile(spec,lock)
     run([go,"mod","verify",alt],src)
     compile_graph=actual_packages(run([go,"list",alt,"-mod=readonly","-deps","-json",*[x["package"] for x in spec["binary"].values()]],src),downloads,spec)
     vendors=tool_modules(gohome)
@@ -133,32 +137,24 @@ def main():
                 "compilerPackage":run(["dpkg-query","-S",str(cc)]).strip()}
     proc=subprocess.run([go,"test",alt,"-mod=readonly","-race","-timeout","1m","-json","-count=1","./..."],cwd=src,env=race_env,stdout=subprocess.PIPE,text=True,timeout=600)
     (work/"upstream-test-private.jsonl").write_text(proc.stdout,encoding="utf-8")
-    summary={}; tests=0; ran={}
-    for line in proc.stdout.splitlines():
-        event=json.loads(line); action=event.get("Action")
-        if action in ("pass","fail","skip"):
-            if event.get("Test"):
-                tests+=int(action=="pass")
-                if "/" not in event["Test"]:ran.setdefault(event["Package"],{})[event["Test"]]=action
-            else:summary[event["Package"]]=action
-    identity_ok={k:sorted(v) for k,v in ran.items()}==spec["upstreamTests"]
-    if proc.returncode or not tests or not summary or "fail" in summary.values() or not identity_ok:
-        write(reports/"upstream-tests.json",{"source":args.source,"expectedSetMatched":identity_ok,"passedCount":tests,"exit":proc.returncode})
-        raise ValueError("Upstream suite did not pass")
-    if not all(v=="pass" for group in ran.values() for v in group.values()):raise ValueError("Unexpected skipped top-level upstream test")
+    ran,tests,identity_ok=original_test_events(proc.stdout.splitlines(),spec["upstreamTests"])
+    if proc.returncode or not identity_ok:
+        write(reports/"upstream-tests.json",{"source":args.source,"expectedSetMatched":identity_ok,"observedCount":tests,"exit":proc.returncode})
+        raise ValueError("Upstream race suite did not pass every registered test and nested case")
     write(reports/"upstream-tests.json",{"source":args.source,"tests":ran,"raceCompiler":race_tools,"testsPassed":tests,"exit":proc.returncode})
     if root_meta["sourceTreeSha256"]!=source_tree(Path(rec["Zip"]),src,spec["module"],spec["version"]):raise ValueError("Source changed in upstream tests")
     meta={}; leaves={}
     for name,binary in spec["binary"].items():
-        opts="-s -w -X "+spec["module"]+".Version="+spec["version"][1:]
-        run([go,"install","-trimpath","-ldflags",opts,binary["package"]+"@"+spec["version"]])
-        exe=work/"bin"/binary["package"].rsplit("/",1)[1]
-        meta[name]=linked(run([go,"version","-m",str(exe)]),spec,name)
+        opts="-s -w -X "+spec["module"]+".Version="+lock["releaseIdentity"]
+        exe=work/("built-"+name)
+        run([go,"build",alt,"-mod=readonly","-trimpath","-buildvcs=false","-ldflags",opts,"-o",str(exe),binary["package"]],src)
+        meta[name]=linked(run([go,"version","-m",str(exe)]),profile,name,maintained=True)
         leaves[name]=sha(exe);shutil.copy2(exe,ctx/name)
         check=subprocess.run([str(exe),"-version" if name=="toxiproxy" else "--version"],env=env,cwd=work,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=10)
-        if check.returncode or spec["version"][1:] not in check.stdout:raise ValueError("Actual helper version did not match")
+        if check.returncode or lock["releaseIdentity"] not in check.stdout:raise ValueError("Actual helper version did not match")
     after=module_cache(cache);bind_cache(before,after,downloads,spec)
-    write(reports/"effective-sum.json",overlay_proof(src,mod,after))
+    write(reports/"effective-sum.json",finished(src,mod,lock))
+    if root_meta["sourceTreeSha256"]!=source_tree(Path(rec["Zip"]),src,spec["module"],spec["version"]):raise ValueError("Upstream source changed during compilation")
     raw_cache=lambda data:[{"module":list(k),"files":v} for k,v in sorted(data.items())]
     write(reports/"build-inputs.json",{"source":args.source,"distribution":spec["tool"],"toolVendors":sorted(vendors),
            "normalCompilePackages":compile_graph,"raceTestPackages":race_graph,
@@ -168,6 +164,7 @@ def main():
     write(reports/"build-inputs.cdx.json",{"bomFormat":"CycloneDX","specVersion":"1.6","version":1,
            "metadata":{"component":{"type":"application","name":"B2-test-proxy-build","version":args.source}},
            "components":[{"type":"library","name":k,"version":v,"purl":"pkg:golang/"+k+"@"+v} for k,v in sorted(coords)]})
+    leaves["licenses/THIRD-PARTY-NOTICES"]=sha(ctx/"THIRD-PARTY-NOTICES")
     leaves["licenses/toxiproxy-LICENSE"]=spec["licenseSha256"];shutil.copyfile(src/"LICENSE",ctx/"LICENSE")
     subprocess.run(["docker","build","--pull=false","--network=none","--platform=linux/amd64","--file",str(RECIPE),"--tag",REF,"--iidfile",str(work/"iid"),str(ctx)],check=True,timeout=180)
     config=(work/"iid").read_text().strip()

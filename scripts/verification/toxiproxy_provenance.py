@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 
 SPEC = Path(__file__).resolve().parents[1] / "test-fixtures/toxiproxy-source.json"
-REF = "campuseats-fixture/toxiproxy:2.13.0-go1.27.5"
+REF = "campuseats-fixture/toxiproxy:2.13.0-go1.27.5-r2"
 CHECK_SUM = re.compile(r"h1:[A-Za-z0-9+/]{43}=")
 
 
@@ -36,7 +36,7 @@ def public_mod(name, version):
     return name, version
 
 
-def linked(body, spec, name):
+def linked(body, spec, name, *, maintained=False):
     rows = [line.strip().split("\t") for line in body.splitlines()]
     binary = spec["binary"][name]
     if not rows or not rows[0][0].endswith(": " + spec["tool"]["version"]):
@@ -44,8 +44,9 @@ def linked(body, spec, name):
     rows = rows[1:]
     if [r for r in rows if r[0] == "path"] != [["path", binary["package"]]]:
         raise ValueError("Unrelated executable")
-    if [r for r in rows if r[0] == "mod"] != [["mod", spec["module"], spec["version"], spec["sourceSum"]]]:
-        raise ValueError("Executable was not installed from the pinned versioned upstream module")
+    main=["mod",spec["module"],"(devel)"] if maintained else ["mod",spec["module"],spec["version"],spec["sourceSum"]]
+    if [r for r in rows if r[0] == "mod"] != [main]:
+        raise ValueError("Executable root does not match the actual build mode")
     deps = {}
     for r in rows:
         if r[0] == "dep":
@@ -60,7 +61,7 @@ def linked(body, spec, name):
     settings = {r[1].partition("=")[0]:r[1].partition("=")[2] for r in rows if r[0] == "build" and len(r)==2}
     if not all(settings.get(k)==v for k,v in {"CGO_ENABLED":"0","GOOS":"linux","GOARCH":"amd64","GOAMD64":"v1","-compiler":"gc","-buildmode":"exe"}.items()):
         raise ValueError("Wrong executable target")
-    return {"package":binary["package"],"compiler":spec["tool"]["version"],"sourceSum":spec["sourceSum"],"linked":deps,"build":settings}
+    return {"package":binary["package"],"compiler":spec["tool"]["version"],"upstreamSourceSum":spec["sourceSum"],"actualMain":main[1:],"linked":deps,"build":settings}
 
 
 def verified_downloads(stream, main):

@@ -39,7 +39,7 @@ const suite = "cluster-coordination";
 const owner = process.env.CAMPUSEATS_FIXTURE_OWNER || randomUUID();
 const owned = [];
 let ownedNetwork;
-const proxyRef="campuseats-fixture/toxiproxy:2.13.0-go1.27.5";
+const proxyRef="campuseats-fixture/toxiproxy:2.13.0-go1.27.5-r2";
 let ending = false;
 let stopping;
 const labels = { "campuseats.test-suite": suite, "campuseats.fixture-owner": owner };

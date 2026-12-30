@@ -8,6 +8,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"verification"))
 import toxiproxy_provenance as t
 from build_toxiproxy import source_proof, source_tree, verified_tool
 from audit_maven_advisories import public_coords
+import toxiproxy_maintenance as maintenance
 
 
 class Proxy(unittest.TestCase):
@@ -29,6 +30,46 @@ class Proxy(unittest.TestCase):
                         valid.replace(record["package"],"main"),valid.replace(self.spec["sourceSum"],"(devel)"),
                         valid.replace("github.com/prometheus/common","github.com/other/project"),valid+"\n\t=>\tother@v1"):
                 with self.subTest(n=n),self.assertRaises(ValueError):t.linked(bad,self.spec,n)
+
+    def test_maintained_binary_records_explicit_local_root_and_selected_linked_versions(self):
+        lock=json.loads(maintenance.PROFILE.read_bytes())
+        profile=maintenance.build_profile(self.spec,lock)
+        for name in self.spec["binary"]:
+            official=self.sample(name)
+            maintained=official.replace("\tmod\t"+"\t".join([self.spec["module"],self.spec["version"],self.spec["sourceSum"]]),
+                                        "\tmod\t"+self.spec["module"]+"\t(devel)")
+            for module,old in self.spec["binary"][name]["linked"].items():
+                new=profile["binary"][name]["linked"][module]
+                maintained=maintained.replace("\tdep\t"+"\t".join([module,*old]),"\tdep\t"+"\t".join([module,*new]))
+            self.assertEqual(t.linked(maintained,profile,name,maintained=True)["actualMain"],[self.spec["module"],"(devel)"])
+            with self.assertRaises(ValueError):t.linked(official,profile,name,maintained=True)
+            with self.assertRaises(ValueError):t.linked(maintained,self.spec,name)
+            with self.assertRaises(ValueError):t.linked(maintained.replace("v0.50.0","v0.48.0"),profile,name,maintained=True)
+
+    def test_maintained_source_graph_cannot_lose_a_zip_or_a_legal_notice(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as name:
+            d=Path(name);z=d/"input.zip";k=("github.com/test/fixture","v1.0.0")
+            data=b"original legal notice"; modsha="1"*64; h1=self.spec["goModSum"]
+            with zipfile.ZipFile(z,"w") as archive: archive.writestr(k[0]+"@"+k[1]+"/LICENSE",data)
+            lock={"selected":[{"module":k[0],"version":k[1],"zipBytes":z.stat().st_size,"zipSha256":t.sha(z),"sum":h1,
+                    "modSha256":modsha,"modSum":h1,"licenseFiles":{"LICENSE":hashlib.sha256(data).hexdigest()}}]}
+            actual={k:{"archiveSha256":t.sha(z),"Sum":h1,"goModSha256":modsha,"GoModSum":h1}}
+            raw=json.dumps({"Path":k[0],"Version":k[1],"Zip":str(z)})
+            out=d/"notices";maintenance.checked_sources(actual,lock,raw,out);self.assertIn(data,out.read_bytes())
+            with self.assertRaises(ValueError):maintenance.checked_sources({},lock,raw,d/"missing")
+            lock["selected"][0]["licenseFiles"]["LICENSE"]="0"*64
+            with self.assertRaises(ValueError):maintenance.checked_sources(actual,lock,raw,d/"altered")
+
+    def test_dynamic_upstream_results_cannot_skip_disappear_or_reuse_a_name(self):
+        cases=["Root"]+["Root/case-"+str(i) for i in range(175)]
+        events=[{"Action":a,"Package":"pkg","Test":n} for n in cases for a in ("run","pass")]
+        final={"Action":"pass","Package":"pkg"}
+        def result(xs):return maintenance.original_test_events((json.dumps(x) for x in xs),{"pkg":["Root"]})[-1]
+        self.assertTrue(result(events+[final]))
+        self.assertFalse(result(events[:-2]+[final]))
+        self.assertFalse(result(events[:-1]+[{**events[-1],"Action":"skip"},final]))
+        with self.assertRaises(ValueError):result(events+[events[-1],final])
 
     def test_sources_refuse_changed_materials_and_tools(self):
         with tempfile.TemporaryDirectory() as d:

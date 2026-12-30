@@ -65,7 +65,9 @@ CI 的镜像报告覆盖 Server、Web、MySQL、Redis 最终镜像中识别出�
 
 Maven/JUnit 仍从原入口运行测试。25 个需要容器的业务类对应原有 245 个用例，基于 Node 24.24.0 和 `scripts/test-fixtures/package-lock.json` 创建各自独立的合成服务；Java 端的测试断言、数据库和业务身份不因启动工具替换而删减。本地运行前，先选择已核验的 Node 24.24.0，在 PowerShell 执行 `$env:CAMPUSEATS_FIXTURE_NODE = node -p process.execPath`，或在 Bash 执行 `export CAMPUSEATS_FIXTURE_NODE="$(node -p process.execPath)"`。该变量须为真实可执行文件的绝对路径，启动与退役使用同一文件。夹具依赖与原生安装钩子见[隔离测试安装说明](../scripts/node-verified-install/README.md)；需要复现正式 Linux 安装流程时，使用同版本 [Verify CampusEats](../.github/workflows/verify.yml) 中的测试适配器安装步骤。
 
-Redis 故障用例还需要一个隔离的 Toxiproxy。它从 Shopify 的 `v2.13.0` 原码用 Go 1.27.5 构建，名称为 `campuseats-fixture/toxiproxy:2.13.0-go1.27.5`，不是 Shopify 发布的镜像，不推送到公共仓库，也不属于日常环境。在干净的 Linux/amd64 测试机上，按 [Verify 工作流](../.github/workflows/verify.yml) 的 “Build the disposable fault proxy” 步骤准备。它校验[准确的官源材料](../scripts/test-fixtures/toxiproxy-source.json)，运行上游竞态测试，核两个真实二进制和本机导出的镜像，最后把构建记录中的镜像 ID 写入 `CAMPUSEATS_FIXTURE_PROXY_CONFIG`。没有匹配的 ID 时，Redis 故障用例会明确失败，而不是拉取旧镜像。原始依赖告警、维护版实际扫描及业务验收分开记录；构建成功不能代替这些检查。
+Redis 故障用例还需要一个隔离的 Toxiproxy。它从 Shopify 的 `v2.13.0` 原码用 Go 1.27.5 构建，名称为 `campuseats-fixture/toxiproxy:2.13.0-go1.27.5-r2`，不是 Shopify 发布的镜像，不推送到公共仓库，也不属于日常环境。在干净的 Linux/amd64 测试机上，按 [Verify 工作流](../.github/workflows/verify.yml) 的 “Build the disposable fault proxy” 步骤准备。它校验[准确的官源材料](../scripts/test-fixtures/toxiproxy-source.json)，运行上游竞态测试，核两个真实二进制和本机导出的镜像，最后把构建记录中的镜像 ID 写入 `CAMPUSEATS_FIXTURE_PROXY_CONFIG`。没有匹配的 ID 时，Redis 故障用例会明确失败，而不是拉取旧镜像。原始依赖告警、维护版实际扫描及业务验收分开记录；构建成功不能代替这些检查。
+
+该测试镜像用本仓[维护版本清单](../scripts/test-fixtures/toxiproxy-maintained.mod)构建，不是官方的版本化 Go 二进制。服务端和 CLI、上游竞态测试使用同一清单；镜像内另有依赖的许可证和声明。原始模块归档、宽解析的模块、实际链接的模块分别核对。
 
 - 普通 Spring 类沿用各自原数据库、合成账号、MySQL 限额与 Redis 端口。集群协调类保留原八个业务断言；额外演练启动中取消、服务健康检查失败后正确退役，不连接日常环境。
 - Flyway 历史迁移测试独占 MySQL 8.4，使用原合成 root 身份和 768 MiB 上限；退款回调及图片存储各使用一个普通账号 MySQL，不新增内存限额、不创建 Redis。
