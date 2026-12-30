@@ -25,10 +25,21 @@ WHEN=re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9
 VENDORS=("go/src/cmd/vendor/","go/src/vendor/")
 REPO="WangJinyangX/CampusEats"
 ROOTS={"toxiproxy":"B2-test-proxy-build","ryuk":"B2-Ryuk-upstream-test-inputs"}
+SCOPE_PHASES={"helper-inputs","source-binding","policy","official-archive","official-tool-files",
+              "official-vendor-manifests","official-vendor-paths","physical-cache","actual-graph-and-links",
+              "authenticated-downloads","actual-helper-executables","original-public-audit-replay","exact-disposition",
+              "private-receipt","complete"}
 
 
 def need(ok):
     if not ok:raise ValueError("exact-current-go-scope-unavailable")
+
+
+def unavailable(progress):
+    # Only a fixed phase is observable; exception text and private material never are.
+    phase=progress.get("goScopePhase")
+    return {"goScopeAvailable":False,"goOriginalRawRetained":True,
+            "goScopePhase":phase if isinstance(phase,str) and phase in SCOPE_PHASES else "unavailable"}
 
 
 def raw_sha(data):
@@ -118,13 +129,16 @@ def complete_raw(kind,bom_path,directory,identity,actual_coords,raw_exit):
     return found,raw_sha(report_raw)
 
 
-def actual_vendor_scope(policy,archive,gohome):
+def actual_vendor_scope(policy,archive,gohome,progress):
+    progress["goScopePhase"]="official-archive"
     spec=policy["officialGoDistribution"]
     need(spec["version"]=="1.27.5" and bounded(archive,spec["bytes"],spec["bytes"],only_hash=True)==spec["sha256"]
          and (gohome/"VERSION").read_text().splitlines()[0]=="go1.27.5")
+    progress["goScopePhase"]="official-tool-files"
     for rel,item in policy["toolFiles"].items():
         need(rel.startswith("go/"));path=gohome/rel[3:]
         need(bounded(path,item["bytes"],item["bytes"],only_hash=True)==item["sha256"])
+    progress["goScopePhase"]="official-vendor-manifests"
     manifests={};vendors=set()
     for prefix in VENDORS:
         d=gohome/prefix[3:];manifest=bounded(d/"modules.txt",4*1024**2)
@@ -133,6 +147,7 @@ def actual_vendor_scope(policy,archive,gohome):
         actual={line.split()[1]:line.split()[2] for line in lines if line.startswith("# ")}
         need(actual==policy["vendorModules"][prefix]);vendors.update((k,v) for k,v in actual.items())
     need(vendors==tool_modules(gohome))
+    progress["goScopePhase"]="official-vendor-paths"
     for row in policy["vendorRecords"]:
         need(set(row["externalPaths"])==set(row["physicalVendorPaths"]))
         for public,roots in row["physicalVendorPaths"].items():
@@ -228,38 +243,62 @@ def decisions(policy,kind,found,vendor,downloads,before,after,owners,normal,race
     return known
 
 
-def evaluate(kind,source,work,archive,gohome,bom,directory,raw_exit,downloads,before,after,normal,race,linked,root_coord,root_archive,root_sum,root_lock_sha=None):
+def evaluate(kind,source,work,archive,gohome,bom,directory,raw_exit,downloads,before,after,normal,race,linked,root_coord,root_archive,root_sum,root_lock_sha=None,*,progress):
+    progress["goScopePhase"]="source-binding"
     identity=hosted_source(kind,source)
-    policy=policy_document();vendors=actual_vendor_scope(policy,archive,gohome)
+    progress["goScopePhase"]="policy"
+    policy=policy_document();vendors=actual_vendor_scope(policy,archive,gohome,progress)
+    progress["goScopePhase"]="physical-cache"
     need(work.resolve(strict=True)==work and gohome==work/"go")
     live=module_cache(work/"gopath/pkg/mod/cache/download");need(live==after)
     bind_cache(before,after,downloads,{"module":root_coord[0],"version":root_coord[1],
        "sourceArchiveSha256":root_archive,"sourceSum":root_sum})
+    progress["goScopePhase"]="actual-graph-and-links"
     owners=live_roles(normal,race,downloads,root_coord,linked)
     actual=set(after)|set(downloads)|vendors|{root_coord,("stdlib","1.27.5")}
+    progress["goScopePhase"]="original-public-audit-replay"
     found,raw_hash=complete_raw(kind,bom,directory,identity,actual,raw_exit)
+    progress["goScopePhase"]="exact-disposition"
     norm=next(x for x in policy["vendorRecords"] if x["id"]=="GO-2026-5970")
     n,v=norm["coordinate"];freshness=current_go_release(policy,work) if found.get((n,v,norm["id"]))==norm["providerModified"] else None
     resolved=decisions(policy,kind,found,vendors,downloads,before,after,owners,normal,race,linked,root_lock_sha,freshness)
     need(set(resolved)<=set(found))
     risk=sum(x["decision"]=="accepted-unremediated-internal-go-tool-risk" for x in resolved.values())
-    public={"goScopeAvailable":True,"goOriginalRawPairs":len(found),"goRawExit":raw_exit,
+    public={"goScopeAvailable":True,"goScopePhase":"complete","goOriginalRawPairs":len(found),"goRawExit":raw_exit,
             "goReviewedNotApplicable":len(resolved)-risk,"goAcceptedRisk":risk,"goUnresolved":len(found)-len(resolved),"goOriginalRawRetained":True}
+    progress["goScopePhase"]="private-receipt"
     save_private(work/"go-advisory-disposition-private.json",{"identity":identity,"policySHA256":POLICY_SHA,
         "originalRawReportSHA256":raw_hash,"sameOfficialGoReleaseFreshnessSHA256":freshness,"originalRawExit":raw_exit,
         "findings":[{"coordinate":list(k[:2]),"id":k[2],"providerModified":v,**resolved.get(k,{"decision":"unresolved"})}
                     for k,v in sorted(found.items())],"counts":public})
+    progress["goScopePhase"]="complete"
     return public
 
 
+def original_work_marker(raw,stderr):
+    # Go1.27.5 testflag.go sets BuildJSON for -json by default; action.go
+    # sends WORK through the default printer, and load/printer.go emits a
+    # global build-output event on stdout (not the test's stderr).
+    markers=[]
+    for line in bounded(raw,2*1024**2).splitlines():
+        event=strict(line)
+        need(type(event) is dict)
+        output=event.get("Output")
+        if event.get("Action")=="build-output" and isinstance(output,str) and output.startswith("WORK="):
+            need(set(event)=={"ImportPath","Action","Output"} and event["ImportPath"]==""
+                 and output.endswith("\n") and output.count("\n")==1 and "\r" not in output)
+            markers.append(output[5:-1])
+    # No text fallback: this exact original invocation has JSON build output.
+    # Refuse ambiguous input rather than selecting a path from arbitrary test text.
+    status=bounded(stderr,4*1024**2).decode("utf8")
+    need(len(markers)==1 and not any(line.startswith("WORK=") for line in status.splitlines()))
+    return markers[0]
 
-def retained_test_links(test_dir,stderr,go,env,source,root_coord,downloads):
+
+def retained_test_links(test_dir,raw,stderr,go,env,source,root_coord,downloads):
     # The original go test invocation with -work retains its own actual executable.
     # No new compilation/test or arbitrary runner paths are used here.
-    status=bounded(stderr,4*1024**2).decode("utf8")
-    paths=[line.removeprefix("WORK=") for line in status.splitlines() if line.startswith("WORK=")]
-    need(len(paths)==1)
-    work=Path(paths[0]);need(work.is_absolute() and work.resolve(strict=True)==work and work.parent==test_dir)
+    work=Path(original_work_marker(raw,stderr));need(work.is_absolute() and work.resolve(strict=True)==work and work.parent==test_dir)
     need(re.fullmatch(r"go-build[0-9]+",work.name) and work.is_dir())
     name=root_coord[0].rsplit("/",1)[-1]+".test"
     files=[f for f in work.glob("b*/"+name) if f.is_file()]
@@ -307,15 +346,19 @@ def cache_dict(rows,coord_key):
     return result
 
 
-def toxiproxy_main(raw_exit):
+def toxiproxy_main(raw_exit,progress):
+    progress["goScopePhase"]="helper-inputs"
     work=Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)/"b2-fault-proxy"
     archive=work.parent/"campuseats-go1.27.5.linux-amd64.tar.gz"
     out=ROOT/".local/security/resolved/toxiproxy-build";need(out.resolve(strict=True)==out)
     spec=read_json(ROOT/"scripts/test-fixtures/toxiproxy-source.json");profile=read_json(ROOT/"scripts/test-fixtures/toxiproxy-maintenance.json")
     declared={(x["module"],x["version"]):x for x in profile["selected"]}
     roles=read_json(out/"build-inputs.json");built=read_json(out/"built.json");tests=read_json(out/"upstream-tests.json");source=roles["source"]
+    progress["goScopePhase"]="source-binding"
     hosted_source("toxiproxy",source)
+    progress["goScopePhase"]="helper-inputs"
     need(built["source"]==source==tests["source"] and tests["exit"]==0 and tests["testsPassed"]>=176 and roles["distribution"]==spec["tool"]==built["compiler"])
+    progress["goScopePhase"]="authenticated-downloads"
     downloads={}
     for r in roles["downloads"]:
         coord=tuple(r["module"]);need(coord not in downloads);downloads[coord]={k:v for k,v in r.items() if k!="module"}
@@ -324,21 +367,23 @@ def toxiproxy_main(raw_exit):
         need(downloads[coord]=={"Sum":r["sum"],"GoModSum":r["modSum"],"archiveSha256":r["zipSha256"],"goModSha256":r["modSha256"]})
     root=(spec["module"],spec["version"]);after=cache_dict(roles["cacheAfterTestsAndInstalls"],"module")
     need(after[root]["zip"]["sha256"]==spec["sourceArchiveSha256"] and after[root]["ziphash"]["sum"]==spec["sourceSum"])
+    progress["goScopePhase"]="actual-helper-executables"
     link={}
     need(set(built["buildInfo"])==set(spec["binary"]))
     for name,b in built["buildInfo"].items():
         need(b["actualMain"]==[root[0],"(devel)"] and b["compiler"]=="go1.27.5" and b["package"]==spec["binary"][name]["package"])
         for n,x in b["linked"].items():need(link.setdefault(n,x)==x)
     return evaluate("toxiproxy",source,work,archive,work/"go",out/"build-inputs.cdx.json",out/"public-module-advisories",raw_exit,downloads,
-        cache_dict(roles["cacheBeforeTestsAndInstalls"],"module"),after,roles["normalCompilePackages"],roles["raceTestPackages"],link,root,spec["sourceArchiveSha256"],spec["sourceSum"])
+        cache_dict(roles["cacheBeforeTestsAndInstalls"],"module"),after,roles["normalCompilePackages"],roles["raceTestPackages"],link,root,spec["sourceArchiveSha256"],spec["sourceSum"],progress=progress)
 
 
 def main():
     cli=argparse.ArgumentParser();cli.add_argument("--raw-exit",type=int,required=True);args=cli.parse_args()
+    progress={"goScopePhase":"helper-inputs"}
     try:
-        result=toxiproxy_main(args.raw_exit);print(json.dumps(result,sort_keys=True));return 1 if result["goUnresolved"] else 0
+        result=toxiproxy_main(args.raw_exit,progress);print(json.dumps(result,sort_keys=True));return 1 if result["goUnresolved"] else 0
     except (OSError,ValueError,KeyError,TypeError,RuntimeError,subprocess.SubprocessError):
-        print('{"goScopeAvailable":false,"goOriginalRawRetained":true}');return 1
+        print(json.dumps(unavailable(progress),sort_keys=True));return 1
 
 
 if __name__=="__main__":raise SystemExit(main())

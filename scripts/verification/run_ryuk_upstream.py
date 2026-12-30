@@ -10,7 +10,7 @@ import sys
 from uuid import uuid4
 
 from build_toxiproxy import verified_tool
-from go_test_helper_scope import evaluate, retained_test_links
+from go_test_helper_scope import evaluate, retained_test_links, unavailable
 from prepare_ryuk import BUNDLE, digest, exact_tree, prepare, tree_files
 from ryuk_cold_pull import PulledFixture
 from ryuk_upstream_contract import TARGET, checked_runner, immutable_test_asset, locked_graph, results
@@ -208,7 +208,7 @@ def run_with_fixture(args,status,root,tmp,git,daemon,fixture):
         status.update(summary)
         if not summary["allOriginalTests"]:raise ValueError("Original upstream test gate failed")
         try:
-            linked,link_proof=retained_test_links(test_dir,err,go,test_env,src,(TARGET,upstream_spec["version"]),downloads)
+            linked,link_proof=retained_test_links(test_dir,raw,err,go,test_env,src,(TARGET,upstream_spec["version"]),downloads)
             jsonfile(work/"original-test-link-proof-private.json",link_proof)
             status["originalTestLinkProofAvailable"]=True
         except (KeyError,ValueError,TypeError,OSError,RuntimeError,subprocess.SubprocessError):
@@ -243,12 +243,13 @@ def run_with_fixture(args,status,root,tmp,git,daemon,fixture):
     status.update(advisoryCoordinates=len(coords),rawAdvisoryPairs=report["advisoryPackagePairs"],advisoryExit=audit.returncode)
     if audit.returncode or report["advisoryPackagePairs"]:
         if audit.returncode!=1 or not report["advisoryPackagePairs"]:raise ValueError("Original Go audit did not complete")
+        progress={"goScopePhase":"source-binding"}
         try:
             disposition=evaluate("ryuk",git,work,args.tool.resolve(strict=True),tool,bom,out,audit.returncode,
                 downloads,before,after,normal,race,linked,(TARGET,upstream_spec["version"]),
-                upstream_spec["sourceSha256"],upstream_spec["sourceSum"],sha(BUNDLE/"source-lock.json"))
+                upstream_spec["sourceSha256"],upstream_spec["sourceSum"],sha(BUNDLE/"source-lock.json"),progress=progress)
         except (KeyError,ValueError,TypeError,OSError,RuntimeError,subprocess.SubprocessError):
-            status["goScopeAvailable"]=False
+            status.update(unavailable(progress))
             raise ValueError("Unresolved Go input advisories") from None
         status.update(disposition)
         if disposition["goUnresolved"]:raise ValueError("Unresolved Go input advisories")

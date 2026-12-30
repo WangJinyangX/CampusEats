@@ -84,26 +84,46 @@ class Scope(unittest.TestCase):
             write(directory/"response-1.json",response);write(directory/"result.json",{**report,"advisoryPackagePairs":0})
             with self.assertRaises(ValueError):evaluate()
 
+    def test_original_work_marker_exact_go_json_and_private_failure_phase(self):
+        with TemporaryDirectory() as tmp:
+            r=Path(tmp).resolve();events=r/"stdout.jsonl";err=r/"stderr"
+            expected=str(r/"go-build123")
+            marker={"ImportPath":"","Action":"build-output","Output":"WORK="+expected+"\n"}
+            ordinary={"Package":"github.com/testcontainers/moby-ryuk","Action":"output","Output":"WORK=unrelated original test text\n"}
+            def write(rows):events.write_bytes(("".join(json.dumps(row)+"\n" for row in rows)).encode())
+            write([marker,ordinary]);err.write_bytes(b"")
+            self.assertEqual(scope.original_work_marker(events,err),expected)
+            for rows in ([ordinary],[marker,marker],[{**marker,"ImportPath":"unexpected"}],
+                         [{**marker,"Output":marker["Output"]+"other\n"}],[{**marker,"extra":True}]):
+                write(rows)
+                with self.subTest(rows=len(rows)),self.assertRaises(ValueError):scope.original_work_marker(events,err)
+            write([marker]);err.write_text("WORK="+expected+"\n")
+            with self.assertRaises(ValueError):scope.original_work_marker(events,err)
+            self.assertEqual(scope.unavailable({"goScopePhase":"official-tool-files","secret":"not returned"}),
+                             {"goScopeAvailable":False,"goOriginalRawRetained":True,"goScopePhase":"official-tool-files"})
+            self.assertEqual(scope.unavailable({"goScopePhase":"private-arbitrary-value"})["goScopePhase"],"unavailable")
+
     def test_actual_test_binary_parser_cannot_infer_a_missing_link(self):
         with TemporaryDirectory() as tmp:
             r=Path(tmp).resolve();work=r/"go-build123";exe=work/"b001/moby-ryuk.test";exe.parent.mkdir(parents=True)
-            exe.write_bytes(b"\x7fELFsynthetic");err=r/"stderr";err.write_text("WORK="+str(work)+"\n")
+            exe.write_bytes(b"\x7fELFsynthetic");err=r/"stderr";err.write_bytes(b"")
+            events=r/"stdout.jsonl";events.write_bytes((json.dumps({"ImportPath":"","Action":"build-output","Output":"WORK="+str(work)+"\n"})+"\n").encode())
             target=("github.com/testcontainers/moby-ryuk","v0.1.2");dep=("github.com/example/test","v1.2.3")
             h="h1:"+"a"*43+"=";dl={dep:{"Sum":h}}
             raw=(str(exe)+": go1.27.5\n\tpath\t"+target[0]+".test\n\tmod\t"+target[0]+"\t(devel)\n\tdep\t"+dep[0]+"\t"+dep[1]+"\t"+h+"\n\tbuild\tCGO_ENABLED=1\n\tbuild\tGOOS=linux\n\tbuild\tGOARCH=amd64\n\tbuild\t-race=true\n").encode()
             with patch.object(scope.subprocess,"run",return_value=subprocess.CompletedProcess([],0,raw,b"")):
-                links,proof=scope.retained_test_links(r,err,"fixture-go",{},r,target,dl)
+                links,proof=scope.retained_test_links(r,events,err,"fixture-go",{},r,target,dl)
                 self.assertEqual(links,{dep[0]:[dep[1],h]});self.assertEqual(proof["linkedModuleCount"],1);self.assertEqual(proof["actualOriginalTestELFSHA256"],hashlib.sha256(exe.read_bytes()).hexdigest())
             with patch.object(scope.subprocess,"run",return_value=subprocess.CompletedProcess([],0,raw.replace(b"-race=true",b"-race=false"),b"")):
-                with self.assertRaises(ValueError):scope.retained_test_links(r,err,"fixture-go",{},r,target,dl)
+                with self.assertRaises(ValueError):scope.retained_test_links(r,events,err,"fixture-go",{},r,target,dl)
             for extra in (b"\tunknown\tvalue\n",b"\tbuild\tunknown=value\n",b"\tbuild\t-race=true\n"):
                 with self.subTest(extra=extra),patch.object(scope.subprocess,"run",return_value=subprocess.CompletedProcess([],0,raw+extra,b"")):
-                    with self.assertRaises(ValueError):scope.retained_test_links(r,err,"fixture-go",{},r,target,dl)
+                    with self.assertRaises(ValueError):scope.retained_test_links(r,events,err,"fixture-go",{},r,target,dl)
             def changed(*args,**kwargs):
                 exe.write_bytes(b"\x7fELFsynthetiC")
                 return subprocess.CompletedProcess([],0,raw,b"")
             with patch.object(scope.subprocess,"run",side_effect=changed):
-                with self.assertRaises(ValueError):scope.retained_test_links(r,err,"fixture-go",{},r,target,dl)
+                with self.assertRaises(ValueError):scope.retained_test_links(r,events,err,"fixture-go",{},r,target,dl)
 
 
 if __name__=="__main__":unittest.main()
