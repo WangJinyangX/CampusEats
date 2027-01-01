@@ -86,7 +86,9 @@ try {
   }
   if ($LASTEXITCODE -ne 0) { throw 'Source image build failed; running containers were preserved.' }
   # Dependencies must be reachable even when the whole previous stack was stopped.
-  & docker @composeArgs up -d --wait --wait-timeout 180 mysql redis
+  $candidateUp = @()
+  if ($CaptureCandidateInputs) { $candidateUp = @("--no-build", "--pull", "never") }
+  & docker @composeArgs up @candidateUp -d --wait --wait-timeout 180 mysql redis
   if ($LASTEXITCODE -ne 0) { throw 'Cannot start database dependencies; application was not upgraded.' }
   $tableCount = 'SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name<>''flyway_schema_history'';' | & docker @composeArgs exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u campus sky_take_out -N'
   if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect existing database; deployment stopped.' }
@@ -147,7 +149,7 @@ try {
   $releaseRecord.outcome = 'starting'
   Write-OperationsJson -Path $releaseRecordPath -Value $releaseRecord
   try {
-    & docker @composeArgs up -d --wait --wait-timeout 300
+    & docker @composeArgs up @candidateUp -d --wait --wait-timeout 300
     if ($LASTEXITCODE -ne 0) { throw 'Candidate deployment did not become healthy.' }
     $releaseRecord.outcome = 'healthy'
     $releaseRecord.completedAt = [DateTimeOffset]::UtcNow.ToString('o')

@@ -119,6 +119,8 @@ function Invoke-InputScan([string]$Name, [string]$Kind, [array]$Source, [hashtab
           switch -CaseSensitive ($Identity.requested) {
             'mysql:8.4' {$role='mysql-fixture'}
             'redis:7.4-alpine' {$role='redis-fixture'}
+            'campuseats-mysql:v1' {$role='mysql-fixture'}
+            'campuseats-redis:v1' {$role='redis-fixture'}
             'testcontainers/ryuk:0.14.0' {$role='ryuk-fixture'}
             'campuseats-fixture/toxiproxy:2.13.0-go1.27.5-r2' {$role='toxiproxy-fixture'}
           }
@@ -140,11 +142,11 @@ function Invoke-InputScan([string]$Name, [string]$Kind, [array]$Source, [hashtab
         $diagnostic=[ordered]@{schema='campuseats-helper-scan-safe-diagnostic-v1';role=$role;scanName=$Name;status=$entry.status;
           requiredClass=$ExpectedClass;stage=$diagnosticStage;reasonCode=$reasonCode;rawVulnerabilityRecords=$rawVulnerabilityCount;
           originalGateExit=$gate;originalGateUnchanged=(-not $limitedRyuk);originalAvailableFindingEvaluationUnchanged=$true;
-          stockPublicIdentity=$Identity.publicStockFixtureProof;linkedCoverageLimitation=$entry.linkedCoverageLimitation;
+          stockPublicIdentity=$Identity.publicStockFixtureProof;maintainedDBPublicIdentity=$Identity.maintainedDBFixtureProof;linkedCoverageLimitation=$entry.linkedCoverageLimitation;
           linkedCoverageComplete=$entry.linkedCoverageComplete;notUniversalRawZero=$limitedRyuk}
         Write-Host ($diagnostic | ConvertTo-Json -Compress -Depth 5)
         if ($role -cin @('mysql-fixture','redis-fixture')) {
-          $publicFindings=Get-StockOSPublicFindings $Identity.publicStockFixtureProof $data
+          $publicFindings=if($Identity.maintainedDBFixtureProof){Get-MaintainedDBOSPublicFindings $Identity.maintainedDBFixtureProof $data}else{Get-StockOSPublicFindings $Identity.publicStockFixtureProof $data}
           if ($null -ne $publicFindings) {Write-Host ($publicFindings | ConvertTo-Json -Compress -Depth 5)}
         }
       } catch {
@@ -166,6 +168,18 @@ try {
       $class=if($ref -like 'testcontainers/ryuk:*' -or $ref -ceq 'campuseats-fixture/toxiproxy:2.13.0-go1.27.5-r2'){'lang-pkgs'}else{'os-pkgs'}
       $identity=@{config=$config;requested=$ref;platform=$items[0].platform;registryRefs=$items[0].registryRefs;uses=$items.Count}
       $identity.publicStockFixtureProof=Get-PublicStockFixtureProof $items $config
+      if($ref -cin @('campuseats-mysql:v1','campuseats-redis:v1')){
+        $dbReceipt=Join-Path $root '.local/security/resolved/maintained-db-fixture-build/built.json'
+        $dbHash=(Get-FileHash -LiteralPath $dbReceipt -Algorithm SHA256).Hash.ToLowerInvariant()
+        $dbBuilt=Get-Content -LiteralPath $dbReceipt -Raw|ConvertFrom-Json
+        $service=if($ref -ceq 'campuseats-mysql:v1'){'mysql'}else{'redis'}
+        $matches=@($dbBuilt.images|Where-Object {$_.service -ceq $service});$row=$matches[0]
+        if($dbHash -cne $env:CAMPUSEATS_FIXTURE_DB_RECEIPT_SHA256 -or $dbBuilt.format -cne 'campuseats-maintained-db-fixture-pair-v1' -or $dbBuilt.source -cne $Revision -or $dbBuilt.run -cne $env:GITHUB_RUN_ID -or $dbBuilt.attempt -cne $env:GITHUB_RUN_ATTEMPT -or $matches.Count -ne 1 -or $row.finalConfig -cne $config){throw 'Maintained DB fixture receipt does not match the live test identity.'}
+        foreach($item in $items){if($item.requested -cne $ref -or $item.config -cne $config -or $item.buildReceiptSha256 -cne $dbHash -or $item.stageArchiveSha256 -cne $row.archiveSha256 -or $item.recipeSha256 -cne $row.recipeSha256 -or $item.inputConfig -cne $row.inputConfig -or (@($item.finalDiffIds) -join ',') -cne (@($row.finalDiffIds) -join ',')){throw 'Actual maintained DB fixture record mismatch.'}}
+        $live=(& docker image inspect --format '{{.Id}}|{{json .RootFS.Layers}}|{{index .Config.Labels "org.opencontainers.image.revision"}}' $ref)-join ''
+        $projection=$live.Split('|');if($LASTEXITCODE -ne 0 -or $projection.Count -ne 3 -or $projection[0] -cne $config -or (@(ConvertFrom-Json -InputObject $projection[1])-join ',') -cne (@($row.finalDiffIds)-join ',') -or $projection[2] -cne $Revision){throw 'Retained maintained DB fixture identity changed before scan.'}
+        $identity.maintainedDBFixtureProof=[ordered]@{schema='campuseats-maintained-db-fixture-image-identity-v1';requested=$ref;config=$config;platform='linux/amd64';source=$Revision;stageArchiveSha256=$row.archiveSha256;recipeSha256=$row.recipeSha256;buildReceiptSha256=$dbHash;actualLiveFixtureUsesBound=$items.Count}
+      }
       if($ref -ceq 'campuseats-fixture/toxiproxy:2.13.0-go1.27.5-r2'){
         $built=Get-Content -LiteralPath (Join-Path $root '.local/security/resolved/toxiproxy-build/built.json') -Raw|ConvertFrom-Json
         if($built.source -cne $Revision -or $config -cne $built.config -or $items[0].archiveSha256 -cne $built.dockerArchiveSha256){throw 'Fault-test helper build does not match the running fixture.'}

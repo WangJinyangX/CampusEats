@@ -227,6 +227,18 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'Toxiproxy build, upstream tests or real image identity failed.'}
           $build=Get-Content "$out/built.json" -Raw|ConvertFrom-Json
           "CAMPUSEATS_FIXTURE_PROXY_CONFIG=$($build.config)" >> $env:GITHUB_ENV
+      - name: Build the maintained DB fixture pair once from original candidate stages
+        shell: pwsh
+        run: |
+          ./scripts/build-candidate-stages.ps1 -Revision $env:GITHUB_SHA -PrepareFixtureDatabases
+          $receipt='.local/security/resolved/maintained-db-fixture-build/built.json'
+          $built=Get-Content -LiteralPath $receipt -Raw|ConvertFrom-Json
+          "CAMPUSEATS_FIXTURE_DB_RECEIPT_SHA256=$((Get-FileHash -LiteralPath $receipt -Algorithm SHA256).Hash.ToLowerInvariant())" >> $env:GITHUB_ENV
+          foreach($name in 'mysql','redis'){
+            $rows=@($built.images|Where-Object {$_.service -ceq $name})
+            if($rows.Count -ne 1 -or $rows[0].finalConfig -cnotmatch '^sha256:[a-f0-9]{64}$'){throw 'Missing verified maintained DB fixture config.'}
+            "CAMPUSEATS_FIXTURE_$($name.ToUpperInvariant())_CONFIG=$($rows[0].finalConfig)" >> $env:GITHUB_ENV
+          }
       - name: Install the locked Node test adapter on the ephemeral runner
         id: fixture_install
         shell: bash

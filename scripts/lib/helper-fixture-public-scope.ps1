@@ -60,6 +60,15 @@ function Get-StockOSPublicFindings($Proof,$Data) {
   # image names, raw targets, filesystem paths, descriptions or report bodies.
   if ($null -eq $Proof -or $Proof.requested -cnotin @('mysql:8.4','redis:7.4-alpine') -or
       $null -eq $Data -or $Data.SchemaVersion -ne 2 -or $Data.Metadata.ImageID -cne $Proof.config) {return $null}
+  return Get-DBFixtureOSPublicFindings $Proof $Data 'campuseats-stock-db-helper-public-os-findings-v1'
+}
+
+function Get-MaintainedDBOSPublicFindings($Proof,$Data) {
+  if($null -eq $Proof -or $Proof.schema -cne 'campuseats-maintained-db-fixture-image-identity-v1' -or $Proof.requested -cnotin @('campuseats-mysql:v1','campuseats-redis:v1') -or $Proof.platform -cne 'linux/amd64' -or $Proof.config -cnotmatch '^sha256:[a-f0-9]{64}$' -or $Proof.source -cnotmatch '^[a-f0-9]{40}$' -or $Proof.actualLiveFixtureUsesBound -lt 1 -or $Proof.buildReceiptSha256 -cnotmatch '^[a-f0-9]{64}$' -or $Proof.stageArchiveSha256 -cnotmatch '^[A-Fa-f0-9]{64}$' -or $null -eq $Data -or $Data.SchemaVersion -ne 2 -or $Data.Metadata.ImageID -cne $Proof.config){return $null}
+  return Get-DBFixtureOSPublicFindings $Proof $Data 'campuseats-maintained-db-helper-public-os-findings-v1'
+}
+
+function Get-DBFixtureOSPublicFindings($Proof,$Data,[string]$Schema) {
   $rows=[Collections.Generic.List[object]]::new()
   $unknown=0
   $knownTypes=@('alpine','oracle','oraclelinux','redhat','rhel','debian','ubuntu','centos','amazon','photon','rocky','alma','apk','rpm','deb')
@@ -89,6 +98,6 @@ function Get-StockOSPublicFindings($Proof,$Data) {
   $family=$null;$osVersion=$null
   if ($Data.Metadata.OS.Family -cin $knownTypes) {$family=$Data.Metadata.OS.Family}
   if ($Data.Metadata.OS.Name -is [string] -and $Data.Metadata.OS.Name -cmatch '^[0-9][0-9.\-]{0,31}$') {$osVersion=$Data.Metadata.OS.Name}
-  return [ordered]@{schema='campuseats-stock-db-helper-public-os-findings-v1';identity=$Proof;osFamily=$family;osVersion=$osVersion;
+  return [ordered]@{schema=$Schema;identity=$Proof;osFamily=$family;osVersion=$osVersion;
     reportedOSFindings=$rows.ToArray();unknownOrOtherRawRecords=$unknown;notRiskAcceptance=$true}
 }

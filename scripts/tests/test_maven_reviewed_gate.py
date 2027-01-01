@@ -85,7 +85,10 @@ class ReviewedMavenGate(unittest.TestCase):
         rebind=public["currentOwnedInputRebinding"]
         self.assertEqual(public["reviewedRun"],52614564545)
         latest=public["fixtureLedgerInputRebinding"]
-        self.assertEqual(public["profile"]["ownedInputs"],latest["currentOwnedInputs"])
+        maintained=public["maintainedDBFixtureRoleRebinding"]
+        self.assertEqual(maintained["previousReviewedOwnedInputsSHA256"],latest["currentOwnedInputs"])
+        self.assertEqual(public["profile"]["ownedInputs"],maintained["currentOwnedInputsSHA256"])
+        self.assertEqual(maintained["onlyChangedInputPath"],"scripts/test-fixtures/cluster-worker.cjs")
         self.assertEqual(latest["previousOwnedInputs"],rebind["currentOwnedInputs"])
         self.assertEqual((latest["previousActualRawExit"],latest["previousActualFindings"],
                           latest["previousActualInapplicable"],latest["previousActualUnresolved"]),(1,41,41,0))

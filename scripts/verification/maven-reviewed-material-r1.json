@@ -81,7 +81,7 @@
     "executedPluginGoals": "7d249f9e6b4f5308761ebaecc9e52bcf335b075b5ac6aff3f141e2df11919a75",
     "externalArchives": "fe4bb3b1432d5549a077695a068047d29a5bb1dac831c7a54bb7b5a81faf4ca3",
     "metadataOnlyStarters": "fe7647d272b5e2f36273b6273e5eff1764917ef622e6dc89655251766a6566e1",
-    "ownedInputs": "1ff8b2bf6e2f7db0aa33e07cbf888d4d7a674162a11837b461e85de1507f58ee",
+    "ownedInputs": "6244218112bd678339fe8ff44a229e9af1a8b17f1b824bc699eb16b4326b6325",
     "packagedMembers": "7cb2e572ea3b964376134a457d946e1b00f18568c3749e21b37395d8bd264dde",
     "packagingTool": "16e249237237b22689895a1824bdc81d00e1817a0a3f4ad65ff9543f52bc041f",
     "runtimeLibraries": "f93000939770774042afda45c8ba86ecf817abfad8c4630c305b444a75774b8c",
@@ -108,5 +108,13 @@
   "reviewedAttempt": 1,
   "reviewedHead": "be4afa7ee9aaf9a01196e15602000d4ae81187b3",
   "reviewedRun": 52614564545,
-  "reviewedWorkflowSource": "0d40236f4ddfb1f37e0d3569387a48dd4e085f4d"
+  "reviewedWorkflowSource": "0d40236f4ddfb1f37e0d3569387a48dd4e085f4d",
+  "maintainedDBFixtureRoleRebinding": {
+    "previousReviewedOwnedInputsSHA256": "1ff8b2bf6e2f7db0aa33e07cbf888d4d7a674162a11837b461e85de1507f58ee",
+    "currentOwnedInputsSHA256": "6244218112bd678339fe8ff44a229e9af1a8b17f1b824bc699eb16b4326b6325",
+    "onlyChangedInputPath": "scripts/test-fixtures/cluster-worker.cjs",
+    "previousGitBlob": "fb74fcc5f956fa85cfae97ed0c5aaa6b2fb1a8a9",
+    "currentGitBlob": "3166d597ddec83b5672ab2ee7c138086e8ba56ec",
+    "scope": "Mechanical owned-input binding for maintained fixture MySQL/Redis selection only; prior Maven findings, physical checks and revalidation remain unchanged. No new actual Maven result is asserted."
+  }
 }

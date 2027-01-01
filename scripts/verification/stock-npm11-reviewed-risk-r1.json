@@ -137,6 +137,17 @@
     "previousWorkflowSHA256": "ea6ef84c003737cb3c5376038d6ec538af64488db5b70b2851e2efb4dfe499c4",
     "scope": "Only disposable Go helper exact-scope validation after original Go advisory audit and its pure test were added. Original stock npm actual role, invocation, official freshness and all other gates unchanged and still checked."
   },
+  "maintainedDBFixtureWorkflowAndRoleTreeRebinding": {
+    "currentGitBlob": "3166d597ddec83b5672ab2ee7c138086e8ba56ec",
+    "currentRoleTreeSHA256": "ef910e9a304371ab734447e27f627b2a509b674b8503c518c6ed08536a98561f",
+    "currentWorkflowSHA256": "a2a7547e52187da1329c613aadce9f90fd17a1a890eb738d801cc194b3487976",
+    "onlyChangedRoleTreePath": "scripts/test-fixtures/cluster-worker.cjs",
+    "previousGitBlob": "fb74fcc5f956fa85cfae97ed0c5aaa6b2fb1a8a9",
+    "previousRoleTreeSHA256": "f9d80ab78c9373ca503b6cc371ec4c585d6064ed69fb85e18b8b6d6891afb2d3",
+    "previousWorkflowSHA256": "1a907751c219b3e8050c6b7e4275c98821fc277825c8e5beae552ce7e449ebfa",
+    "roleTreeBlobCount": 173,
+    "scope": "Only the exact reviewed hosted maintained MySQL/Redis fixture role selection and original candidate-stage early DB/late application build orchestration. Local developer stock fixtures remain unchanged. Same actual stock npm physical CLI, invocation, full original raw audit, exact current forty-two reviewed tuples and official release freshness remain required in the next original hosted CI. No new accepted risk or actual passing result asserted."
+  },
   "officialFreshness": {
     "requiredTags": {
       "latest": "12.2.3",
@@ -188,7 +199,7 @@
     "scripts/verification/shadow_frontend_business.py",
     "scripts/verification/shadow_npm_readers.py"
   ],
-  "roleTreeSHA256": "f9d80ab78c9373ca503b6cc371ec4c585d6064ed69fb85e18b8b6d6891afb2d3",
+  "roleTreeSHA256": "ef910e9a304371ab734447e27f627b2a509b674b8503c518c6ed08536a98561f",
   "sameMajorComponentComparisonSHA256": "48e1f522b0569a3771a262d8717325ee88af7efb1b297b06b834e6edb3c757a3",
   "schema": "campuseats-npm-stock-reviewed-role-risk-v1",
   "scope": "github-hosted-verify-stock-npm-cli",
@@ -197,5 +208,5 @@
     "previousWorkflowSHA256": "f18f589cbef1c4dda37af0df1fb3ec3b2b6c530e5bdd6703c6bc5355871aeb50",
     "scope": "Only the distinct verified installer audit caller now classifies its exact reviewed current glob role. Original stock npm role/tree/audit invocation/official freshness/risk scope unchanged. Next CI must independently verify the original actual stock role. No historical re-verification claimed."
   },
-  "verifyWorkflowSHA256": "1a907751c219b3e8050c6b7e4275c98821fc277825c8e5beae552ce7e449ebfa"
+  "verifyWorkflowSHA256": "a2a7547e52187da1329c613aadce9f90fd17a1a890eb738d801cc194b3487976"
 }

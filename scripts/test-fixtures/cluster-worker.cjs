@@ -1,5 +1,5 @@
 "use strict";
-const { randomUUID } = require("node:crypto");
+const { randomUUID, createHash } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFile } = require("node:child_process");
@@ -40,6 +40,34 @@ const owner = process.env.CAMPUSEATS_FIXTURE_OWNER || randomUUID();
 const owned = [];
 let ownedNetwork;
 const proxyRef="campuseats-fixture/toxiproxy:2.13.0-go1.27.5-r2";
+async function fixtureDBBindings() {
+  // Local developer behavior is unchanged. Hosted CI uses the actual same-run maintained pair.
+  if(process.env.GITHUB_ACTIONS!=="true")return {mysql:{ref:"mysql:8.4"},redis:{ref:"redis:7.4-alpine"}};
+  const root=path.resolve(__dirname,"../..");
+  if(process.env.RUNNER_ENVIRONMENT!=="github-hosted"||process.env.GITHUB_REPOSITORY!=="WangJinyangX/CampusEats"||!process.env.GITHUB_WORKSPACE||fs.realpathSync(process.env.GITHUB_WORKSPACE)!==fs.realpathSync(root)||!/^[a-f0-9]{40}$/.test(process.env.GITHUB_SHA||""))throw Error("Missing hosted fixture candidate identity");
+  const receiptPath=path.join(root,".local/security/resolved/maintained-db-fixture-build/built.json");
+  const st=fs.lstatSync(receiptPath);if(!st.isFile()||st.isSymbolicLink()||st.size>32768||fs.realpathSync(receiptPath)!==receiptPath)throw Error("Invalid maintained fixture receipt");
+  const raw=fs.readFileSync(receiptPath);if(createHash("sha256").update(raw).digest("hex")!==process.env.CAMPUSEATS_FIXTURE_DB_RECEIPT_SHA256)throw Error("Changed maintained fixture receipt");
+  const built=JSON.parse(raw);
+  if(built.format!=="campuseats-maintained-db-fixture-pair-v1"||built.source!==process.env.GITHUB_SHA||built.run!==process.env.GITHUB_RUN_ID||built.attempt!==process.env.GITHUB_RUN_ATTEMPT||built.daemon!==await docker(["info","--format","{{.ID}}"] )||!Array.isArray(built.images)||built.images.length!==2)throw Error("Maintained DB fixture does not belong to this runner/source");
+  const result={};
+  for(const name of ["mysql","redis"]){
+    const rows=built.images.filter(r=>r.service===name);if(rows.length!==1)throw Error("Missing unique maintained DB fixture");
+    const r=rows[0],ref=`campuseats-${name}:v1`,config=r.finalConfig;
+    if(!/^sha256:[a-f0-9]{64}$/.test(config)||config!==process.env[`CAMPUSEATS_FIXTURE_${name.toUpperCase()}_CONFIG`]||r.source!==built.source||r.platform!=="linux/amd64"||!Array.isArray(r.finalDiffIds)||!r.finalDiffIds.length||r.finalDiffIds.some(x=>!/^sha256:[a-f0-9]{64}$/.test(x)))throw Error("Unbound maintained DB fixture config");
+    const current=(await docker(["image","inspect","--format",'{{.Id}}|{{.Os}}|{{.Architecture}}|{{json .RootFS.Layers}}|{{index .Config.Labels "org.opencontainers.image.revision"}}',ref])).split("|");
+    if(current.length!==5||current[0]!==config||current[1]!=="linux"||current[2]!=="amd64"||JSON.stringify(JSON.parse(current[3]))!==JSON.stringify(r.finalDiffIds)||current[4]!==built.source)throw Error("Maintained fixture tag differs from actual early build");
+    result[name]={ref,config};
+  }
+  return result;
+}
+function bindMaintainedFixture(builder,expected) {
+  if(!expected.config)return builder;
+  // This exact tag was already inspected on this isolated engine; no refresh pull.
+  builder.campusExpectedConfig=expected.config;
+  return builder.withPullPolicy({shouldPull:()=>"never"});
+}
+
 let ending = false;
 let stopping;
 const labels = { "campuseats.test-suite": suite, "campuseats.fixture-owner": owner };
@@ -122,6 +150,7 @@ const localOnly = Base => class LocalFixture extends Base {
     if (!ID.test(id)) throw Error("Invalid fixture container");
     const stamp=await docker(["container","inspect","--format", '{{.Id}} {{index .Config.Labels "campuseats.fixture-owner"}}',id]);
     if(stamp!==id+" "+owner) throw Error("SDK and CLI fixture identities differ");
+    if(this.campusExpectedConfig && await docker(["container","inspect","--format","{{.Image}}",id])!==this.campusExpectedConfig) throw Error("Hosted maintained fixture differs from its verified image");
     const binds=JSON.parse(await docker(["container","inspect","--format","{{json .HostConfig.PortBindings}}", id]));
     if(!binds || !Object.keys(binds).length || Object.values(binds).some(entries=>!entries.length || entries.some(e=>e.HostIp!=="127.0.0.1"))) throw Error("Docker did not bind this fixture exclusively on loopback");
     logOwned("container",id);
@@ -200,6 +229,7 @@ async function main({ unhealthyRedis=false }={}) {
     if (active.some(c => c.State === "running" && c.Labels?.["org.testcontainers.ryuk"] === "true" && c.Labels?.["org.testcontainers.lang"] === "node")) {
       throw Error("An existing Node reaper is active; refusing to join an unrelated fixture session");
     }
+    const dbRefs=await fixtureDBBindings();
     const reaper = await getReaper(client);
     if (!/^[a-f0-9]{64}$/.test(reaper.containerId)) throw Error("No real resource reaper");
     const reaperStamp=await docker(["container","inspect","--format",'{{.Id}} {{index .Config.Labels "org.testcontainers.ryuk"}}', reaper.containerId]);
@@ -209,17 +239,18 @@ async function main({ unhealthyRedis=false }={}) {
     // The Java Flyway suite requests root with no MYSQL_USER; the official MySQL entry point
     // rejects root as an ordinary MYSQL_USER. The two ordinary MySQL-only suites had no cap.
     let mysqlBuilder = profile.root
-      ? new LocalGenericContainer("mysql:8.4").withExposedPorts(3306).withEnvironment({MYSQL_DATABASE: db, MYSQL_ROOT_PASSWORD: "test"})
-      : new LocalMySqlContainer("mysql:8.4").withDatabase(db).withUsername("test").withUserPassword("test").withRootPassword("test");
+      ? new LocalGenericContainer(dbRefs.mysql.ref).withExposedPorts(3306).withEnvironment({MYSQL_DATABASE: db, MYSQL_ROOT_PASSWORD: "test"})
+      : new LocalMySqlContainer(dbRefs.mysql.ref).withDatabase(db).withUsername("test").withUserPassword("test").withRootPassword("test");
+    mysqlBuilder=bindMaintainedFixture(mysqlBuilder,dbRefs.mysql);
     if(profile.capped) mysqlBuilder=mysqlBuilder.withResourcesQuota({ memory: 0.75 });
     const mysqlProbe=profile.root
       ? 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --protocol=tcp -h127.0.0.1 -uroot "$MYSQL_DATABASE" --batch --skip-column-names -e "SELECT 1" | grep -qx 1'
       : 'MYSQL_PWD="$MYSQL_PASSWORD" mysql --protocol=tcp -h127.0.0.1 -u"$MYSQL_USER" "$MYSQL_DATABASE" --batch --skip-column-names -e "SELECT 1" | grep -qx 1';
     const mysql=await startOwned(mysqlBuilder.withHealthCheck({ test: ["CMD-SHELL",mysqlProbe],interval:1000,timeout:3000,retries:90 })
-      .withWaitStrategy(Wait.forHealthCheck()),"mysql:8.4");
-    const redis = profile.redis ? await startOwned(new LocalGenericContainer("redis:7.4-alpine").withExposedPorts(6379)
+      .withWaitStrategy(Wait.forHealthCheck()),dbRefs.mysql.ref);
+    const redis = profile.redis ? await startOwned(bindMaintainedFixture(new LocalGenericContainer(dbRefs.redis.ref),dbRefs.redis).withExposedPorts(6379)
       .withHealthCheck({test:["CMD-SHELL",unhealthyRedis ? "exit 1" : "redis-cli PING | grep -qx PONG"],interval:1000,timeout:3000,retries:unhealthyRedis?2:40})
-      .withWaitStrategy(Wait.forHealthCheck()),"redis:7.4-alpine",unhealthyRedis?12_000:timeout) : null;
+      .withWaitStrategy(Wait.forHealthCheck()),dbRefs.redis.ref,unhealthyRedis?12_000:timeout) : null;
     const host=mysql.getHost(), port=mysql.getMappedPort(3306), rh=redis?.getHost(), rp=redis?.getMappedPort(6379);
     const loopback=h=>["127.0.0.1","localhost","::1"].includes(h);
     const assigned=n=>Number.isInteger(n)&&n>0&&n<=65535;
@@ -232,10 +263,10 @@ async function main({ unhealthyRedis=false }={}) {
       logOwned("network",nid);
       const [n]=JSON.parse(await docker(["network","inspect",nid]));
       if(n.Id!==nid || n.Name!=="campuseats-"+owner || n.Labels?.["org.testcontainers.session-id"]!==reaper.sessionId) throw Error("Network not bound to this test and reaper");
-      const startChannel=alias=>startOwned(new LocalGenericContainer("redis:7.4-alpine").withNetwork(ownedNetwork)
+      const startChannel=alias=>startOwned(bindMaintainedFixture(new LocalGenericContainer(dbRefs.redis.ref),dbRefs.redis).withNetwork(ownedNetwork)
         .withNetworkAliases(alias).withExposedPorts(6379).withCommand(["redis-server","--requirepass","redis-test-only"])
         .withHealthCheck({test:["CMD-SHELL","REDISCLI_AUTH=redis-test-only redis-cli PING | grep -qx PONG"],interval:1000,timeout:3000,retries:40})
-        .withWaitStrategy(Wait.forHealthCheck()),"redis:7.4-alpine",timeout,alias);
+        .withWaitStrategy(Wait.forHealthCheck()),dbRefs.redis.ref,timeout,alias);
       const control=await startChannel("control"), cache=await startChannel("cache");
       // This is a private, freshly built local test image, never pulled as a registry substitute.
       const proxyID=await docker(["image","inspect","--format","{{.Id}}",proxyRef]);
