@@ -1,0 +1,42 @@
+{
+  "actualCanonicalMaintainedSourceTree": "85783007f324708ae7f9a472df3149642a1d36c1",
+  "actualEverySourceInputExactSameFDStreamSHA256": true,
+  "actualFinalLegalDispositionOrPublicationApproved": false,
+  "actualKnownScopeLimits": [
+    "Buildroot cryptographic signature verification incomplete despite matching official signed metadata SHA1/SHA256/issuer",
+    "exact historical Quay wrapper build commit unbound",
+    "exact historical generated CA certificate-source version unbound",
+    "UI full original command driver and some legacy attribution/version scope not established",
+    "58 nested Go legal candidate metadata only, no blanket complete legal decision"
+  ],
+  "actualReleaseTagCreated": false,
+  "actualSourceFirstPublicReadbackVerified": false,
+  "campusInputCommit": "60b140ac6fd0cf6f58aa279806e99d17f0aa9d54",
+  "contentsManifest": {
+    "actualArchiveMemberCount": 238,
+    "actualMaterialCountExcludingContentsManifest": 237,
+    "actualUncompressedMaterialBytesIncludingManifest": 45837599,
+    "bytes": 72374,
+    "member": "SOURCE-CONTENTS.json",
+    "sha256": "d882f320f628d91f65dcd073cbbeec246dba92192602e85470ac238d57778433"
+  },
+  "officialMaintenanceCommit": "1b65056982c6b4b580395b9cd9ec66510dfd12b9",
+  "plannedRuntimeNativeSaveArchive": {
+    "actualBytes": null,
+    "actualImageIdentities": null,
+    "actualSHA256": null,
+    "assetName": "prometheus-3.13.7-campuseats-monitoring-linux-amd64.tar"
+  },
+  "proposedExplicitTag": "monitoring-support-prometheus-3.13.7-r1",
+  "releaseRole": "optional monitoring-support non-Latest; no new core GHCR package",
+  "repository": "WangJinyangX/CampusEats",
+  "schema": "campuseats-monitoring-support-source-manifest/v1",
+  "sourceArchive": {
+    "actualWriterHashAndDurableSize": true,
+    "bytes": 20457595,
+    "format": "tar+gzip",
+    "name": "prometheus-3.13.7-campuseats-monitoring-sources.tar.gz",
+    "sha256": "f017dc49b0744118c6e27b6179d73213eb6a81c5655445d65769d9584ecfb6dd"
+  },
+  "upstreamPrometheusCommit": "8d4afb1da02452495817b84b30206c3ef13415e2"
+}

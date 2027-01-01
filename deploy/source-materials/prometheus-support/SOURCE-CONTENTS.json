@@ -1,0 +1,1446 @@
+{
+  "actualCanonicalMaintainedSourceTree": "85783007f324708ae7f9a472df3149642a1d36c1",
+  "actualFinalLegalDispositionNotClaimed": true,
+  "actualKnownScopeLimits": [
+    "Buildroot cryptographic signature verification incomplete despite matching official signed metadata SHA1/SHA256/issuer",
+    "exact historical Quay wrapper build commit unbound",
+    "exact historical generated CA certificate-source version unbound",
+    "UI full original command driver and some legacy attribution/version scope not established",
+    "58 nested Go legal candidate metadata only, no blanket complete legal decision"
+  ],
+  "actualMaterialMembers": [
+    {
+      "bytes": 29992960,
+      "distributionRole": "canonical maintained source tree after exact 14 UI overlays; original Linux modes preserved",
+      "member": "prometheus/canonical/source-context-linux-modes.tar",
+      "sha256": "90ce5576e4a82d055143182d5d0c39db295138a66abaceea2e00a02ecac0b125"
+    },
+    {
+      "bytes": 395747,
+      "distributionRole": "actual public canonical source roster",
+      "member": "prometheus/canonical/source-roster.json",
+      "sha256": "6ed1c59cea81e765babf591957cc94917d4e484a6edb83ce219acceef6fe4bfa"
+    },
+    {
+      "bytes": 11949,
+      "distributionRole": "exact official source baseline and overlay recipe",
+      "member": "prometheus/source-overlays/source-overlay-inputs-r1.json",
+      "sha256": "71ee27361786306f2866395740bb00cfb2c3cbc33faab16cf6a7a7c6a433b17a"
+    },
+    {
+      "bytes": 2490,
+      "distributionRole": "exact maintained UI source overlay (also in canonical source)",
+      "member": "prometheus/source-overlays/ui-overlays/web/ui/mantine-ui/package.json",
+      "sha256": "6f0e67c000dcdfdb01b9db8aecce90cf7825f070865900b8721af7df620e7358"
+    },
+    {
+      "bytes": 2057,
+      "distributionRole": "exact maintained UI source overlay (also in canonical source)",
+      "member": "prometheus/source-overlays/ui-overlays/web/ui/module/codemirror-promql/package.json",
+      "sha256": "5f17f5018a9f6f105c47c23de51be1f00fcc8ee8602f85571339d99916eb6089"
+    },
+    {
+      "bytes": 774,
+      "distributionRole": "exact maintained UI source overlay (also in canonical source)",
+      "member": "prometheus/source-overlays/ui-overlays/web/ui/package.json",
+      "sha256": "2d13277a96b5beb924d805305cb981d68c33ebd34b8316cd4fcdf7aae1a6ffc3"
+    },
+    {
+      "bytes": 243708,
+      "distributionRole": "exact maintained UI source overlay (also in canonical source)",
+      "member": "prometheus/source-overlays/ui-overlays/web/ui/pnpm-lock.yaml",
+      "sha256": "c117f19065c01ed11e0abddc1933397268dc0489b2aaa5c50733b72703e7a126"
+    },
+    {
+      "bytes": 1352,
+      "distributionRole": "exact maintained UI source overlay (also in canonical source)",
+      "member": "prometheus/source-overlays/ui-overlays/web/ui/pnpm-workspace.yaml",
+      "sha256": "2b01fedc7f0f6c9eb0ab77d4b827626b96c80ada0ac9d22eb3f95f1b4dd5d651"
+    },
+    {
+      "bytes": 3832,
+      "distributionRole": "exact maintained UI source overlay (also in canonical source)",
+      "member": "prometheus/source-overlays/ui-overlays/web/ui/react-app/config-overrides.js",
+      "sha256": "7a5a1418f528804dbabb0dee67134c0f6b3d8ab62f366e50e71d5f47ee273ac6"
+    },
+    {
+      "bytes": 2103,
+      "distributionRole": "exact maintained UI source overlay (also in canonical source)",
+      "member": "prometheus/source-overlays/ui-overlays/web/ui/react-app/jest-resolver.js",
+      "sha256": "88abf447eb586dd1c05a5a9b1fc0e851a16bd9d8c8361bb2c36f1f44f56a371a"
+    },
+    {
+      "bytes": 3807,
+      "distributionRole": "exact maintained UI source overlay (also in canonical source)",
+      "member": "prometheus/source-overlays/ui-overlays/web/ui/react-app/package.json",
+      "sha256": "057a98129e4cc9a802ada8ca03a2a65dd65dd5358e35388cf8575cc4e8bec8a0"
+    },
+    {
+      "bytes": 567871,
+      "distributionRole": "exact maintained UI source overlay (also in canonical source)",
+      "member": "prometheus/source-overlays/ui-overlays/web/ui/react-app/pnpm-lock.yaml",
+      "sha256": "c246e625a30fc1907d47e1ae530ee1fd652e7c0acf5e6e9f2bad5bab5f1cd454"
+    },
+    {
+      "bytes": 4701,
+      "distributionRole": "exact maintained UI source overlay (also in canonical source)",
+      "member": "prometheus/source-overlays/ui-overlays/web/ui/react-app/pnpm-workspace.yaml",
+      "sha256": "2bdb97a6a4b4c62e32cf86bf4fe67d763dff5bea2f32231e4381cc815016f290"
+    },
+    {
+      "bytes": 3969,
+      "distributionRole": "exact maintained UI source overlay (also in canonical source)",
+      "member": "prometheus/source-overlays/ui-overlays/web/ui/react-app/src/pages/flags/Flags.test.tsx",
+      "sha256": "accd87200648c62df26e5eba60559df8558ad560a32f089918b8b871f8d4e26a"
+    },
+    {
+      "bytes": 22388,
+      "distributionRole": "exact maintained UI source overlay (also in canonical source)",
+      "member": "prometheus/source-overlays/ui-overlays/web/ui/react-app/src/pages/flags/__snapshots__/Flags.test.tsx.snap",
+      "sha256": "0f077771a7c0bc16d4130fda0535f06b51249c87d70236831cc5d081f7043b93"
+    },
+    {
+      "bytes": 10832,
+      "distributionRole": "exact maintained UI source overlay (also in canonical source)",
+      "member": "prometheus/source-overlays/ui-overlays/web/ui/react-app/src/pages/graph/HistogramChart.test.tsx",
+      "sha256": "3e18d2aefc4f90b0c08b0e34f790908c4568a2a7a0efb42bcb57210e3c31a549"
+    },
+    {
+      "bytes": 12290,
+      "distributionRole": "exact maintained UI source overlay (also in canonical source)",
+      "member": "prometheus/source-overlays/ui-overlays/web/ui/react-app/src/utils/utils.test.ts",
+      "sha256": "115e87dc86a409f98dc15ca7bb32dac8687f4c830e6342cc86c2481a218a2bf5"
+    },
+    {
+      "bytes": 13331,
+      "distributionRole": "actual maintained Go locks/one official tracing patch",
+      "member": "prometheus/source-overlays/maintained.go.mod",
+      "sha256": "baf61a5b7b37f7845965d45e862987cdb99c28d5d93d6ec6eded6a0a7666bee3"
+    },
+    {
+      "bytes": 80772,
+      "distributionRole": "actual maintained Go locks/one official tracing patch",
+      "member": "prometheus/source-overlays/maintained.go.sum",
+      "sha256": "2ab71ed450dd1e4a37bf409e040ea714ac6860c2da91727bfe315e33ca84446b"
+    },
+    {
+      "bytes": 502,
+      "distributionRole": "actual maintained Go locks/one official tracing patch",
+      "member": "prometheus/source-overlays/patches/tracing-semconv-v1.45.0.patch",
+      "sha256": "017f773adb1a91a2865d0b12375d75b22fbe4667baa34418017ffed9cd4c7822"
+    },
+    {
+      "bytes": 3085,
+      "distributionRole": "public source recipe and exact eventual runtime build inputs; fixed synthetic container work paths only",
+      "member": "prometheus/runtime-recipe/source-preview-context-inputs-r2.json",
+      "sha256": "32c715b735177fe47d59e8e23eb5ff4843c0b61c86b124b59a4ce98ae5314468"
+    },
+    {
+      "bytes": 2280,
+      "distributionRole": "original public default config, original upstream notices, exact runtime recipe/source",
+      "member": "prometheus/runtime-recipe/Dockerfile.runtime-r2",
+      "sha256": "22b534760561aeca39f1e1e98ae904e14ba334744e501a9e2a50be2605f601b7"
+    },
+    {
+      "bytes": 11357,
+      "distributionRole": "original public default config, original upstream notices, exact runtime recipe/source",
+      "member": "prometheus/runtime-recipe/LICENSE",
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    },
+    {
+      "bytes": 1014,
+      "distributionRole": "original public default config, original upstream notices, exact runtime recipe/source",
+      "member": "prometheus/runtime-recipe/MAINTENANCE-NOTICE.md",
+      "sha256": "0077f6b6fe8e0cb53e9758e10c73fefa9e705ceac7f185edbfb462f35b97aa94"
+    },
+    {
+      "bytes": 4370,
+      "distributionRole": "original public default config, original upstream notices, exact runtime recipe/source",
+      "member": "prometheus/runtime-recipe/NOTICE",
+      "sha256": "ac9e304462a58a4d71b6488423d4447e614c8b31d517fe24345016522c102a78"
+    },
+    {
+      "bytes": 1093,
+      "distributionRole": "original public default config, original upstream notices, exact runtime recipe/source",
+      "member": "prometheus/runtime-recipe/prometheus.yml",
+      "sha256": "8c7e92d0279c3294ad53d209253a6dea0f581e2ad40d5ea657ff195aeca557b3"
+    },
+    {
+      "bytes": 1431,
+      "distributionRole": "original public default config, original upstream notices, exact runtime recipe/source",
+      "member": "prometheus/runtime-recipe/upstream.Dockerfile",
+      "sha256": "82feacc57e47ccaa79328b47b17387adb4b9a36b512e74c4b027f67ec67a10fd"
+    },
+    {
+      "bytes": 11177,
+      "distributionRole": "original actual source/rebuild role public instructions; no bit-for-bit or full UI source driver claim",
+      "member": "prometheus/rebuild/source-build-inputs.json",
+      "sha256": "ec080158658be0849fc6f142e4127607511c398f4fcf8702cd0b457320f98340"
+    },
+    {
+      "bytes": 9079,
+      "distributionRole": "original actual source/rebuild role public instructions; no bit-for-bit or full UI source driver claim",
+      "member": "prometheus/rebuild/REPRODUCE-ROLE.md",
+      "sha256": "6b1fd2b2d91fa8127fa41602d7dd4e2c80ca438ce9ba0762670669881533caf9"
+    },
+    {
+      "bytes": 1677,
+      "distributionRole": "original actual source/rebuild role public instructions; no bit-for-bit or full UI source driver claim",
+      "member": "prometheus/rebuild/NOTICE-BUILD-SUPPLEMENT.md",
+      "sha256": "597f883dde0249561c37199b2dfb3b2328cf5fab9769d08ad53779bcf7e9c8fc"
+    },
+    {
+      "bytes": 11358,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30.txt",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "bytes": 1073,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/646f8936b8ddcd14e13e578ff6857e368780b0d1a4f6066bee89211923a373e2.txt",
+      "sha256": "646f8936b8ddcd14e13e578ff6857e368780b0d1a4f6066bee89211923a373e2"
+    },
+    {
+      "bytes": 1094,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/8f3b85643422256a936daede0159c60fe5d140ace61a4fbb7de8b912e1274260.txt",
+      "sha256": "8f3b85643422256a936daede0159c60fe5d140ace61a4fbb7de8b912e1274260"
+    },
+    {
+      "bytes": 1162,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/9906940f61b1f0b533fa7d99baf55178b2808fbe113ea51dfbfad8572ccd5f2b.txt",
+      "sha256": "9906940f61b1f0b533fa7d99baf55178b2808fbe113ea51dfbfad8572ccd5f2b"
+    },
+    {
+      "bytes": 1064,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/66d4437f8e0be855e3fe38cd4c296938d3504350f773bd47c4f29e2d13744160.txt",
+      "sha256": "66d4437f8e0be855e3fe38cd4c296938d3504350f773bd47c4f29e2d13744160"
+    },
+    {
+      "bytes": 1065,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/28576a98c02916f720f05aa4a9e30dabfb91cc153efeecd63d34616694d9ff60.txt",
+      "sha256": "28576a98c02916f720f05aa4a9e30dabfb91cc153efeecd63d34616694d9ff60"
+    },
+    {
+      "bytes": 1055,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/ed76298aa9c218e9010aa186c1107ceb6c7618db50ae0222b9a1b4196101a411.txt",
+      "sha256": "ed76298aa9c218e9010aa186c1107ceb6c7618db50ae0222b9a1b4196101a411"
+    },
+    {
+      "bytes": 1079,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/d0bb61dd59b6d59021893751bdd1205ee88c8206dcabd6b4c68d35b94ee19750.txt",
+      "sha256": "d0bb61dd59b6d59021893751bdd1205ee88c8206dcabd6b4c68d35b94ee19750"
+    },
+    {
+      "bytes": 120,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/a6e830174d62dafad3a718384772ea1f4c0e27989f050932dc442a5e3ddad080.txt",
+      "sha256": "a6e830174d62dafad3a718384772ea1f4c0e27989f050932dc442a5e3ddad080"
+    },
+    {
+      "bytes": 10142,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/09e8a9bcec8067104652c168685ab0931e7868f9c8284b66f5ae6edae5f1130b.txt",
+      "sha256": "09e8a9bcec8067104652c168685ab0931e7868f9c8284b66f5ae6edae5f1130b"
+    },
+    {
+      "bytes": 67,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/d4290ed64c2edd0fce1d84e3f9dfb2881240fe534def76b8cd29ed6af683e287.txt",
+      "sha256": "d4290ed64c2edd0fce1d84e3f9dfb2881240fe534def76b8cd29ed6af683e287"
+    },
+    {
+      "bytes": 1479,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/2d36597f7117c38b006835ae7f537487207d8ec407aa9d9980794b2030cbc067.txt",
+      "sha256": "2d36597f7117c38b006835ae7f537487207d8ec407aa9d9980794b2030cbc067"
+    },
+    {
+      "bytes": 11357,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4.txt",
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    },
+    {
+      "bytes": 1058,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/0db7c9ebb3717e526f34f87dd1ee8bc77d36846e29cb0cec9246f7138fbe962b.txt",
+      "sha256": "0db7c9ebb3717e526f34f87dd1ee8bc77d36846e29cb0cec9246f7138fbe962b"
+    },
+    {
+      "bytes": 1070,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/632b59709152e1b5bfd3e2794848bcd2f4c70e3e175646726dbf53439ea1dbe1.txt",
+      "sha256": "632b59709152e1b5bfd3e2794848bcd2f4c70e3e175646726dbf53439ea1dbe1"
+    },
+    {
+      "bytes": 1077,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/5c0476add4c38b55d0ed5ac11b85e00c38f26e1caee20dfe3ab58190103d1fbc.txt",
+      "sha256": "5c0476add4c38b55d0ed5ac11b85e00c38f26e1caee20dfe3ab58190103d1fbc"
+    },
+    {
+      "bytes": 1068,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/f566a9f97bacdaf00d9f21dd991e81dc11201c4e016c86b470799429a1c9a79c.txt",
+      "sha256": "f566a9f97bacdaf00d9f21dd991e81dc11201c4e016c86b470799429a1c9a79c"
+    },
+    {
+      "bytes": 10765,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/4bbe3b885e8cd1907ab4cf9a41e862e74e24b5422297a4f2fe524e6a30ada2b4.txt",
+      "sha256": "4bbe3b885e8cd1907ab4cf9a41e862e74e24b5422297a4f2fe524e6a30ada2b4"
+    },
+    {
+      "bytes": 10273,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/73ba74dfaa520b49a401b5d21459a8523a146f3b7518a833eea5efa85130bf68.txt",
+      "sha256": "73ba74dfaa520b49a401b5d21459a8523a146f3b7518a833eea5efa85130bf68"
+    },
+    {
+      "bytes": 126,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/572b159624f1898b40e9f09c9e4cfb65a595044960982aa95126bc28f7d1e6c0.txt",
+      "sha256": "572b159624f1898b40e9f09c9e4cfb65a595044960982aa95126bc28f7d1e6c0"
+    },
+    {
+      "bytes": 766,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/1b93a317849ee09d3d7e4f1d20c2b78ddb230b4becb12d7c224c927b9d470251.txt",
+      "sha256": "1b93a317849ee09d3d7e4f1d20c2b78ddb230b4becb12d7c224c927b9d470251"
+    },
+    {
+      "bytes": 1070,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/cc132cf90d36b033bc39885a343a6d8f1c36cc775cc4e2b8e270b5083e3d0646.txt",
+      "sha256": "cc132cf90d36b033bc39885a343a6d8f1c36cc775cc4e2b8e270b5083e3d0646"
+    },
+    {
+      "bytes": 2694,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/946d0e939f736a9d7061ea06591818107fb12d3cddad70ee81667b85f7f24c22.txt",
+      "sha256": "946d0e939f736a9d7061ea06591818107fb12d3cddad70ee81667b85f7f24c22"
+    },
+    {
+      "bytes": 11325,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/cb5e8e7e5f4a3988e1063c142c60dc2df75605f4c46515e776e3aca6df976e14.txt",
+      "sha256": "cb5e8e7e5f4a3988e1063c142c60dc2df75605f4c46515e776e3aca6df976e14"
+    },
+    {
+      "bytes": 10760,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/ba3065d2f4b11bb42a0f7b708b021d1c28fa45d097b3eab3e7db9ab4745040d1.txt",
+      "sha256": "ba3065d2f4b11bb42a0f7b708b021d1c28fa45d097b3eab3e7db9ab4745040d1"
+    },
+    {
+      "bytes": 1518,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/c2eba69f20d05414538c3a5df7694dde392e065ff70882e1625e90f5d6659fff.txt",
+      "sha256": "c2eba69f20d05414538c3a5df7694dde392e065ff70882e1625e90f5d6659fff"
+    },
+    {
+      "bytes": 1075,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/bf4c2b4f64abc0b760f62c766f0dd5e735a8f1335d5cf2f83db5db65e01399ab.txt",
+      "sha256": "bf4c2b4f64abc0b760f62c766f0dd5e735a8f1335d5cf2f83db5db65e01399ab"
+    },
+    {
+      "bytes": 11357,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1.txt",
+      "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1"
+    },
+    {
+      "bytes": 1511,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/48faea5bcf55d45517e01e0277323bf8f7abc0112d04b3b1bfaceb0ec640c580.txt",
+      "sha256": "48faea5bcf55d45517e01e0277323bf8f7abc0112d04b3b1bfaceb0ec640c580"
+    },
+    {
+      "bytes": 1079,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/de95ed802d2f90e3c72cb3c9a927cca5f2aec234a3ef1250232db0f8178b2d93.txt",
+      "sha256": "de95ed802d2f90e3c72cb3c9a927cca5f2aec234a3ef1250232db0f8178b2d93"
+    },
+    {
+      "bytes": 1111,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/5dbe91d8ef47ef84cc1272dbbed96acd483e592f15fff64afc8b035776a4a9d3.txt",
+      "sha256": "5dbe91d8ef47ef84cc1272dbbed96acd483e592f15fff64afc8b035776a4a9d3"
+    },
+    {
+      "bytes": 1101,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/8108e14b5cb2b6bcd51583d3849ef0c2b5c4de61758256c20308bc70d1775dbb.txt",
+      "sha256": "8108e14b5cb2b6bcd51583d3849ef0c2b5c4de61758256c20308bc70d1775dbb"
+    },
+    {
+      "bytes": 1531,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/2dfbe6d2b5eb18b55148f3805d88648a09e0d17e38428123259afb08c8996e37.txt",
+      "sha256": "2dfbe6d2b5eb18b55148f3805d88648a09e0d17e38428123259afb08c8996e37"
+    },
+    {
+      "bytes": 1076,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/78cad457d5ea7318230f3d969d4cdf29cef45524a1fc8ca3a97646da1ad7a841.txt",
+      "sha256": "78cad457d5ea7318230f3d969d4cdf29cef45524a1fc8ca3a97646da1ad7a841"
+    },
+    {
+      "bytes": 1602,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/d8572b1b7640e71ff558b1f5656173898199b9e0d19363249180e9b3c25c41d4.txt",
+      "sha256": "d8572b1b7640e71ff558b1f5656173898199b9e0d19363249180e9b3c25c41d4"
+    },
+    {
+      "bytes": 1414,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/4750679b68d64fc26a43ce9abfa27d08ef1649800e8f7319fc963863b0dd5d5d.txt",
+      "sha256": "4750679b68d64fc26a43ce9abfa27d08ef1649800e8f7319fc963863b0dd5d5d"
+    },
+    {
+      "bytes": 6951,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/b34346185c7f3ad8106e9df8bd11e0a8df30fa6bdac240ed7334b7b780448d19.txt",
+      "sha256": "b34346185c7f3ad8106e9df8bd11e0a8df30fa6bdac240ed7334b7b780448d19"
+    },
+    {
+      "bytes": 5931,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/34923c3764e2d74679d509be84defa7e3b1d63f550cca27260d9ab009dd1b77a.txt",
+      "sha256": "34923c3764e2d74679d509be84defa7e3b1d63f550cca27260d9ab009dd1b77a"
+    },
+    {
+      "bytes": 1507,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/be785cf3ed59b0e4f37c8970a754ae4e5e0268ccc7193fd9dc78d12afd033b85.txt",
+      "sha256": "be785cf3ed59b0e4f37c8970a754ae4e5e0268ccc7193fd9dc78d12afd033b85"
+    },
+    {
+      "bytes": 1586,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/05b8a1ce6ce54812980d27a99019687af7e40d6ad2e1ea70c1d537d682a90188.txt",
+      "sha256": "05b8a1ce6ce54812980d27a99019687af7e40d6ad2e1ea70c1d537d682a90188"
+    },
+    {
+      "bytes": 1102,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/1e3c40bcdf1afdcebd6efaab21d2c10b758d7734062ebab5ed12f0c3e34787fb.txt",
+      "sha256": "1e3c40bcdf1afdcebd6efaab21d2c10b758d7734062ebab5ed12f0c3e34787fb"
+    },
+    {
+      "bytes": 1590,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/9d5bd59fec685963e813e1f055ea35f27beff3a371199883cb0f71be3ee21f6a.txt",
+      "sha256": "9d5bd59fec685963e813e1f055ea35f27beff3a371199883cb0f71be3ee21f6a"
+    },
+    {
+      "bytes": 1448,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/5050c9bafc6d385ac918a5a2d7da697f96bc4a1cd8922270cca2003d2185eb81.txt",
+      "sha256": "5050c9bafc6d385ac918a5a2d7da697f96bc4a1cd8922270cca2003d2185eb81"
+    },
+    {
+      "bytes": 3383,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/47d166fcc4ced35c356b0a8159b10cbc9b96b1160632df779842548fdb91fd5c.txt",
+      "sha256": "47d166fcc4ced35c356b0a8159b10cbc9b96b1160632df779842548fdb91fd5c"
+    },
+    {
+      "bytes": 3695,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/1c06c484f28ca3472a7a8265da7780f2315e4eceac7403e49a976037c03b6518.txt",
+      "sha256": "1c06c484f28ca3472a7a8265da7780f2315e4eceac7403e49a976037c03b6518"
+    },
+    {
+      "bytes": 2307,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/c38d51824b64f8f29d621ca0be6bf9005b9287c3d8778027220826c885918b59.txt",
+      "sha256": "c38d51824b64f8f29d621ca0be6bf9005b9287c3d8778027220826c885918b59"
+    },
+    {
+      "bytes": 2980,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/581bd5a5aeaa9dba83b620e73e9f15cfd525545abb6fbc7a73516711c225f898.txt",
+      "sha256": "581bd5a5aeaa9dba83b620e73e9f15cfd525545abb6fbc7a73516711c225f898"
+    },
+    {
+      "bytes": 1127,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/07089ee111422e78fad17058c12115728ded901c06185125836594d521b10967.txt",
+      "sha256": "07089ee111422e78fad17058c12115728ded901c06185125836594d521b10967"
+    },
+    {
+      "bytes": 1085,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/22adc4abdece712a737573672f082fd61ac2b21df878efb87ffcff4354a07f26.txt",
+      "sha256": "22adc4abdece712a737573672f082fd61ac2b21df878efb87ffcff4354a07f26"
+    },
+    {
+      "bytes": 1486,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/27f9a8d10854b38aa05f2be3cf861e13429e3d95d55b5a4fd83fa1552a60c120.txt",
+      "sha256": "27f9a8d10854b38aa05f2be3cf861e13429e3d95d55b5a4fd83fa1552a60c120"
+    },
+    {
+      "bytes": 1081,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/e4d63d6f9b65f053ce5beb8c5225a83c7be73010cef4fb849aca0c52d92b9236.txt",
+      "sha256": "e4d63d6f9b65f053ce5beb8c5225a83c7be73010cef4fb849aca0c52d92b9236"
+    },
+    {
+      "bytes": 1681,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/3f571768c0ba2f330e5fee90de89bfe5141f48c1939be8008fa61461c30ca07f.txt",
+      "sha256": "3f571768c0ba2f330e5fee90de89bfe5141f48c1939be8008fa61461c30ca07f"
+    },
+    {
+      "bytes": 562,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/9911f8d2709636251fe7770b5d76a84c1c81e1a7d69205228b5a0a1c1d824ee6.txt",
+      "sha256": "9911f8d2709636251fe7770b5d76a84c1c81e1a7d69205228b5a0a1c1d824ee6"
+    },
+    {
+      "bytes": 845,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/3a435dccff74f880f8dfcd19a6efe17ea2feac6eb5606b3dcee0bba36d0a1843.txt",
+      "sha256": "3a435dccff74f880f8dfcd19a6efe17ea2feac6eb5606b3dcee0bba36d0a1843"
+    },
+    {
+      "bytes": 1100,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/fe26ca41577b9b2b4448050a24b25e5753af66b5d5945d5d36094e7790bfcb2f.txt",
+      "sha256": "fe26ca41577b9b2b4448050a24b25e5753af66b5d5945d5d36094e7790bfcb2f"
+    },
+    {
+      "bytes": 1486,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/f69f157b0be75da373605dbc8bbf142e8924ee82d8f44f11bcaf351335bf98cf.txt",
+      "sha256": "f69f157b0be75da373605dbc8bbf142e8924ee82d8f44f11bcaf351335bf98cf"
+    },
+    {
+      "bytes": 560,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/f6f3821e64460346c1ed1a15fb32b94ad241617276b60726c1350ca315309463.txt",
+      "sha256": "f6f3821e64460346c1ed1a15fb32b94ad241617276b60726c1350ca315309463"
+    },
+    {
+      "bytes": 1553,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/98d5f03af6be02487975df7fc5b7d57aca7c19c6a303188e45a1c100afd09668.txt",
+      "sha256": "98d5f03af6be02487975df7fc5b7d57aca7c19c6a303188e45a1c100afd09668"
+    },
+    {
+      "bytes": 11359,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/8c6db340475136df3c1201d458fa5755698eace76e510471ecc9d857d6083dac.txt",
+      "sha256": "8c6db340475136df3c1201d458fa5755698eace76e510471ecc9d857d6083dac"
+    },
+    {
+      "bytes": 1479,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/17b5d209ba8f9684257ecfcff87df6ceda6194143a8fbd074f29727cff6f0c40.txt",
+      "sha256": "17b5d209ba8f9684257ecfcff87df6ceda6194143a8fbd074f29727cff6f0c40"
+    },
+    {
+      "bytes": 1471,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/d906c9396b6805d16bbaaa8844c58a44c46159bfe494443c1e4cfbc791103dcc.txt",
+      "sha256": "d906c9396b6805d16bbaaa8844c58a44c46159bfe494443c1e4cfbc791103dcc"
+    },
+    {
+      "bytes": 305,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/8a196dfd9252ad9cb0670365e680d6b19560c688776fa76f0203854ae2c0e29c.txt",
+      "sha256": "8a196dfd9252ad9cb0670365e680d6b19560c688776fa76f0203854ae2c0e29c"
+    },
+    {
+      "bytes": 654,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/2e6c7aac8aaaed781b36b1edb63cfb0692671310008d9a50afb585a686c74f1e.txt",
+      "sha256": "2e6c7aac8aaaed781b36b1edb63cfb0692671310008d9a50afb585a686c74f1e"
+    },
+    {
+      "bytes": 1480,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/0a8d61ed3cbfd5312326e8126c31ce9c627a283adc99131b56896d29ada04b2d.txt",
+      "sha256": "0a8d61ed3cbfd5312326e8126c31ce9c627a283adc99131b56896d29ada04b2d"
+    },
+    {
+      "bytes": 105,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/d69e90a1901a669b3cc34dc07e99d60c8627d73c88dd374de488fec4fefd7118.txt",
+      "sha256": "d69e90a1901a669b3cc34dc07e99d60c8627d73c88dd374de488fec4fefd7118"
+    },
+    {
+      "bytes": 1471,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/b95218cd9607855a6536384c0262922b30a0c2bf56e4ced790240f3a3bac4722.txt",
+      "sha256": "b95218cd9607855a6536384c0262922b30a0c2bf56e4ced790240f3a3bac4722"
+    },
+    {
+      "bytes": 10777,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/36208a19f74a7af9ab7342c027bb7acf6f27828137bea2919f13ee73321fa002.txt",
+      "sha256": "36208a19f74a7af9ab7342c027bb7acf6f27828137bea2919f13ee73321fa002"
+    },
+    {
+      "bytes": 1312,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/2be1b548b0387ca8948e1bb9434e709126904d15f622cc2d0d8e7f186e4d122d.txt",
+      "sha256": "2be1b548b0387ca8948e1bb9434e709126904d15f622cc2d0d8e7f186e4d122d"
+    },
+    {
+      "bytes": 234,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/fdebefabdd93d9701887ac1fa4df716322f71651000442cfd947325648a06675.txt",
+      "sha256": "fdebefabdd93d9701887ac1fa4df716322f71651000442cfd947325648a06675"
+    },
+    {
+      "bytes": 1511,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/a15b1d1b168954c92ff7fb1620382418f7c72f4f4d251ee791d1098ad68ab0c4.txt",
+      "sha256": "a15b1d1b168954c92ff7fb1620382418f7c72f4f4d251ee791d1098ad68ab0c4"
+    },
+    {
+      "bytes": 15958,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/71221abdf10fd93ad9513b4636fa29a7d8465569e641b96c764063f0cd022be3.txt",
+      "sha256": "71221abdf10fd93ad9513b4636fa29a7d8465569e641b96c764063f0cd022be3"
+    },
+    {
+      "bytes": 15977,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/bef1747eda88b9ed46e94830b0d978c3499dad5dfe38d364971760881901dadd.txt",
+      "sha256": "bef1747eda88b9ed46e94830b0d978c3499dad5dfe38d364971760881901dadd"
+    },
+    {
+      "bytes": 15922,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/60222c28c1a7f6a92c7df98e5c5f4459e624e6e285e0b9b94467af5f6ab3343d.txt",
+      "sha256": "60222c28c1a7f6a92c7df98e5c5f4459e624e6e285e0b9b94467af5f6ab3343d"
+    },
+    {
+      "bytes": 1059,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/2a820e13f7f30e2312a2a83ba91c90afce637b090efd823e65f0c8d4cb71fc45.txt",
+      "sha256": "2a820e13f7f30e2312a2a83ba91c90afce637b090efd823e65f0c8d4cb71fc45"
+    },
+    {
+      "bytes": 15976,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/a830016911a348a54e89bd54f2f8b0d8fffdeac20aecfba8e36ebbf38a03f5ff.txt",
+      "sha256": "a830016911a348a54e89bd54f2f8b0d8fffdeac20aecfba8e36ebbf38a03f5ff"
+    },
+    {
+      "bytes": 15958,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/d6b1a865f1c8c697d343bd4e0ce61025f91898486a1f00d727f32e8644af77d3.txt",
+      "sha256": "d6b1a865f1c8c697d343bd4e0ce61025f91898486a1f00d727f32e8644af77d3"
+    },
+    {
+      "bytes": 16009,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/b31266a0a4ade23e6c0cb5a6ae1c7933b390f30b80550a715579989639b4f55e.txt",
+      "sha256": "b31266a0a4ade23e6c0cb5a6ae1c7933b390f30b80550a715579989639b4f55e"
+    },
+    {
+      "bytes": 15957,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/6c7088eb877b5d7e6e0e9d27e822ea25fcda2e83f9eba59bb5f1418a656796e0.txt",
+      "sha256": "6c7088eb877b5d7e6e0e9d27e822ea25fcda2e83f9eba59bb5f1418a656796e0"
+    },
+    {
+      "bytes": 15954,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/e9cae3f79a16031a296c7dd82821cac88dfe464b39aa7cb00abaddef7973129d.txt",
+      "sha256": "e9cae3f79a16031a296c7dd82821cac88dfe464b39aa7cb00abaddef7973129d"
+    },
+    {
+      "bytes": 1080,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/7da603f982fa9d1e5a067a6c60e162c22326d9c034df9e1ea5a9e79c15fa33c8.txt",
+      "sha256": "7da603f982fa9d1e5a067a6c60e162c22326d9c034df9e1ea5a9e79c15fa33c8"
+    },
+    {
+      "bytes": 10749,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/d6b7a2e1b95cce03b7e1aeb0f5a15794be4d41931336e6dad2fbf9b9f50ad396.txt",
+      "sha256": "d6b7a2e1b95cce03b7e1aeb0f5a15794be4d41931336e6dad2fbf9b9f50ad396"
+    },
+    {
+      "bytes": 559,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/03cfaf331a260694d06227a589cdd2b5fcfab474697b72e250736696c313655a.txt",
+      "sha256": "03cfaf331a260694d06227a589cdd2b5fcfab474697b72e250736696c313655a"
+    },
+    {
+      "bytes": 1080,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/bcf0006f5320232ee703a1fff7052f8f36ad17736bafb82da60d67e8b45768ff.txt",
+      "sha256": "bcf0006f5320232ee703a1fff7052f8f36ad17736bafb82da60d67e8b45768ff"
+    },
+    {
+      "bytes": 1070,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/3247931083f058b00760a3c32a9ca0962c05e4d562ad2ffcc1753451fa8d4486.txt",
+      "sha256": "3247931083f058b00760a3c32a9ca0962c05e4d562ad2ffcc1753451fa8d4486"
+    },
+    {
+      "bytes": 1522,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/162ce11ad71338d0a0c6ebaf5c48af72c6ae237b468859d3656fe2d9ed3f3a85.txt",
+      "sha256": "162ce11ad71338d0a0c6ebaf5c48af72c6ae237b468859d3656fe2d9ed3f3a85"
+    },
+    {
+      "bytes": 16733,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/0d9e582ee4bff57bf1189c9e514e6da7ce277f9cd3bc2d488b22fbb39a6d87cf.txt",
+      "sha256": "0d9e582ee4bff57bf1189c9e514e6da7ce277f9cd3bc2d488b22fbb39a6d87cf"
+    },
+    {
+      "bytes": 1100,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/0c357461bc271757f92410aef4a6e7c5fa65493a94bea0c8136c1e7b6f79af9e.txt",
+      "sha256": "0c357461bc271757f92410aef4a6e7c5fa65493a94bea0c8136c1e7b6f79af9e"
+    },
+    {
+      "bytes": 1059,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/c09ab3e10b01f68c74365436886ccd4f2d363163f8b26547eefd613aca950997.txt",
+      "sha256": "c09ab3e10b01f68c74365436886ccd4f2d363163f8b26547eefd613aca950997"
+    },
+    {
+      "bytes": 1085,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/71384d6fbe949c656fc9b7879c2f061439dab20ceb2720c5cb8a8bb6aa68fcde.txt",
+      "sha256": "71384d6fbe949c656fc9b7879c2f061439dab20ceb2720c5cb8a8bb6aa68fcde"
+    },
+    {
+      "bytes": 1085,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/88a2379b3ca34bf5c57127aff9dcb802bbb60ece0805cdbda65b3bd115f971d9.txt",
+      "sha256": "88a2379b3ca34bf5c57127aff9dcb802bbb60ece0805cdbda65b3bd115f971d9"
+    },
+    {
+      "bytes": 1099,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/08eab1118c80885fa1fa6a6dd7303f65a379fcb3733e063d20d1bbc2c76e6fa1.txt",
+      "sha256": "08eab1118c80885fa1fa6a6dd7303f65a379fcb3733e063d20d1bbc2c76e6fa1"
+    },
+    {
+      "bytes": 1070,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/7ac20f598f63dfd35c7c6c3844073af0bebfa436cfe58b91af9ac17cd727ea42.txt",
+      "sha256": "7ac20f598f63dfd35c7c6c3844073af0bebfa436cfe58b91af9ac17cd727ea42"
+    },
+    {
+      "bytes": 1075,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/5d24a7ca6850e288a5b7c596a0d5f03d71c862393c7b808286f57b27b79cac23.txt",
+      "sha256": "5d24a7ca6850e288a5b7c596a0d5f03d71c862393c7b808286f57b27b79cac23"
+    },
+    {
+      "bytes": 1568,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/f200ff9bad73385db2ed81e23ee2c1fe069eb5776e17fae4ee85ad0a9e1361a5.txt",
+      "sha256": "f200ff9bad73385db2ed81e23ee2c1fe069eb5776e17fae4ee85ad0a9e1361a5"
+    },
+    {
+      "bytes": 27,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/74a7b790488334d8a15bb0349ef1ceed3d4bb107f1c175460d5049217f0b5b89.txt",
+      "sha256": "74a7b790488334d8a15bb0349ef1ceed3d4bb107f1c175460d5049217f0b5b89"
+    },
+    {
+      "bytes": 150,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/1a2373574fbd2a2700c2dec917421f9fdab15e2ccbb9608edd6bfbb3ea0ec724.txt",
+      "sha256": "1a2373574fbd2a2700c2dec917421f9fdab15e2ccbb9608edd6bfbb3ea0ec724"
+    },
+    {
+      "bytes": 512,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/66550c0ad5ca7ec1e08683e5f872cc45c741f311eee3b8ee484206ecbf9c740d.txt",
+      "sha256": "66550c0ad5ca7ec1e08683e5f872cc45c741f311eee3b8ee484206ecbf9c740d"
+    },
+    {
+      "bytes": 1085,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/3c377fad2e5ae1d7081c7c2f16da867a87cca1d1f5f1aa7ed0b8a16bb553142a.txt",
+      "sha256": "3c377fad2e5ae1d7081c7c2f16da867a87cca1d1f5f1aa7ed0b8a16bb553142a"
+    },
+    {
+      "bytes": 1546,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/aa1376b9bc5dea6f30cdefde40c176a254f247d2814d0a9929395138631b2ae0.txt",
+      "sha256": "aa1376b9bc5dea6f30cdefde40c176a254f247d2814d0a9929395138631b2ae0"
+    },
+    {
+      "bytes": 1073,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/61c23da65b726db67924ba708e0f3fe1634836a07b0fdd547346da6405117ec0.txt",
+      "sha256": "61c23da65b726db67924ba708e0f3fe1634836a07b0fdd547346da6405117ec0"
+    },
+    {
+      "bytes": 11343,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/4e5dde97b85cfd65edf08aeb9905c90135df692311ac8c68c092a855631b4645.txt",
+      "sha256": "4e5dde97b85cfd65edf08aeb9905c90135df692311ac8c68c092a855631b4645"
+    },
+    {
+      "bytes": 59,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/8c80e6a135c273f6f5abf9e9a02e16677dd70a3ee846e4b3283217549c3c17de.txt",
+      "sha256": "8c80e6a135c273f6f5abf9e9a02e16677dd70a3ee846e4b3283217549c3c17de"
+    },
+    {
+      "bytes": 10801,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/aceb55133c41c50c2e170c5918e301fe74f592d0f28724bf2f7a7bfdcff1fc5f.txt",
+      "sha256": "aceb55133c41c50c2e170c5918e301fe74f592d0f28724bf2f7a7bfdcff1fc5f"
+    },
+    {
+      "bytes": 20004,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/a1d1adec3ba691ef6e377a78bbe9e9e2501f2f4a1723d08857da1ac6564e4fed.txt",
+      "sha256": "a1d1adec3ba691ef6e377a78bbe9e9e2501f2f4a1723d08857da1ac6564e4fed"
+    },
+    {
+      "bytes": 10767,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/b0a3f39513927db306adabea11d14c23f079d4febcea241d123a68d1a0d45418.txt",
+      "sha256": "b0a3f39513927db306adabea11d14c23f079d4febcea241d123a68d1a0d45418"
+    },
+    {
+      "bytes": 1478,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/f0ec206a7bcf4eedd6e4915a2ffa02b6d8d36cbd27d5de330073a6fcb6022e75.txt",
+      "sha256": "f0ec206a7bcf4eedd6e4915a2ffa02b6d8d36cbd27d5de330073a6fcb6022e75"
+    },
+    {
+      "bytes": 1499,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/29754d1aa9bcf4b170ee8b7637bfb2b3e51c61567a793af3fe48c485fddfa8a2.txt",
+      "sha256": "29754d1aa9bcf4b170ee8b7637bfb2b3e51c61567a793af3fe48c485fddfa8a2"
+    },
+    {
+      "bytes": 1112,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/7c119da422b6d9c6498f2df86d4fd6935f5b2b32d92df640ad8e9b60a8c3dac6.txt",
+      "sha256": "7c119da422b6d9c6498f2df86d4fd6935f5b2b32d92df640ad8e9b60a8c3dac6"
+    },
+    {
+      "bytes": 1510,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/f0e4a9d181cbbbc742355f1723a4273fff79d999fd4d65caa2dc92fbcc5937be.txt",
+      "sha256": "f0e4a9d181cbbbc742355f1723a4273fff79d999fd4d65caa2dc92fbcc5937be"
+    },
+    {
+      "bytes": 1312,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/4801bb0c5d70b980b3e1f63d1d2df8d84fec22548e3d73f03a68df1fb808791f.txt",
+      "sha256": "4801bb0c5d70b980b3e1f63d1d2df8d84fec22548e3d73f03a68df1fb808791f"
+    },
+    {
+      "bytes": 1445,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/2eb550be6801c1ea434feba53bf6d12e7c71c90253e0a9de4a4f46cf88b56477.txt",
+      "sha256": "2eb550be6801c1ea434feba53bf6d12e7c71c90253e0a9de4a4f46cf88b56477"
+    },
+    {
+      "bytes": 546,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/7d8df998a11718015830c334557c18712fab759e0f7de45dcc9ddb4b10da249e.txt",
+      "sha256": "7d8df998a11718015830c334557c18712fab759e0f7de45dcc9ddb4b10da249e"
+    },
+    {
+      "bytes": 311,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/24f7d73529defd2e28b4bb5e0f0396cebb6d3e74b7f66a26b62d0d3251431582.txt",
+      "sha256": "24f7d73529defd2e28b4bb5e0f0396cebb6d3e74b7f66a26b62d0d3251431582"
+    },
+    {
+      "bytes": 631,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/8548bfb2bc1913396df38c548a6ec60b8dbcac3b0800485a40569c8bdd184471.txt",
+      "sha256": "8548bfb2bc1913396df38c548a6ec60b8dbcac3b0800485a40569c8bdd184471"
+    },
+    {
+      "bytes": 167,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/6c79faa15168885fb88a316ae0df18f486deafddefdc16826cdc56dfbd421e24.txt",
+      "sha256": "6c79faa15168885fb88a316ae0df18f486deafddefdc16826cdc56dfbd421e24"
+    },
+    {
+      "bytes": 178,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/600244c8052c8c1d307043fafacbc83b429c171dd8e08f5a537c0a54014585ee.txt",
+      "sha256": "600244c8052c8c1d307043fafacbc83b429c171dd8e08f5a537c0a54014585ee"
+    },
+    {
+      "bytes": 237,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/497fcdb9fae55924c12f55f05cbe83a096662e5c591d79b74e4a8f23bab5ffee.txt",
+      "sha256": "497fcdb9fae55924c12f55f05cbe83a096662e5c591d79b74e4a8f23bab5ffee"
+    },
+    {
+      "bytes": 91,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/c5cb6ea425bd97e098a384cd0ae137e508b8d251b6c19f31b5f44d1a9c0083f5.txt",
+      "sha256": "c5cb6ea425bd97e098a384cd0ae137e508b8d251b6c19f31b5f44d1a9c0083f5"
+    },
+    {
+      "bytes": 10757,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/4224548dc1265370ae7bcb9b2b5554a69a2ef7ad53bc2295c68cbca30ea78026.txt",
+      "sha256": "4224548dc1265370ae7bcb9b2b5554a69a2ef7ad53bc2295c68cbca30ea78026"
+    },
+    {
+      "bytes": 1531,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/b8514c577c1c4b46cee454d5a882b15fa411e72c5bd7f801f241591789fce61a.txt",
+      "sha256": "b8514c577c1c4b46cee454d5a882b15fa411e72c5bd7f801f241591789fce61a"
+    },
+    {
+      "bytes": 10940,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/218ab5890224ca9cb477661eb9ad73c61a18809410104e9c881103fef7169a53.txt",
+      "sha256": "218ab5890224ca9cb477661eb9ad73c61a18809410104e9c881103fef7169a53"
+    },
+    {
+      "bytes": 59,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/f599847a16b3e954f847969eed3501f834501770b25ff9255beb263da90fbceb.txt",
+      "sha256": "f599847a16b3e954f847969eed3501f834501770b25ff9255beb263da90fbceb"
+    },
+    {
+      "bytes": 1103,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/f8e536c1c7b695810427095dc85f5f80d44ff7c10535e8a9486cf393e2599189.txt",
+      "sha256": "f8e536c1c7b695810427095dc85f5f80d44ff7c10535e8a9486cf393e2599189"
+    },
+    {
+      "bytes": 1062,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/cb652f661a0b9c4f2eef6544cadce73c103a335cc3cd87dd85c3ae736c0ddb72.txt",
+      "sha256": "cb652f661a0b9c4f2eef6544cadce73c103a335cc3cd87dd85c3ae736c0ddb72"
+    },
+    {
+      "bytes": 1102,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/a555f1194fdac34da70fb416968f7e2217b02352c26c1eac2fa45fcb4290ae8d.txt",
+      "sha256": "a555f1194fdac34da70fb416968f7e2217b02352c26c1eac2fa45fcb4290ae8d"
+    },
+    {
+      "bytes": 1478,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/4214d8afcc3620b7fb7aa9c7695e8f659a90011a830caf0e0c72a385d7d3b2a5.txt",
+      "sha256": "4214d8afcc3620b7fb7aa9c7695e8f659a90011a830caf0e0c72a385d7d3b2a5"
+    },
+    {
+      "bytes": 12892,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40.txt",
+      "sha256": "1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40"
+    },
+    {
+      "bytes": 1067,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/edbb5a4d165ac69376c765b551c0662ff42bea87e1f1eda85f42ac90c34b09d0.txt",
+      "sha256": "edbb5a4d165ac69376c765b551c0662ff42bea87e1f1eda85f42ac90c34b09d0"
+    },
+    {
+      "bytes": 1066,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/5d7e88625cbc52ce4a5da7902d7afb09255635b5a60de640e202b1af943b9a19.txt",
+      "sha256": "5d7e88625cbc52ce4a5da7902d7afb09255635b5a60de640e202b1af943b9a19"
+    },
+    {
+      "bytes": 1090,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/cea390bdf643a06fbdd99fbab18c50e82c34e7bead0d55bf1168bd0d65b9fa32.txt",
+      "sha256": "cea390bdf643a06fbdd99fbab18c50e82c34e7bead0d55bf1168bd0d65b9fa32"
+    },
+    {
+      "bytes": 1072,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/dcdabe03bef2382a130640d1c3a4cd5ec42aba1035095c38272fde694eb72405.txt",
+      "sha256": "dcdabe03bef2382a130640d1c3a4cd5ec42aba1035095c38272fde694eb72405"
+    },
+    {
+      "bytes": 1072,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/c2b97b3281be272711909076c8402499b4b5a3216196af47a25b1d3674d86152.txt",
+      "sha256": "c2b97b3281be272711909076c8402499b4b5a3216196af47a25b1d3674d86152"
+    },
+    {
+      "bytes": 1313,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/a94710b55e03b5285f77d048c5ba61bb9d6ee04a06c0eb90e68821e11b0c707a.txt",
+      "sha256": "a94710b55e03b5285f77d048c5ba61bb9d6ee04a06c0eb90e68821e11b0c707a"
+    },
+    {
+      "bytes": 560,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/f6c2dd3a67b576eafb89b80200b8b1627230bf3821a0c14cb99a22ac19107d00.txt",
+      "sha256": "f6c2dd3a67b576eafb89b80200b8b1627230bf3821a0c14cb99a22ac19107d00"
+    },
+    {
+      "bytes": 2151,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/d18f6323b71b0b768bb5e9616e36da390fbd39369a81807cca352de4e4e6aa0b.txt",
+      "sha256": "d18f6323b71b0b768bb5e9616e36da390fbd39369a81807cca352de4e4e6aa0b"
+    },
+    {
+      "bytes": 11365,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/4a4e095045f46875715234a884741acd2b61b88959d6f47a243ae03ef95c4e76.txt",
+      "sha256": "4a4e095045f46875715234a884741acd2b61b88959d6f47a243ae03ef95c4e76"
+    },
+    {
+      "bytes": 702,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/257bb2d062ee0b9226e3b5f9c3c5d6aa3d38a450df27a9e060f061d4d4a4eb6f.txt",
+      "sha256": "257bb2d062ee0b9226e3b5f9c3c5d6aa3d38a450df27a9e060f061d4d4a4eb6f"
+    },
+    {
+      "bytes": 1453,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad.txt",
+      "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+    },
+    {
+      "bytes": 1303,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc.txt",
+      "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
+    },
+    {
+      "bytes": 1475,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/110244b02140866ee37d17fa7449436a377ec3b85a481fbb208f4c87964382de.txt",
+      "sha256": "110244b02140866ee37d17fa7449436a377ec3b85a481fbb208f4c87964382de"
+    },
+    {
+      "bytes": 347,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/7c195dee59dd2338b87926657674cc39d06c7c93b8ae13c86ca07749a4be50ad.txt",
+      "sha256": "7c195dee59dd2338b87926657674cc39d06c7c93b8ae13c86ca07749a4be50ad"
+    },
+    {
+      "bytes": 2123,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/3ce9b1398bb61722af1df97333f4ccda1fbf16bb93b57da5d3295e8872699cf4.txt",
+      "sha256": "3ce9b1398bb61722af1df97333f4ccda1fbf16bb93b57da5d3295e8872699cf4"
+    },
+    {
+      "bytes": 12,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/627c695f80fdac6412d66e6ad4160a4acb41923ca7ee3fd7e112e105f0ff46b9.txt",
+      "sha256": "627c695f80fdac6412d66e6ad4160a4acb41923ca7ee3fd7e112e105f0ff46b9"
+    },
+    {
+      "bytes": 554,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/693ff28ec216d5112ac1bbfe64ef539005867d1c7bd427b57d579683293b947f.txt",
+      "sha256": "693ff28ec216d5112ac1bbfe64ef539005867d1c7bd427b57d579683293b947f"
+    },
+    {
+      "bytes": 1479,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/4835612df0098ca95f8e7d9e3bffcb02358d435dbb38057c844c99d7f725eb20.txt",
+      "sha256": "4835612df0098ca95f8e7d9e3bffcb02358d435dbb38057c844c99d7f725eb20"
+    },
+    {
+      "bytes": 1495,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/9cb8ce7ebecf456a156e04c999c32b2eeafb3f7d7e05b9435ac8829d6e0bf734.txt",
+      "sha256": "9cb8ce7ebecf456a156e04c999c32b2eeafb3f7d7e05b9435ac8829d6e0bf734"
+    },
+    {
+      "bytes": 1524,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/050855d9ceedf916a9e9f30d20c6f61a484448d2c2ed5810934bc8aef43861b4.txt",
+      "sha256": "050855d9ceedf916a9e9f30d20c6f61a484448d2c2ed5810934bc8aef43861b4"
+    },
+    {
+      "bytes": 10253,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/f6918bd93ffe07f4b2c61b8287c32cb3122e08aed0be50f1c7d0eddc87877a8f.txt",
+      "sha256": "f6918bd93ffe07f4b2c61b8287c32cb3122e08aed0be50f1c7d0eddc87877a8f"
+    },
+    {
+      "bytes": 12953,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/ef523ecf6292d4b80e02e6003dcbaf386e774efe70e8607ad762b1437d1f383b.txt",
+      "sha256": "ef523ecf6292d4b80e02e6003dcbaf386e774efe70e8607ad762b1437d1f383b"
+    },
+    {
+      "bytes": 11389,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/fafd604c0c068855ab2ec82d6d962d21fb0d08e13085f01ac4a8463053fa1138.txt",
+      "sha256": "fafd604c0c068855ab2ec82d6d962d21fb0d08e13085f01ac4a8463053fa1138"
+    },
+    {
+      "bytes": 1499,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/69b2d8ca988fc62b41cd6217562c7804aed88826c393f40512e22e4aaa5ea38f.txt",
+      "sha256": "69b2d8ca988fc62b41cd6217562c7804aed88826c393f40512e22e4aaa5ea38f"
+    },
+    {
+      "bytes": 16189,
+      "distributionRole": "exact root legal text, deduplicated solely by SHA256",
+      "member": "go/root-notice-texts/5dc79da695aea39a47245008a168e3f7d461b686da8bec299fd55fee0393cbcc.txt",
+      "sha256": "5dc79da695aea39a47245008a168e3f7d461b686da8bec299fd55fee0393cbcc"
+    },
+    {
+      "bytes": 518499,
+      "distributionRole": "public exact per-module/root NOTICE/source identity, not legal claim or all selected build modules",
+      "member": "go/GO-LINKED-SOURCE-NOTICES.json",
+      "sha256": "c46b5ac5586ac17c0c1065764758391f53818350e7183582161fdbd879489213"
+    },
+    {
+      "bytes": 2379,
+      "distributionRole": "exact public Apache reference and separately licensed docs scope",
+      "member": "go/go-legal-specific-clarifications.json",
+      "sha256": "2b62b2ec42038c6a82a69d3bb311c6d4ca2eadf7fa696874aa8882d582643a59"
+    },
+    {
+      "bytes": 4229,
+      "distributionRole": "exact public Apache reference and separately licensed docs scope",
+      "member": "go/go-digest-official-v1.0.0-README.md",
+      "sha256": "cde5e79ad3a2c65cd30a5df53b0f990480ab632e9305065a8162ea204d7e297b"
+    },
+    {
+      "bytes": 304253,
+      "distributionRole": "locked build input source identities; not a distribution license inventory",
+      "member": "go/GO-BUILD-INPUTS.json",
+      "sha256": "738139a9ce39049e7f56820a92ea0e1f1034a9b5fb4894c19953188b772dfb5f"
+    },
+    {
+      "bytes": 1207596,
+      "distributionRole": "exact previously verified linked MPL11 source companion",
+      "member": "go/MPL11/linked-mpl-sources.zip",
+      "sha256": "3990dddf88527bf8ef87a2025091186b3efb2316498a7b6fa16c40650eb7777b"
+    },
+    {
+      "bytes": 17328,
+      "distributionRole": "exact previously verified linked MPL11 source companion",
+      "member": "go/MPL11/MANIFEST.json",
+      "sha256": "0fe7a449bc506bac172d239e11c07be09aac4bba8a00610a7717aef49998b88c"
+    },
+    {
+      "bytes": 1168,
+      "distributionRole": "exact previously verified linked MPL11 source companion",
+      "member": "go/MPL11/NOTICE.md",
+      "sha256": "a747db332ef1f0fffd9e0fc1a1de2a629dcd353acbc70feb35143064cba91a6e"
+    },
+    {
+      "bytes": 2695723,
+      "distributionRole": "actual BusyBox GPLv2-only corresponding source",
+      "member": "base/busybox/upstream/busybox-1.38.0.tar.bz2",
+      "sha256": "34f9ea6ff8636f2c9241153b9114eefa9e65674a45318ae1ef95bb5f31c53bb2"
+    },
+    {
+      "bytes": 18348,
+      "distributionRole": "actual retained root GPLv2-only license",
+      "member": "base/busybox/upstream/LICENSE",
+      "sha256": "bbfc9843646d483c334664f651c208b9839626891d8f17604db2146962f43548"
+    },
+    {
+      "bytes": 5386,
+      "distributionRole": "actual upstream attribution",
+      "member": "base/busybox/upstream/AUTHORS",
+      "sha256": "384fc3a9cfc7c435bdd9d169e5ec60a7d898d9ef9557ec859394d7f97b4b6f07"
+    },
+    {
+      "bytes": 6121336,
+      "distributionRole": "actual version build/source scripts and skeleton",
+      "member": "base/buildroot/2026.08.1/buildroot-2026.08.1.tar.xz",
+      "sha256": "34fb7bea8a213ffde39cc02e61703391560f26e0850f03138c722d0b09880f2b"
+    },
+    {
+      "bytes": 1252,
+      "distributionRole": "official signed hash metadata",
+      "member": "base/buildroot/2026.08.1/buildroot-2026.08.1.tar.xz.sign",
+      "sha256": "b51cab9432d0449e0cd4803e66c4bfbb7e9e9e13f786b8cdc28f9cfd2326cda4"
+    },
+    {
+      "bytes": 4093,
+      "distributionRole": "original allowlisted public signer key (verification not completed)",
+      "member": "base/buildroot/2026.08.1/official-public-signer-18C7DF2819C1733D822D599EA500D6EE9CB0E540.asc",
+      "sha256": "40108422ae134eee1c10005050149247e76443549dff450274caa920c6e55976"
+    },
+    {
+      "bytes": 2002020,
+      "distributionRole": "actual static LGPL-2.1-or-later library and GPL-2.0-or-later getconf source",
+      "member": "base/uclibc-ng/1.0.59/uClibc-ng-1.0.59.tar.xz",
+      "sha256": "86c6f15971bfb14156850f2e36906dac5a69df7b3e688216d1aea09d2db54174"
+    },
+    {
+      "bytes": 90,
+      "distributionRole": "official source hash",
+      "member": "base/uclibc-ng/1.0.59/upstream.sha256",
+      "sha256": "df0b5952a610083474d76ac7d6e7fa5365166060d1bb57338370488db5361ee2"
+    },
+    {
+      "bytes": 26423,
+      "distributionRole": "actual declared LGPL-2.1 license text",
+      "member": "base/uclibc-ng/1.0.59/COPYING.LIB",
+      "sha256": "ec60b993835e2c6b79e6d9226345f4e614e686eb57dc13b6420c15a33a8996e5"
+    },
+    {
+      "bytes": 5260,
+      "distributionRole": "official image metadata (selected exact GitCommit and dist commit)",
+      "member": "base/docker-official-image/library-busybox",
+      "sha256": "33179906f7fa9fd21a0039a50b2e0485fc14f899994bfbe33becfffd8895028d"
+    },
+    {
+      "bytes": 492,
+      "distributionRole": "OCI exact first-layer public identity",
+      "member": "base/docker-official-image/8767d2837db77ae4e6a3444c3e4bf5c7f240b753/latest/uclibc/amd64/index.json",
+      "sha256": "554b7fa55779483ed86fe894a594572c93557a1fc07230dcbba118d2d9c91b9e"
+    },
+    {
+      "bytes": 610,
+      "distributionRole": "OCI exact first-layer public identity",
+      "member": "base/docker-official-image/8767d2837db77ae4e6a3444c3e4bf5c7f240b753/latest/uclibc/amd64/image-manifest.json",
+      "sha256": "34f1b740c4a652898813f9656071acb6ab393bc85feb3a0bab2ec445c5ded2b9"
+    },
+    {
+      "bytes": 481,
+      "distributionRole": "OCI exact first-layer public identity",
+      "member": "base/docker-official-image/8767d2837db77ae4e6a3444c3e4bf5c7f240b753/latest/uclibc/amd64/image-config.json",
+      "sha256": "9e0a645bc4cf141b7ef9220cf6d7c13b5961804dcbada1152e57d5673dd85e02"
+    },
+    {
+      "bytes": 621,
+      "distributionRole": "official exact BusyBox build recipe/patch/scripts",
+      "member": "base/docker-official-build/3347e22c3d3b0eda9458f607a86eb8c25bb3a954/versions.json",
+      "sha256": "675f8d3502f52ba572fc0ecf372233613eb3576aab75d977ba9d6bef30c78818"
+    },
+    {
+      "bytes": 3948,
+      "distributionRole": "official exact BusyBox build recipe/patch/scripts",
+      "member": "base/docker-official-build/3347e22c3d3b0eda9458f607a86eb8c25bb3a954/generate-stackbrew-library.sh",
+      "sha256": "5ca4d7a2fdd5a3660829f59dda89319e1e304ee8afe53d5d7aadb740fb844e24"
+    },
+    {
+      "bytes": 5952,
+      "distributionRole": "official exact BusyBox build recipe/patch/scripts",
+      "member": "base/docker-official-build/3347e22c3d3b0eda9458f607a86eb8c25bb3a954/build.sh",
+      "sha256": "a68f37211c4510b3ffe0eba353e1fa99e4e3a5903fe891ac2d4df69cb6761a4b"
+    },
+    {
+      "bytes": 11600,
+      "distributionRole": "official exact BusyBox build recipe/patch/scripts",
+      "member": "base/docker-official-build/3347e22c3d3b0eda9458f607a86eb8c25bb3a954/latest/uclibc/Dockerfile.builder",
+      "sha256": "bb91f5162b55d3cf17584667accf3a892ffbf79c430e31b2278180a41f0da65b"
+    },
+    {
+      "bytes": 5012,
+      "distributionRole": "official exact BusyBox build recipe/patch/scripts",
+      "member": "base/docker-official-build/3347e22c3d3b0eda9458f607a86eb8c25bb3a954/.patches/no-cbq.patch",
+      "sha256": "8451446ee0c7128f3eaca0322f113dadc11d1c05f616f6543a77908648f50785"
+    },
+    {
+      "bytes": 13059,
+      "distributionRole": "Buildroot exact version recipe/config/standard license reference",
+      "member": "base/buildroot/2026.08.1/official-source-reference/package/uclibc/uclibc.mk",
+      "sha256": "45ae0c2cda1293e644f040512134575bf0829de0c300cb61cfb73a441af2e5cb"
+    },
+    {
+      "bytes": 291,
+      "distributionRole": "Buildroot exact version recipe/config/standard license reference",
+      "member": "base/buildroot/2026.08.1/official-source-reference/package/uclibc/uclibc.hash",
+      "sha256": "8f533f3240ab85f50a4dfe4e125f44a0fb4f00dee3b3066ca7c6ead0992e97a5"
+    },
+    {
+      "bytes": 5492,
+      "distributionRole": "Buildroot exact version recipe/config/standard license reference",
+      "member": "base/buildroot/2026.08.1/official-source-reference/package/uclibc/Config.in",
+      "sha256": "6081b1b8815f537a070fb36746df4ae14d2f8cb47e2413324dc3e842d378afe1"
+    },
+    {
+      "bytes": 1060,
+      "distributionRole": "Buildroot exact version recipe/config/standard license reference",
+      "member": "base/buildroot/2026.08.1/official-source-reference/package/uclibc/uClibc-ng.config",
+      "sha256": "90e0df0e3395f0287d3f2b362f78dd9f2a1451626b102a61e9b3291a48c0ae4d"
+    },
+    {
+      "bytes": 18767,
+      "distributionRole": "Buildroot exact version recipe/config/standard license reference",
+      "member": "base/buildroot/2026.08.1/official-source-reference/COPYING",
+      "sha256": "9755181e27175cb3510b4da8629caa406fb355a19aa8e7d55f06bf8ab33323c4"
+    },
+    {
+      "bytes": 1675,
+      "distributionRole": "official current Apache-2 wrapper recipe/source reference",
+      "member": "base/prometheus-busybox-wrapper/add7d2c304256148b6540d5f9f25ca00f742e5db/README.md",
+      "sha256": "c3ae74fc2cb40077dabbf28abe9252b378c843017c4212df892ee57a335b7d1e"
+    },
+    {
+      "bytes": 3539,
+      "distributionRole": "official current Apache-2 wrapper recipe/source reference",
+      "member": "base/prometheus-busybox-wrapper/add7d2c304256148b6540d5f9f25ca00f742e5db/Makefile",
+      "sha256": "8ff81ceb623aa8e399ddd614ba56c6f1af474ed6309194406e878d41b7f77040"
+    },
+    {
+      "bytes": 818,
+      "distributionRole": "official current Apache-2 wrapper recipe/source reference",
+      "member": "base/prometheus-busybox-wrapper/add7d2c304256148b6540d5f9f25ca00f742e5db/build.sh",
+      "sha256": "6734ec680be78025f02b0317662659415c1bcbabea8a0a116d60d8e4883aa9d1"
+    },
+    {
+      "bytes": 1295,
+      "distributionRole": "official current Apache-2 wrapper recipe/source reference",
+      "member": "base/prometheus-busybox-wrapper/add7d2c304256148b6540d5f9f25ca00f742e5db/vars.sh",
+      "sha256": "f2cf70f28f48345d4066610bbd52bb7f576b65f71398e749831f877d2aaab40b"
+    },
+    {
+      "bytes": 975,
+      "distributionRole": "official current Apache-2 wrapper recipe/source reference",
+      "member": "base/prometheus-busybox-wrapper/add7d2c304256148b6540d5f9f25ca00f742e5db/uclibc/Dockerfile",
+      "sha256": "c021003abdd0e22f01bf67687329ad175395b1a758365f559b56d164015ac5a8"
+    },
+    {
+      "bytes": 11357,
+      "distributionRole": "official current Apache-2 wrapper recipe/source reference",
+      "member": "base/prometheus-busybox-wrapper/add7d2c304256148b6540d5f9f25ca00f742e5db/LICENSE",
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    },
+    {
+      "bytes": 483310,
+      "distributionRole": "IANA official timezone upstream source version 2026f",
+      "member": "base/iana/tzdata2026f/tzdata2026f.tar.gz",
+      "sha256": "01b4a91cec5167ed48c11e8ab78f2048cead78ce94b0cafcad0ae8c5a3044d3d"
+    },
+    {
+      "bytes": 252,
+      "distributionRole": "original public-domain/BSD exception license text",
+      "member": "base/iana/tzdata2026f/LICENSE",
+      "sha256": "0613408568889f5739e5ae252b722a2659c02002839ad970a63dc5e9174b27cf"
+    },
+    {
+      "bytes": 2454,
+      "distributionRole": "original upstream attribution and license context",
+      "member": "base/iana/tzdata2026f/README",
+      "sha256": "38b3f33eaddff624727c5bb238542bf448b1b5f446a31085c1ce34942819d328"
+    },
+    {
+      "bytes": 6,
+      "distributionRole": "actual upstream exact version",
+      "member": "base/iana/tzdata2026f/version",
+      "sha256": "9f9a9e6bfd18cd6a0a4d65764931072577edcbb731981a068ef52bba6615b1de"
+    },
+    {
+      "bytes": 12990,
+      "distributionRole": "exact distributed public text IANA/Debian preferred source",
+      "member": "base/debian/netbase-6.5/etc/services",
+      "sha256": "20c48954659cf753baa383ecde0e6f026fadc06c2c9fbe29d88d928188c3ec17"
+    },
+    {
+      "bytes": 1234,
+      "distributionRole": "matching services source GPL-2 author/license attribution",
+      "member": "base/debian/netbase-6.5/debian/copyright",
+      "sha256": "795b66147ea5ad692991caa7008ece551fb0fa88b9c53656223bd1518dc58ab2"
+    },
+    {
+      "bytes": 494,
+      "distributionRole": "byte-exact copied config source only",
+      "member": "base/debian/glibc-template-2.41-12+deb13u6/nsswitch.conf",
+      "sha256": "eec30745bade42a3f3f792e4d4192e57d2bcfe8e472433b1de426fe39a39cddb"
+    },
+    {
+      "bytes": 51200,
+      "distributionRole": "matching config template package attribution reference",
+      "member": "base/debian/glibc-template-2.41-12+deb13u6/copyright-reference.txt",
+      "sha256": "f5788886720a2605a946e81d571e6c8162b09f58d2e2ceb8d36e5768fccd850d"
+    },
+    {
+      "bytes": 18940,
+      "distributionRole": "official current CA package Mozilla/MPL-2 and GPL attribution reference",
+      "member": "base/debian/ca-certificates-source-reference-20250419+deb13u1/copyright",
+      "sha256": "e85e1bcad3a915dc7e6f41412bc5bdeba275cadd817896ea0451f2140a93967c"
+    },
+    {
+      "bytes": 20266,
+      "distributionRole": "actual independent base source/notice scope, real limitations preserved",
+      "member": "base/BASE-SOURCE-MATERIALS.json",
+      "sha256": "4d73ebe15a68b2c519641452b03d2e704b77c0b9855cf613b3969d1f100ea15e"
+    },
+    {
+      "bytes": 4658,
+      "distributionRole": "actual independent base source/notice scope, real limitations preserved",
+      "member": "base/SOURCE.md",
+      "sha256": "5090c808ace8994263065b9e8c26fe216ae42dea1c2b9c8866bfaeb18368f162"
+    },
+    {
+      "bytes": 3405,
+      "distributionRole": "actual independent base source/notice scope, real limitations preserved",
+      "member": "base/NOTICE.md",
+      "sha256": "3d8e3d429a2f1c2c2251f2694d41946607fe923f2289fd9eaee966a7806201e4"
+    },
+    {
+      "bytes": 101692,
+      "distributionRole": "actual embedded UI legal source and public attribution, limits retained",
+      "member": "ui/mantine-ui-third-party-licenses.txt",
+      "sha256": "6340d50bdaaebd9a063c58fb5f5efea96044f5fa2fdc719f02f7a95b49519796"
+    },
+    {
+      "bytes": 4510,
+      "distributionRole": "actual embedded UI legal source and public attribution, limits retained",
+      "member": "ui/react-app-main.js.LICENSE.txt",
+      "sha256": "65a860078eeac7c6e66fea326621b085dfb7c1fc07fe3d828a31b643483c4f1e"
+    },
+    {
+      "bytes": 19242,
+      "distributionRole": "actual embedded UI legal source and public attribution, limits retained",
+      "member": "ui/codicon-upstream-LICENSE.txt",
+      "sha256": "af5e030844efddbc7ab00dcfea8b019703753d4d9f5172d727c533a492aec665"
+    },
+    {
+      "bytes": 26486,
+      "distributionRole": "actual embedded UI legal source and public attribution, limits retained",
+      "member": "ui/actual-minimum-embedded-ui-public-attribution-r1.json",
+      "sha256": "8eb7e23345d97ae4fcf64c06ad2fd74ebf0bd02530b3249f7ad631607a7beb81"
+    },
+    {
+      "bytes": 1675,
+      "distributionRole": "public verified direct Codicon source/CC BY4 attribution; removed host path",
+      "member": "ui/CODICON-PUBLIC-ATTRIBUTION.json",
+      "sha256": "197318da8e951c0e1d7ab54ec08659fe5e6659aafc8bd77776f797f80ff3e261"
+    },
+    {
+      "bytes": 2719,
+      "distributionRole": "top-level public source role/readback and rebuild instructions",
+      "member": "SOURCE.md",
+      "sha256": "cefe89ff911ceeb144bf6ba38844f48fe75d8c4dc18a73748d175b0fc7b3b56a"
+    },
+    {
+      "bytes": 2503,
+      "distributionRole": "top-level public source/licensing scoped attribution and limitations",
+      "member": "NOTICE.md",
+      "sha256": "3c31abb8e8b923ba806710ad1753119fea3ffe2631a2d585a25481ec5877fb00"
+    }
+  ],
+  "actualNoPrivateHostPathsInPublicManifest": true,
+  "actualRuntimeArchiveOrImageIdentityNotYetBound": true,
+  "actualSourceFirstPublicReadbackVerified": false,
+  "actualVerifiedInputBytes": 45765225,
+  "actualVerifiedInputMembers": 237,
+  "officialMaintenanceCommit": "1b65056982c6b4b580395b9cd9ec66510dfd12b9",
+  "originalCampusInputCommit": "60b140ac6fd0cf6f58aa279806e99d17f0aa9d54",
+  "plannedSourceAssetName": "prometheus-3.13.7-campuseats-monitoring-sources.tar.gz",
+  "releaseScope": "optional monitoring-support non-Latest same repository, no additional product GHCR publication",
+  "schema": "campuseats-maintained-prometheus-monitoring-support-source-contents-v1",
+  "upstreamPrometheusCommit": "8d4afb1da02452495817b84b30206c3ef13415e2"
+}

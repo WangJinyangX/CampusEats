@@ -1,0 +1,42 @@
+ARG ARCH="amd64"
+ARG OS="linux"
+FROM quay.io/prometheus/busybox-linux-amd64@sha256:d0da3f8069b7b9e662d6df34f6e6a93ae30a03310869c2c8650c0acda1867554
+LABEL maintainer="The Prometheus Authors <prometheus-developers@googlegroups.com>"
+LABEL org.opencontainers.image.authors="The Prometheus Authors" \
+      org.opencontainers.image.vendor="Prometheus" \
+      org.opencontainers.image.title="Prometheus" \
+      org.opencontainers.image.description="The Prometheus monitoring system and time series database" \
+      org.opencontainers.image.source="https://github.com/prometheus/prometheus" \
+      org.opencontainers.image.url="https://github.com/prometheus/prometheus" \
+      org.opencontainers.image.documentation="https://prometheus.io/docs" \
+      org.opencontainers.image.licenses="Apache License 2.0" \
+      io.prometheus.image.variant="busybox" \
+      org.opencontainers.image.version="3.13.7" \
+      io.campuseats.monitoring.role="optional-maintained-prometheus" \
+      io.campuseats.monitoring.official-tracing-commit="1b65056982c6b4b580395b9cd9ec66510dfd12b9"
+
+# Preserve original base notices if the stock path would otherwise be replaced.
+RUN set -eu; mkdir -p /usr/local/share/licenses/prometheus-maintained/base; \
+    for f in LICENSE NOTICE; do if [ -e "/$f" ] || [ -L "/$f" ]; then \
+      test -f "/$f" && test ! -L "/$f" || exit 1; \
+      cp -p "/$f" "/usr/local/share/licenses/prometheus-maintained/base/$f"; fi; done
+
+ARG ARCH="amd64"
+ARG OS="linux"
+COPY --chmod=0755 .build/${OS}-${ARCH}/prometheus        /bin/prometheus
+COPY --chmod=0755 .build/${OS}-${ARCH}/promtool          /bin/promtool
+COPY documentation/examples/prometheus.yml  /etc/prometheus/prometheus.yml
+COPY LICENSE                                /LICENSE
+COPY NOTICE                                 /NOTICE
+COPY MAINTENANCE-NOTICE.md /usr/local/share/licenses/prometheus-maintained/MAINTENANCE-NOTICE.md
+COPY third-party-go/ /usr/local/share/licenses/prometheus-maintained/go/
+
+WORKDIR /prometheus
+RUN chown -R nobody:nobody /etc/prometheus /prometheus && chmod g+w /prometheus
+
+USER       nobody
+EXPOSE     9090
+VOLUME     [ "/prometheus" ]
+ENTRYPOINT [ "/bin/prometheus" ]
+CMD        [ "--config.file=/etc/prometheus/prometheus.yml", \
+             "--storage.tsdb.path=/prometheus" ]
