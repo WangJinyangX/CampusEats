@@ -9,6 +9,56 @@
     "samePreAndPostPhysicalIdentity": true,
     "workflowSource": "9546111c3de784ff23518f9a032b8cf7c9d26b5a"
   },
+  "currentDiagnosticRoleTreeRebinding": {
+    "currentRoleTreeSHA256": "b8b5110cee63fdd156e730d72a8866352c24bfae78d468f9450b22cdacefa8f8",
+    "newBlob": "1fe05a99b5f20855a862a58b7e6ec9a81a68f3b1",
+    "newSourceSHA256": "582640f628bae3d4e3a813c5b10f6586928ea73a4df63f46e39e206fc1f11cd1",
+    "onlyChangedRoleTreePath": "scripts/audit-resolved-inputs.ps1",
+    "previousBlob": "05edf3016c047357292a2005737dbd75a89259b5",
+    "previousRoleTreeSHA256": "92be00da08a7d85905f5b257ac8f737e8bd5c272091812881a947e12ebc87d55",
+    "roleTreeBlobCount": 173,
+    "scope": "Only source-only safe public diagnostic of the existing original failing admin/client audit, preserving its nonzero gate and raw reports. No stock physical tool/invocation change; next actual role checks all original inputs and exact new role tree."
+  },
+  "currentReviewedRawAdvisoryPairs": 42,
+  "currentStockGlobExtension": {
+    "actualCurrentFiveCoordinateMetadataSHA256": "e08041cef3436b2ed223833c322a8564e009c631d7b941746361fe78d612da6a",
+    "actualCurrentOfficialNpmTwoWholeRoleMetadataSHA256": "ce69ec99f115135a754649d2f0d101079c6bb510b38382f03dfe3dfedb3bbdcb",
+    "actualExactOld40Current42DeltaSHA256": "5c96542cc9f0a69a2e4137da87659488314329ec3106a46d7d8dd7e38d0fd704",
+    "actualOfficialGlobAdvisoryDetailMetadataSHA256": "1e3ea95f9654fd56c469d5789d5e7a68746ca43ec65e8cd657ae4d28eab8b985",
+    "actualReviewedAtUtc": "2027-01-01T14:57:18.434038+00:00",
+    "currentCIReportedCountsNotExactHistoricalIDs": true,
+    "currentObservedRawPairs": 42,
+    "exactAdditionalPairs": [
+      [
+        "glob",
+        "13.0.6",
+        "GHSA-ph72-6qx5-m2gq",
+        "2026-12-30T21:45:09.336738Z"
+      ],
+      [
+        "glob",
+        "13.0.6",
+        "GHSA-w4g8-mp59-hhc3",
+        "2026-12-31T00:45:47.294594Z"
+      ]
+    ],
+    "exactBundledGlobManifest": {
+      "name": "glob",
+      "path": "node_modules/glob/package.json",
+      "sha256": "5a28ef9a1f5252feb47ffe288a6350fe99b18311462e6a9cdacbdd0bb4be6be9",
+      "version": "13.0.6"
+    },
+    "fixedVersions": {
+      "GHSA-ph72-6qx5-m2gq": "15.0.5",
+      "GHSA-w4g8-mp59-hhc3": "15.0.14"
+    },
+    "originalRaw40Preserved": true,
+    "scope": "The exact official hosted stock npm CLI v11 tool role only. Current official five previously affected public coordinates retained all 40 original tuples including modified timestamps; the only two newly observed tuples are exact glob 13.0.6. The reviewed official npm11 and npm12 whole distribution metadata still declare bundled glob ^13.0.6; both fixed versions are excluded by that major. No compatible whole released repair was identified in the current official reviewed releases. This is not old exact CI IDs, not permission to alter vendor bundles, not a waiver for other roles, new/changed tuples, or a changed official release; the next CI must independently verify the entire original actual role, raw reports, physical inputs, current role tree, and current official tags.",
+    "wholeOfficialNpmRootGlobRanges": {
+      "11.21.3": "^13.0.6",
+      "12.2.3": "^13.0.6"
+    }
+  },
   "fixedPublicMaterialSHA256": "bb69e877c30ee0d1eab4d4d2b09bc6dd39b2dc6a16985fe3ee9e31ae859ac04b",
   "fixtureLedgerInputRebinding": {
     "changedSources": {
@@ -84,7 +134,8 @@
   },
   "originalRawAdvisoryPairs": 40,
   "originalRawScannerExit": 1,
-  "reviewBasis": "Only the exact official stock npm CLI tool role in the hosted verifier. The current official v11 release and latest official v12 release retain the same forty public advisory identities; v12 declares compatible Node support but offers no security improvement. Three individual same-major package updates exist, but they are not a published whole CLI repair, and a manually modified vendor bundle is not the reviewed official CLI. Retain the raw forty findings and original exit 1; actual exact package/advisory versions and modified dates, physical inputs, hosted role and current official release tags must still match. No application, maintained installer, Docker stage, runtime, Go, or other report is covered.",
+  "prior40ReviewBasis": "Only the exact official stock npm CLI tool role in the hosted verifier. The current official v11 release and latest official v12 release retain the same forty public advisory identities; v12 declares compatible Node support but offers no security improvement. Three individual same-major package updates exist, but they are not a published whole CLI repair, and a manually modified vendor bundle is not the reviewed official CLI. Retain the raw forty findings and original exit 1; actual exact package/advisory versions and modified dates, physical inputs, hosted role and current official release tags must still match. No application, maintained installer, Docker stage, runtime, Go, or other report is covered.",
+  "reviewBasis": "The historical exact forty stock tool findings remain as reviewed; the current stock tool role adds exactly two validated glob 13.0.6 advisory tuples described by currentStockGlobExtension. Current raw count 42 is retained, not zero. Other roles and unknown or changed findings remain blocked. No historical result or current hosted physical success is manufactured.",
   "reviewedCoordinates": 144,
   "reviewedPhysicalFiles": 1927,
   "roleTreeBlobCount": 173,
@@ -105,7 +156,7 @@
     "scripts/verification/shadow_frontend_business.py",
     "scripts/verification/shadow_npm_readers.py"
   ],
-  "roleTreeSHA256": "92be00da08a7d85905f5b257ac8f737e8bd5c272091812881a947e12ebc87d55",
+  "roleTreeSHA256": "b8b5110cee63fdd156e730d72a8866352c24bfae78d468f9450b22cdacefa8f8",
   "sameMajorComponentComparisonSHA256": "48e1f522b0569a3771a262d8717325ee88af7efb1b297b06b834e6edb3c757a3",
   "schema": "campuseats-npm-stock-reviewed-role-risk-v1",
   "scope": "github-hosted-verify-stock-npm-cli",

@@ -9,7 +9,9 @@ import hashlib, json, os, re, stat, subprocess, sys, urllib.request
 from pathlib import Path
 
 PIN="bb69e877c30ee0d1eab4d4d2b09bc6dd39b2dc6a16985fe3ee9e31ae859ac04b"
-POLICY_PIN="1fe026837ce182c835993de3e80f2a9c9a289bc55612bc84f63a36fb1eb36bc9"
+POLICY_PIN="eac93c2b7c18081523527cf5145f5885126c6e1afb6e792da565fd51715d0b34"
+CURRENT_ADDITIONAL_PAIRS=[['glob', '13.0.6', 'GHSA-ph72-6qx5-m2gq', '2026-12-30T21:45:09.336738Z'], ['glob', '13.0.6', 'GHSA-w4g8-mp59-hhc3', '2026-12-31T00:45:47.294594Z']]
+CURRENT_REVIEWED_PAIR_COUNT=42
 ROLE_PATHS=('.gitattributes', 'deploy/docker/web.Dockerfile', 'frontend/admin', 'frontend/client', 'frontend/contracts', 'frontend/shared', 'scripts/audit-resolved-inputs.ps1', 'scripts/build-frontends.ps1', 'scripts/node-verified-install', 'scripts/test-fixtures', 'scripts/verification/check-client-audit.mjs', 'scripts/verification/fixture_install_coverage.py', 'scripts/verification/npm_launcher_inventory.py', 'scripts/verification/shadow_frontend_business.py', 'scripts/verification/shadow_npm_readers.py')
 FRESHNESS_URL="https://registry.npmjs.org/-/package/npm/dist-tags"
 NAME=re.compile(r"(?:@[a-z0-9_.-]+/)?[a-z0-9_.-]+")
@@ -146,6 +148,12 @@ def audit_pair_roster(data):
         key=(name,version,advisory);need(key not in result);result[key]=modified
     return result
 
+def current_reviewed_pairs(material):
+    # The immutable historical forty-row material remains unchanged.
+    old=audit_pair_roster(material["pairs"]);additional=audit_pair_roster(CURRENT_ADDITIONAL_PAIRS)
+    need(len(old)==40 and len(additional)==2 and not (set(old)&set(additional)))
+    return old|additional
+
 def scan_pages(coords,pages):
     # Exact original querybatch policy, 80 coordinates at a time, continuation
     # tokens and raw response rows. Reject unknown shape, duplicate advisory
@@ -228,13 +236,14 @@ def projection(identity,files,manifests,coord_count,pairs,affected,pages,expecte
             "phase":"complete","nodePhysicalMatch":True,"stockPhysicalFilesMatched":files,
             "stockManifestEntriesMatched":manifests,"coordinateCount":coord_count,
             "actualAffectedVersions":integer(affected,144),"actualPairs":integer(len(pairs),10000),
-            "actualQueryPages":integer(pages,100),"candidatePairs":40,"allAdvisoryTuplesExact":pairs==expected,
+            "actualQueryPages":integer(pages,100),"candidatePairs":len(expected),"allAdvisoryTuplesExact":pairs==expected,
             "originalAuditGatePreserved":True,"riskAccepted":False,"notFormalCandidate":True}
 
-def capture_stock(env,identity,material):
+def capture_stock(env,identity,material,diagnostic=None):
     # Exact GitHub-hosted setup-node official distribution; no package command
     # runs here, and arbitrary local executables/paths are not accepted.
     import shutil
+    if diagnostic is not None: diagnostic["stage"]="stock-path-and-platform"
     need(os.name=="posix")
     tr=Path(env["RUNNER_TOOL_CACHE"]);need(tr==Path("/opt/hostedtoolcache"));ordinary(tr,stat.S_ISDIR)
     base=tr/"node"/"24.24.0"/"x64"
@@ -246,11 +255,14 @@ def capture_stock(env,identity,material):
     # initialization; requiring it at the final comparison is separate.
     # The exact original symlinks are only the two official bin entries.
     stock=base/"lib"/"node_modules"/"npm";ordinary(stock,stat.S_ISDIR)
+    if diagnostic is not None: diagnostic["stage"]="stock-official-link-binding"
     for p,entry in ((npm,"npm-cli.js"),(npx,"npx-cli.js")):
         target=stock/"bin"/entry
         need(stat.S_ISLNK(p.lstat().st_mode) and os.readlink(p)=="../lib/node_modules/npm/bin/"+entry and p.resolve(strict=True)==target)
+    if diagnostic is not None: diagnostic["stage"]="stock-node-bytes"
     nd=material["node"];need(set(nd)=={"bytes","sha256"} and
          bounded(node,256*1024**2,integer(nd["bytes"],256*1024**2),only_hash=True)==nd["sha256"])
+    if diagnostic is not None: diagnostic["stage"]="stock-npm-file-tree"
     files=verify_file_tree(stock,material["files"])
     return {"identity":identity,"materialSHA256":PIN,"nodePhysicalMatch":True,
             "stockPhysicalFilesMatched":files,
@@ -273,7 +285,7 @@ def private_receipt(env):
     need(d!=workspace and not d.is_relative_to(workspace))
     return d/"pre.json"
 
-def capture_pre(env,git_head,material_path):
+def capture_pre(env,git_head,material_path,diagnostic=None):
     identity=binding(env,git_head)
     root=Path(env["RUNNER_TEMP"]);ordinary(root,stat.S_ISDIR)
     workspace=Path(env["GITHUB_WORKSPACE"]);ordinary(workspace,stat.S_ISDIR)
@@ -281,33 +293,56 @@ def capture_pre(env,git_head,material_path):
     need(d!=workspace and not d.is_relative_to(workspace))
     d.mkdir(mode=0o700,exist_ok=False)
     receipt=private_receipt(env)
-    data=capture_stock(env,identity,fixed_candidates(material_path))
+    if diagnostic is not None: diagnostic["stage"]="stock-fixed-material"
+    data=capture_stock(env,identity,fixed_candidates(material_path),diagnostic)
+    if diagnostic is not None: diagnostic["stage"]="stock-pre-receipt-write"
     raw=json.dumps(data,sort_keys=True,separators=(",",":")).encode()
     need(len(raw)<=4096)
     fd=os.open(receipt,os.O_WRONLY|os.O_CREAT|os.O_EXCL|getattr(os,"O_NOFOLLOW",0),0o600)
     with os.fdopen(fd,"wb") as f:f.write(raw)
     return data
 
-def observe(env,git_head,workspace,material_path):
+def observe(env,git_head,workspace,material_path,diagnostic=None):
     # Private preview adapter: the pre-receipt is an exclusive bounded
     # same-run artifact outside checkout, created immediately after setup-node.
     # It is never externally published; only the fixed command emits a projection.
     identity=binding(env,git_head)
     need(workspace==Path(env["GITHUB_WORKSPACE"]))
     ordinary(workspace,stat.S_ISDIR)
+    if diagnostic is not None: diagnostic["stage"]="stock-fixed-material"
     material=fixed_candidates(material_path)
+    if diagnostic is not None: diagnostic["stage"]="stock-pre-receipt"
     pre=strict(bounded(private_receipt(env),4096))
-    post=capture_stock(env,identity,material)
+    post=capture_stock(env,identity,material,diagnostic)
+    if diagnostic is not None: diagnostic["stage"]="stock-same-pre-post"
     require_same_receipt(pre,post)
+    if diagnostic is not None: diagnostic["stage"]="stock-fixture-node-binding"
     need(env.get("CAMPUSEATS_FIXTURE_NODE")==str(Path(env["RUNNER_TOOL_CACHE"])/"node"/"24.24.0"/"x64"/"bin"/"node"))
+    if diagnostic is not None: diagnostic["stage"]="stock-bom-coordinate-binding"
     bom_path=safe_member(workspace,".local/security/resolved/npm-launcher.cdx.json")
     raw=bounded(bom_path,2*1024**2)
     coords=bom_coordinates(strict(raw),post["npmCliSHA256"],material["manifests"],identity["source"])
     auditroot=workspace/".local"/"security"/"resolved"/"npm-launcher-advisories"
     ordinary(auditroot,stat.S_ISDIR)
+    if diagnostic is not None: diagnostic["stage"]="stock-complete-query-pages"
     found,pages=scan_pages(coords,load_pages(auditroot))
+    if diagnostic is not None: diagnostic["stage"]="stock-result-roster"
     affected=result_roster(bounded(auditroot/"result.json",2*1024**2),coords,found,identity["source"],hashlib.sha256(raw).hexdigest())
-    expected=audit_pair_roster(material["pairs"])
+    expected=current_reviewed_pairs(material)
+    if diagnostic is not None:
+        diagnostic["stage"]="stock-complete-physical-audit-projection"
+        # Report only validated actual tuples for the five previously reviewed public coordinates.
+        # Other coordinates contribute counts only; never output unexpected package names.
+        try:
+            known={k[:2] for k in expected}
+            current=[[*k,found[k]] for k in sorted(found) if k[:2] in known]
+            diagnostic["validatedPairCounts"]={"actual":len(found),"expected":len(expected),
+                "changedOrNew":sum(expected.get(k)!=v for k,v in found.items()),
+                "missing":sum(k not in found for k in expected),
+                "outsideKnownCoordinates":sum(k[:2] not in known for k in found)}
+            diagnostic["knownCoordinatePairs"]=current if len(current)<=64 else None
+        except Exception:
+            pass
     result=projection(identity,post["stockPhysicalFilesMatched"],len(material["manifests"]),len(coords),found,affected,pages,expected)
     result["samePreAndPostPhysicalIdentity"]=True
     return result
@@ -327,6 +362,8 @@ def reviewed_policy(path):
          policy["scope"]=="github-hosted-verify-stock-npm-cli" and policy["fixedPublicMaterialSHA256"]==PIN and
          type(policy["originalRawAdvisoryPairs"]) is int and policy["originalRawAdvisoryPairs"]==40 and
          type(policy["originalRawScannerExit"]) is int and policy["originalRawScannerExit"]==1 and
+         type(policy["currentReviewedRawAdvisoryPairs"]) is int and policy["currentReviewedRawAdvisoryPairs"]==CURRENT_REVIEWED_PAIR_COUNT and
+         policy["currentStockGlobExtension"]["exactAdditionalPairs"]==CURRENT_ADDITIONAL_PAIRS and
          policy["reviewedPhysicalFiles"]==1927 and policy["reviewedCoordinates"]==144 and
          policy["roleTreeInputs"]==list(ROLE_PATHS) and HASH.fullmatch(policy["roleTreeSHA256"]) and
          HASH.fullmatch(policy["verifyWorkflowSHA256"]) and
@@ -366,7 +403,8 @@ def current_official_release_tags():
 def reviewed_risk_projection(report,raw_exit,policy,role_sha,role_blobs,workflow_sha,tags):
     # An exception or stale/new evidence is never an acceptance. The original
     # audit still wrote its full reports and exited nonzero. Only this known
-    # role's exact forty original records can be classified as reviewed risk.
+    # role's exact forty original records plus the two specifically reviewed
+    # current glob advisory tuples can be classified as reviewed risk.
     need(type(raw_exit) is int and raw_exit==1 and policy["originalRawScannerExit"]==1 and
          role_sha==policy["roleTreeSHA256"] and role_blobs==policy["roleTreeBlobCount"] and
          workflow_sha==policy["verifyWorkflowSHA256"] and tags==policy["officialFreshness"]["requiredTags"])
@@ -375,11 +413,11 @@ def reviewed_risk_projection(report,raw_exit,policy,role_sha,role_blobs,workflow
          report["allAdvisoryTuplesExact"] is True and report["originalAuditGatePreserved"] is True and
          report["riskAccepted"] is False and report["stockPhysicalFilesMatched"]==1927 and
          report["stockManifestEntriesMatched"]==144 and report["coordinateCount"]==144 and
-         report["actualPairs"]==report["candidatePairs"]==policy["originalRawAdvisoryPairs"]==40 and
+         report["actualPairs"]==report["candidatePairs"]==policy["currentReviewedRawAdvisoryPairs"]==CURRENT_REVIEWED_PAIR_COUNT and
          report["notFormalCandidate"] is True)
     return {"schema":"campuseats-stock-npm-reviewed-risk-v1","identity":report["identity"],
             "scope":"github-hosted-verify-stock-npm-cli","riskAccepted":True,
-            "rawScannerExit":raw_exit,"rawAdvisoryPairs":report["actualPairs"],"acceptedRiskPairs":40,
+            "rawScannerExit":raw_exit,"rawAdvisoryPairs":report["actualPairs"],"acceptedRiskPairs":CURRENT_REVIEWED_PAIR_COUNT,
             "physicalFilesMatched":report["stockPhysicalFilesMatched"],"coordinatesMatched":report["coordinateCount"],
             "allAdvisoryTuplesExact":True,"samePreAndPostPhysicalIdentity":True,
             "roleSourceMatched":True,"officialReleaseTagsMatch":True,"originalRawReportsUnchanged":True,
@@ -390,31 +428,48 @@ def main(argv=None,env=None):
     env=os.environ if env is None else env
     phase=("decide" if argv and argv[0]=="decide" else
            argv[0] if len(argv)==1 and argv[0] in ("pre","post") else "unknown")
+    diagnostic={"stage":"invocation"}
     try:
         need(phase!="unknown")
         if phase=="decide":
             need(len(argv)==2 and argv[1]=="1")
+        diagnostic["stage"]="hosted-run-binding"
         identity=binding(env,env.get("GITHUB_SHA",""))
+        diagnostic["stage"]="workspace-binding"
         workspace=Path(__file__).resolve().parents[2]
         need(workspace==Path(env["GITHUB_WORKSPACE"]) and workspace==Path.cwd().resolve(strict=True))
+        diagnostic["stage"]="checkout-binding"
         git_head=current_git_head(workspace);need(git_head==identity["source"])
         material=workspace/"scripts"/"verification"/"fixed-linux-stock-public.json"
         if phase=="pre":
-            capture_pre(env,git_head,material)
+            diagnostic["stage"]="stock-pre-custody"
+            capture_pre(env,git_head,material,diagnostic)
             report={"schema":"campuseats-stock-npm-public-role-preview-v1","identity":identity,
                     "phase":"pre","projectionAvailable":True,"originalAuditGatePreserved":True,"riskAccepted":False}
         else:
-            report=observe(env,git_head,workspace,material)
+            diagnostic["stage"]="stock-observe"
+            report=observe(env,git_head,workspace,material,diagnostic)
             if phase=="decide":
+                diagnostic["stage"]="reviewed-policy-binding"
                 policy=reviewed_policy(workspace/"scripts"/"verification"/"stock-npm11-reviewed-risk-r1.json")
+                diagnostic["stage"]="role-tree-binding"
                 role_sha,role_blobs=current_role_tree(workspace,git_head)
+                diagnostic["stage"]="workflow-binding"
                 workflow_sha=bounded(workspace/".github"/"workflows"/"verify.yml",128*1024,only_hash=True)
+                diagnostic["stage"]="official-release-metadata"
                 tags=current_official_release_tags()
+                diagnostic["stage"]="reviewed-risk-exact-comparison"
+                diagnostic["comparison"]={"roleTreeMatched":role_sha==policy["roleTreeSHA256"] and role_blobs==policy["roleTreeBlobCount"],
+                    "workflowMatched":workflow_sha==policy["verifyWorkflowSHA256"],
+                    "officialTagsMatched":tags==policy["officialFreshness"]["requiredTags"],
+                    "allAdvisoryTuplesExact":report["allAdvisoryTuplesExact"],
+                    "actualPairs":report["actualPairs"],"reviewedPairs":policy["currentReviewedRawAdvisoryPairs"]}
                 report=reviewed_risk_projection(report,1,policy,role_sha,role_blobs,workflow_sha,tags)
     except Exception:
         report={"schema":"campuseats-stock-npm-public-role-preview-v1","phase":phase,
                 "projectionAvailable":False,"reason":"invalid-or-unavailable-fixed-shape",
-                "originalAuditGatePreserved":True,"riskAccepted":False}
+                "originalAuditGatePreserved":True,"riskAccepted":False,
+                "diagnostic":diagnostic}
     print(json.dumps(report,sort_keys=True,separators=(",",":")),flush=True)
     return 1 if phase=="decide" and report["riskAccepted"] is not True else 0
 

@@ -28,19 +28,26 @@ function Invoke-InputScan([string]$Name, [string]$Kind, [array]$Source, [hashtab
   $log = Join-Path $out "$Name.log"
   $entry = [ordered]@{name=$Name; sourceRevision=$Revision; run=$env:GITHUB_RUN_ID; attempt=$env:GITHUB_RUN_ATTEMPT; scanner='Trivy 0.76.0'; identity=$Identity;
     started=[DateTimeOffset]::UtcNow.ToString('o'); finished=$null; status='incomplete'; reason=$null}
+  $diagnosticStage='scan-execution'
+  $data=$null
+  $gate=$null
   try {
     & $scanner $Kind --cache-dir $cache --timeout 12m --no-progress --scanners vuln,license --pkg-types os,library --list-all-pkgs --format json --output $report @Source *> $log
     if ($LASTEXITCODE -ne 0) { throw 'Scanner execution or database acquisition failed.' }
+    $diagnosticStage='report-parse'
     $data = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
+    $diagnosticStage='report-identity'
     if ($Kind -ceq 'image') {
       $wanted = if ($Identity.ContainsKey('config')) { $Identity.config } else { $Identity.inputConfig }
       if ($wanted -cnotmatch '^sha256:[0-9a-f]{64}$' -or $data.Metadata.ImageID -cne $wanted) { throw 'Scan report image ID differs from the actual recorded input.' }
     }
+    $diagnosticStage='linked-package-coverage'
     if ($ExpectedClass -ceq 'lang-pkgs') {
       $go=@($data.Results | Where-Object { $_.Class -ceq 'lang-pkgs' -and $_.Type -ceq 'gobinary' })
       if (!$go.Count -or !@($go | ForEach-Object { $_.Packages } | Where-Object { $_.Name -and $_.Version }).Count) { throw 'The real Go helper executable or its linked module inventory is missing.' }
       if ($data.Metadata.OS.Family -and !@($data.Results | Where-Object { $_.Class -ceq 'os-pkgs' -and $_.Packages.Count }).Count) { throw 'Recognized OS does not have a package inventory.' }
     }
+    $diagnosticStage='database-identity'
     $dbMeta = Join-Path $cache 'db/metadata.json'
     if (!(Test-Path -LiteralPath $dbMeta)) { throw 'Scanner DB date missing.' }
     $meta = Get-Content -LiteralPath $dbMeta -Raw | ConvertFrom-Json
@@ -64,16 +71,55 @@ function Invoke-InputScan([string]$Name, [string]$Kind, [array]$Source, [hashtab
       $entry.javaArtifactDatabase=@{sha256=$dbHashes[$key];metadataSha256=(Get-FileHash $javaMeta -Algorithm SHA256).Hash;updatedAt=$j.UpdatedAt}
     }
     $entry.databaseMetadataSha256 = (Get-FileHash -LiteralPath $dbMeta -Algorithm SHA256).Hash
+    $diagnosticStage='cyclonedx'
     & $scanner convert --format cyclonedx --output (Join-Path $out "$Name.cdx.json") $report *>> $log
     if ($LASTEXITCODE -ne 0) { throw 'Could not derive a component inventory.' }
+    $diagnosticStage='original-vulnerability-gate'
     $gate = Test-VulnerabilityGate -Report $report -Gate (Join-Path $out "$Name-findings.json") -ExpectedClass $ExpectedClass
     if ($gate -ne 0) { $entry.status='findings'; throw 'Open findings require remediation and a matching re-scan.' }
     $entry.status = 'passed'
+    $diagnosticStage='complete'
   } catch {
     $entry.reason = $_.Exception.Message
   } finally {
     $entry.finished = [DateTimeOffset]::UtcNow.ToString('o')
     $results.Add($entry)
+    if ($Scope -ceq 'Helpers') {
+      # Public diagnostics only; never print a path, raw target, arbitrary image
+      # reference, finding body, exception, ID or credentials. No new scan/read.
+      try {
+        $role = 'other-fixture'
+        if ($Name -ceq 'prometheus-rules') { $role='prometheus-rules' }
+        else {
+          switch -CaseSensitive ($Identity.requested) {
+            'mysql:8.4' {$role='mysql-fixture'}
+            'redis:7.4-alpine' {$role='redis-fixture'}
+            'testcontainers/ryuk:0.14.0' {$role='ryuk-fixture'}
+            'campuseats-fixture/toxiproxy:2.13.0-go1.27.5-r2' {$role='toxiproxy-fixture'}
+          }
+        }
+        $rawVulnerabilityCount=$null
+        if ($null -ne $data -and $null -ne $data.Results) {
+          $rawVulnerabilityCount=0
+          foreach ($r in @($data.Results)) { foreach ($v in @($r.Vulnerabilities)) { if ($null -ne $v) { $rawVulnerabilityCount++ } } }
+        }
+        $reasonCode=$diagnosticStage
+        switch -CaseSensitive ($entry.reason) {
+          'Required package class is missing from the full scan report.' {$reasonCode='required-package-class-missing'}
+          'Required OS package inventory is missing from the full scan report.' {$reasonCode='required-os-inventory-missing'}
+          'Invalid vulnerability record.' {$reasonCode='invalid-vulnerability-record'}
+          'Open findings require remediation and a matching re-scan.' {$reasonCode='open-findings'}
+          'The real Go helper executable or its linked module inventory is missing.' {$reasonCode='linked-module-inventory-missing'}
+          'Recognized OS does not have a package inventory.' {$reasonCode='recognized-os-inventory-missing'}
+        }
+        $diagnostic=[ordered]@{schema='campuseats-helper-scan-safe-diagnostic-v1';role=$role;scanName=$Name;status=$entry.status;
+          requiredClass=$ExpectedClass;stage=$diagnosticStage;reasonCode=$reasonCode;rawVulnerabilityRecords=$rawVulnerabilityCount;
+          originalGateExit=$gate;originalGateUnchanged=$true}
+        Write-Host ($diagnostic | ConvertTo-Json -Compress -Depth 3)
+      } catch {
+        Write-Host '{"schema":"campuseats-helper-scan-safe-diagnostic-v1","projectionAvailable":false,"originalGateUnchanged":true}'
+      }
+    }
   }
 }
 

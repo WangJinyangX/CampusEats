@@ -38,7 +38,14 @@ try {
     $ex = $LASTEXITCODE
     $v = Get-Content -LiteralPath $audit -Raw | ConvertFrom-Json
     if ($null -eq $v.metadata.vulnerabilities.total -or $v.error) { throw 'npm audit coverage is unknown.' }
-    if ($ex -ne 0 -or $v.metadata.vulnerabilities.total -ne 0) { $gate=$true }
+    if ($ex -ne 0 -or $v.metadata.vulnerabilities.total -ne 0) {
+      $gate=$true
+      # Public diagnosis only; retain the original raw report, exit and hard gate.
+      if ($env:GITHUB_ACTIONS -eq 'true') {
+        try { & python3 -B scripts/verification/npm_actual_audit_public_summary.py --scope $app --revision $Revision --raw-exit $ex }
+        catch { Write-Host '{"schema":"campuseats-npm-actual-audit-public-summary-v1","projectionAvailable":false,"originalGateUnchanged":true}' }
+      }
+    }
   }
   # The original scanner writes every successful raw query/response and its complete findings.
   # Preserve its actual exit. Only candidate-specific, independently reviewed POM-only

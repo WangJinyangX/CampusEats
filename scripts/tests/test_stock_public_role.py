@@ -128,17 +128,31 @@ class FixedPublicRole(unittest.TestCase):
 
     def test_reviewed_risk_all_exact_and_every_change_fails(self):
         policy=p.reviewed_policy(ROOT/"stock-npm11-reviewed-risk-r1.json")
-        report=p.projection(p.binding(ENV,SOURCE),1927,144,144,EXPECTED,5,2,EXPECTED)
+        current=p.current_reviewed_pairs(M)
+        self.assertEqual(len(current),42);self.assertEqual(len(EXPECTED),40)
+        self.assertEqual({k:v for k,v in current.items() if k not in EXPECTED},p.audit_pair_roster(p.CURRENT_ADDITIONAL_PAIRS))
+        self.assertTrue(all(current[k]==v for k,v in EXPECTED.items()))
+        report=p.projection(p.binding(ENV,SOURCE),1927,144,144,current,5,2,current)
         report["samePreAndPostPhysicalIdentity"]=True
         role=policy["roleTreeSHA256"];blobs=policy["roleTreeBlobCount"];workflow=policy["verifyWorkflowSHA256"]
         tags=policy["officialFreshness"]["requiredTags"]
         actual=p.reviewed_risk_projection(report,1,policy,role,blobs,workflow,tags)
-        self.assertEqual((actual["rawScannerExit"],actual["rawAdvisoryPairs"],actual["acceptedRiskPairs"]),(1,40,40))
+        self.assertEqual((actual["rawScannerExit"],actual["rawAdvisoryPairs"],actual["acceptedRiskPairs"]),(1,42,42))
         self.assertTrue(actual["riskAccepted"]);self.assertTrue(actual["otherAuditGatesUnchanged"])
         self.assertNotIn("GHSA-",json.dumps(actual))
-        for k,v in (("allAdvisoryTuplesExact",False),("samePreAndPostPhysicalIdentity",False),("actualPairs",39),
+        for k,v in (("allAdvisoryTuplesExact",False),("samePreAndPostPhysicalIdentity",False),("actualPairs",39),("actualPairs",40),("actualPairs",43),
                     ("nodePhysicalMatch",False),("riskAccepted",True),("stockPhysicalFilesMatched",1926)):
             with self.subTest(k=k),self.assertRaises(ValueError):p.reviewed_risk_projection(report|{k:v},1,policy,role,blobs,workflow,tags)
+        # Equal-count changed or substituted exact current advisory tuples still fail.
+        for mode in ("changed-modified","substituted-id","missing-new","extra-unknown"):
+            changed=dict(current);k=next(iter(p.audit_pair_roster(p.CURRENT_ADDITIONAL_PAIRS)))
+            if mode=="changed-modified":changed[k]="2027-01-01T00:00:00Z"
+            elif mode=="substituted-id":changed[("glob","13.0.6","GHSA-aaaa-bbbb-cccc")]=changed.pop(k)
+            elif mode=="missing-new":changed.pop(k)
+            else:changed[("other","1.0.0","GHSA-aaaa-bbbb-cccc")]="2027-01-01T00:00:00Z"
+            bad=p.projection(p.binding(ENV,SOURCE),1927,144,144,changed,5,2,current)
+            bad["samePreAndPostPhysicalIdentity"]=True
+            with self.subTest(mode=mode),self.assertRaises(ValueError):p.reviewed_risk_projection(bad,1,policy,role,blobs,workflow,tags)
         for args in ((2,role,blobs,workflow,tags),(1,"a"*64,blobs,workflow,tags),(1,role,blobs-1,workflow,tags),
                      (1,role,blobs,"b"*64,tags),(1,role,blobs,workflow,tags|{"latest":"12.2.4"})):
             with self.subTest(args=args),self.assertRaises(ValueError):p.reviewed_risk_projection(report,args[0],policy,args[1],args[2],args[3],args[4])
