@@ -59,3 +59,32 @@ test("a synthetic linked Redis command cannot address another owner, service, ne
   assert.deepEqual(fixtureProfile("redis_failure_test","redis-fault-network"),{root:false,capped:true,redis:false});
   assert.throws(()=>fixtureProfile("cluster_test","redis-fault-network"));
 });
+
+test("failed maintained MySQL health observation keeps the original wait context, arguments, result and rejection", async () => {
+  const {observeFailedHealthWait}=require("./cluster-worker.cjs");
+  const args=[{},new Map(),123];const marker={};let calls=0,observations=0;
+  const success={async waitUntilReady(...actual){calls++;assert.equal(this,success);assert.deepEqual(actual,args);return marker;}};
+  assert.equal(observeFailedHealthWait(success,()=>{observations++;}),success);
+  assert.equal(await success.waitUntilReady(...args),marker);assert.equal(calls,1);assert.equal(observations,0);
+  const original=new Error("original health error");
+  const failure={async waitUntilReady(...actual){calls++;assert.equal(this,failure);assert.deepEqual(actual,args);throw original;}};
+  assert.equal(observeFailedHealthWait(failure,async()=>{observations++;throw Error("diagnostic unavailable");}),failure);
+  await assert.rejects(failure.waitUntilReady(...args),error=>error===original);
+  assert.equal(calls,2);assert.equal(observations,1);
+});
+test("owned MySQL health projection emits only fixed state/exit/category facts, not raw output or identity", () => {
+  const {projectOwnedMysqlHealth}=require("./cluster-worker.cjs");
+  const id="a".repeat(64),image="sha256:"+"b".repeat(64),owner="a0a00a00-aaaa-4aaa-8aaa-000000000000";
+  const state={id,image,owner,state:"running",exitCode:0,oomKilled:false,stateError:"",
+    health:{Status:"unhealthy",FailingStreak:2,Log:[
+      {ExitCode:1,Output:"ERROR 1045 Access denied for user PRIVATE-MARKER"},
+      {ExitCode:-1,Output:"Can't connect to MySQL server at PRIVATE-MARKER"}]}};
+  const out=projectOwnedMysqlHealth(state,id,image,owner);
+  assert.equal(out.actualOwnContainerBound,true);assert.equal(out.healthStatus,"unhealthy");
+  assert.deepEqual(out.healthChecks,[{exitCode:1,categories:["authentication"]},{exitCode:-1,categories:["connection-unavailable"]}]);
+  const json=JSON.stringify(out);for(const secret of ["PRIVATE-MARKER",id,image,owner])assert.ok(!json.includes(secret));
+  for(const bad of [{...state,id:"c".repeat(64)},{...state,owner:"wrong"},{...state,image:"sha256:"+"c".repeat(64)}])
+    assert.deepEqual(projectOwnedMysqlHealth(bad,id,image,owner),{schema:"campuseats-maintained-mysql-failed-health-v1",available:false,reason:"identity-unbound"});
+  const empty=projectOwnedMysqlHealth({...state,health:null},id,image,owner);
+  assert.equal(empty.healthStatus,"absent");assert.equal(empty.healthChecks,null);
+});

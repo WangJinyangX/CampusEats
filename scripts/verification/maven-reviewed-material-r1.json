@@ -81,7 +81,7 @@
     "executedPluginGoals": "7d249f9e6b4f5308761ebaecc9e52bcf335b075b5ac6aff3f141e2df11919a75",
     "externalArchives": "fe4bb3b1432d5549a077695a068047d29a5bb1dac831c7a54bb7b5a81faf4ca3",
     "metadataOnlyStarters": "fe7647d272b5e2f36273b6273e5eff1764917ef622e6dc89655251766a6566e1",
-    "ownedInputs": "b07732decc36c226b23bd1f2a2a32eb35f9545c715b42a77eb9cbe6e4a8a8b60",
+    "ownedInputs": "dae673faf9c2166eeffcaa11cea921764f1a60539393f55465eef0ba0e11b829",
     "packagedMembers": "7cb2e572ea3b964376134a457d946e1b00f18568c3749e21b37395d8bd264dde",
     "packagingTool": "16e249237237b22689895a1824bdc81d00e1817a0a3f4ad65ff9543f52bc041f",
     "runtimeLibraries": "f93000939770774042afda45c8ba86ecf817abfad8c4630c305b444a75774b8c",
@@ -124,5 +124,20 @@
     "previousGitBlob": "3166d597ddec83b5672ab2ee7c138086e8ba56ec",
     "currentGitBlob": "a40ea54f1e69c5a1cb5eda40c35a527c48a073e7",
     "scope": "Mechanical same sole hosted fixture receipt read race correction; prior raw Maven findings, physical checks, exact official records and current revalidation stay unchanged. No new actual result."
+  },
+  "maintainedMysqlFailedHealthDiagnosticRoleRebinding": {
+    "previousReviewedOwnedInputsSHA256": "b07732decc36c226b23bd1f2a2a32eb35f9545c715b42a77eb9cbe6e4a8a8b60",
+    "currentOwnedInputsSHA256": "dae673faf9c2166eeffcaa11cea921764f1a60539393f55465eef0ba0e11b829",
+    "onlyChangedInputPaths": {
+      "scripts/test-fixtures/cluster-worker.cjs": {
+        "oldBlob": "a40ea54f1e69c5a1cb5eda40c35a527c48a073e7",
+        "newBlob": "e667f12fc4b546223dfc3d23a3ca1b0217ac2f1f"
+      },
+      "scripts/test-fixtures/cluster-worker.test.cjs": {
+        "oldBlob": "ab2a731af863342cdec3ac452377badf0d3ef924",
+        "newBlob": "593a2d2aa28a845c8b995ceac1d97b3d3871caf2"
+      }
+    },
+    "scope": "Mechanical owned input binding for bounded actual failed-owned maintained MySQL health/state diagnosis and its direct pure tests only. Original wait, business tests, raw Maven findings, physical and current official checks stay unchanged."
   }
 }

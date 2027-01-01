@@ -92,6 +92,81 @@ function bindMaintainedFixture(builder,expected) {
   return builder.withPullPolicy({shouldPull:()=>"never"});
 }
 
+// Only the maintained, exact hosted MySQL fixture that already passed the
+// original owner/config/port proof may be diagnosed after its existing wait
+// rejects. No actual wait/probe adjustment, image pull, retry or cleanup change.
+const mysqlFailureCategories=[
+  ["client-or-probe-command-missing", /(?:\bmysql\b|\bgrep\b)\s*:\s*(?:command )?not found|executable file not found|command not found/i],
+  ["connection-unavailable", /can.t connect to (?:local )?mysql server|\b(?:ERROR\s+)?200[23]\b|connection refused|connection reset/i],
+  ["authentication", /access denied for user|\bERROR\s+1045\b|authentication plugin/i],
+  ["database-missing", /unknown database|\bERROR\s+1049\b/i],
+  ["tls", /ssl connection error|tls error|certificate verification/i],
+  ["library-loader", /error while loading shared libraries|symbol lookup error|\bGLIBC_[0-9]|undefined symbol/i],
+  ["permissions", /permission denied|operation not permitted/i],
+  ["timeout", /timed?\s*out|timeout|context deadline exceeded/i],
+  ["server-initialization", /initializing database|initializing of server|database files initialized|mysql init process/i],
+  ["server-ready", /ready for connections/i],
+  ["server-failure", /unknown (?:option|variable)|\baborting\b|initialization (?:failed|error)|fatal error/i],
+  ["memory-pressure", /out of memory|oom.?kill/i]
+];
+function classifyMysqlFailureText(text) {
+  if(typeof text!=="string"||text.length>8192)return ["unavailable"];
+  if(!text.trim())return ["empty"];
+  const labels=mysqlFailureCategories.filter(([,pattern])=>pattern.test(text)).map(([label])=>label);
+  return labels.length?labels:["unclassified"];
+}
+function fixedExitCode(value) {return Number.isInteger(value)&&value>=-1&&value<=255?value:null;}
+function projectOwnedMysqlHealth(value,id,expectedConfig,expectedOwner) {
+  const schema="campuseats-maintained-mysql-failed-health-v1";
+  if(!ID.test(id)||!/^sha256:[a-f0-9]{64}$/.test(expectedConfig)||!OWNER.test(expectedOwner)||
+     !value||value.id!==id||value.image!==expectedConfig||value.owner!==expectedOwner)return {schema,available:false,reason:"identity-unbound"};
+  const state=["created","running","paused","restarting","removing","exited","dead"].includes(value.state)?value.state:"unknown";
+  const health=value.health;
+  const healthStatus=["starting","healthy","unhealthy"].includes(health?.Status)?health.Status:(health==null?"absent":"unknown");
+  const log=Array.isArray(health?.Log)?health.Log:null;
+  const healthChecks=log===null?null:log.slice(-5).map(item=>({exitCode:fixedExitCode(item?.ExitCode),categories:classifyMysqlFailureText(item?.Output)}));
+  return {schema,available:true,actualOwnContainerBound:true,state,exitCode:fixedExitCode(value.exitCode),
+    oomKilled:typeof value.oomKilled==="boolean"?value.oomKilled:null,
+    stateErrorCategories:classifyMysqlFailureText(value.stateError),healthStatus,
+    failingStreak:Number.isInteger(health?.FailingStreak)&&health.FailingStreak>=0&&health.FailingStreak<=1000000?health.FailingStreak:null,
+    healthChecks,healthCheckCount:log===null?null:log.length};
+}
+async function observeFailedOwnedMysql(builder,expectedConfig) {
+  const schema="campuseats-maintained-mysql-failed-health-v1";
+  const id=builder.campusObservedMysqlId;
+  let projection={schema,available:false,reason:"identity-unbound"};
+  if(ID.test(id||"")&&/^sha256:[a-f0-9]{64}$/.test(expectedConfig||"")&&OWNER.test(owner)){
+    try {
+      // Read only this already verified own container, never Config.Env, mounts,
+      // data, credentials, arbitrary logs or an unrelated image.
+      const format='{"id":{{json .Id}},"image":{{json .Image}},"owner":{{json (index .Config.Labels "campuseats.fixture-owner")}},"state":{{json .State.Status}},"exitCode":{{json .State.ExitCode}},"oomKilled":{{json .State.OOMKilled}},"stateError":{{json .State.Error}},"health":{{json .State.Health}}}';
+      const {stdout}=await run("docker",["container","inspect","--format",format,id],{encoding:"utf8",timeout:5000,maxBuffer:65536,windowsHide:true});
+      projection=projectOwnedMysqlHealth(JSON.parse(stdout),id,expectedConfig,owner);
+    } catch {projection={schema,available:false,reason:"own-inspect-unavailable"};}
+  }
+  // Only the bounded fixed projection, not ID/owner/path or native output.
+  process.stderr.write(JSON.stringify(projection)+"\n");
+}
+function observeFailedHealthWait(strategy,observe) {
+  // Decorate this one new strategy instance, not the SDK or global prototype.
+  // The exact original invocation, this/args, return value and error are kept.
+  const original=strategy.waitUntilReady;
+  if(typeof original!=="function")return strategy;
+  try {
+    strategy.waitUntilReady=async function(...args){
+      try {return await original.apply(this,args);}
+      catch(error){try{await observe();}catch{}throw error;}
+    };
+  } catch {} // diagnostic support cannot change startup qualification
+  return strategy;
+}
+function mysqlFixtureHealthWait(builder,expected) {
+  const original=Wait.forHealthCheck();
+  if(!expected.config||expected.ref!=="campuseats-mysql:v1"||process.env.GITHUB_ACTIONS!=="true")return original;
+  builder.campusObserveOwnedMysql=true;
+  return observeFailedHealthWait(original,()=>observeFailedOwnedMysql(builder,expected.config));
+}
+
 let ending = false;
 let stopping;
 const labels = { "campuseats.test-suite": suite, "campuseats.fixture-owner": owner };
@@ -178,6 +253,7 @@ const localOnly = Base => class LocalFixture extends Base {
     const binds=JSON.parse(await docker(["container","inspect","--format","{{json .HostConfig.PortBindings}}", id]));
     if(!binds || !Object.keys(binds).length || Object.values(binds).some(entries=>!entries.length || entries.some(e=>e.HostIp!=="127.0.0.1"))) throw Error("Docker did not bind this fixture exclusively on loopback");
     logOwned("container",id);
+    if(this.campusObserveOwnedMysql && this.campusExpectedConfig)this.campusObservedMysqlId=id;
   }
   async beforeContainerCreated() {
     if (super.beforeContainerCreated) await super.beforeContainerCreated();
@@ -271,7 +347,7 @@ async function main({ unhealthyRedis=false }={}) {
       ? 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --protocol=tcp -h127.0.0.1 -uroot "$MYSQL_DATABASE" --batch --skip-column-names -e "SELECT 1" | grep -qx 1'
       : 'MYSQL_PWD="$MYSQL_PASSWORD" mysql --protocol=tcp -h127.0.0.1 -u"$MYSQL_USER" "$MYSQL_DATABASE" --batch --skip-column-names -e "SELECT 1" | grep -qx 1';
     const mysql=await startOwned(mysqlBuilder.withHealthCheck({ test: ["CMD-SHELL",mysqlProbe],interval:1000,timeout:3000,retries:90 })
-      .withWaitStrategy(Wait.forHealthCheck()),dbRefs.mysql.ref);
+      .withWaitStrategy(mysqlFixtureHealthWait(mysqlBuilder,dbRefs.mysql)),dbRefs.mysql.ref);
     const redis = profile.redis ? await startOwned(bindMaintainedFixture(new LocalGenericContainer(dbRefs.redis.ref),dbRefs.redis).withExposedPorts(6379)
       .withHealthCheck({test:["CMD-SHELL",unhealthyRedis ? "exit 1" : "redis-cli PING | grep -qx PONG"],interval:1000,timeout:3000,retries:unhealthyRedis?2:40})
       .withWaitStrategy(Wait.forHealthCheck()),dbRefs.redis.ref,unhealthyRedis?12_000:timeout) : null;
@@ -306,7 +382,7 @@ async function main({ unhealthyRedis=false }={}) {
     await close;
   } finally { try { await stopAll(); } finally { process.stdin.pause(); process.stdin.destroy(); } }
 }
-module.exports = { localOnly, requireRuntime, receipt, fixtureDatabase, fixtureProfile, commerceRedisIdentity, linkedRedisIdentity };
+module.exports = { localOnly, requireRuntime, receipt, fixtureDatabase, fixtureProfile, commerceRedisIdentity, linkedRedisIdentity, projectOwnedMysqlHealth, observeFailedHealthWait };
 if (require.main === module) {
   const args=process.argv.slice(2);
   const action=async () => {

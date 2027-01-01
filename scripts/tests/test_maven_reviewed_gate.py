@@ -89,7 +89,10 @@ class ReviewedMavenGate(unittest.TestCase):
         self.assertEqual(maintained["previousReviewedOwnedInputsSHA256"],latest["currentOwnedInputs"])
         atomic=public["maintainedDBFixtureReceiptAtomicReadRebinding"]
         self.assertEqual(atomic["previousReviewedOwnedInputsSHA256"],maintained["currentOwnedInputsSHA256"])
-        self.assertEqual(public["profile"]["ownedInputs"],atomic["currentOwnedInputsSHA256"])
+        mysqlDiagnostic=public["maintainedMysqlFailedHealthDiagnosticRoleRebinding"]
+        self.assertEqual(mysqlDiagnostic["previousReviewedOwnedInputsSHA256"],atomic["currentOwnedInputsSHA256"])
+        self.assertEqual(public["profile"]["ownedInputs"],mysqlDiagnostic["currentOwnedInputsSHA256"])
+        self.assertEqual(set(mysqlDiagnostic["onlyChangedInputPaths"]),{"scripts/test-fixtures/cluster-worker.cjs","scripts/test-fixtures/cluster-worker.test.cjs"})
         self.assertEqual(atomic["onlyChangedInputPath"],"scripts/test-fixtures/cluster-worker.cjs")
         self.assertEqual(maintained["onlyChangedInputPath"],"scripts/test-fixtures/cluster-worker.cjs")
         self.assertEqual(latest["previousOwnedInputs"],rebind["currentOwnedInputs"])
