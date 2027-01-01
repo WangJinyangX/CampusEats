@@ -13,6 +13,7 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import shlex
+import stat
 import subprocess
 import time
 import unicodedata
@@ -95,6 +96,38 @@ ORACLE_MYSQL_PATCHES = (
      "a7ba34cb6cd517aacc27bb04f0dbf2d510fd0f8c87d8e3ae0ed8d4d2d656cbad", "ELSA-2026-121299"),
 )
 ORACLE_SOURCE_BASE = "https://yum.oracle.com/repo/OracleLinux/OL9/baseos/latest/x86_64/getPackageSource/"
+MYSQL_SHELL_INPUTS = {
+    "mysql-shell-vendor/mysql-shell-26.10.0.1-1.el9.x86_64.rpm": ("https://repo.mysql.com/yum/mysql-tools-innovation-community/el/9/x86_64/mysql-shell-26.10.0.1-1.el9.x86_64.rpm", "cd0f77e9ea68de3055ae9a3fe0ec4d6c1ab1fc2305a7543f446c02165062ea45", 133975967),
+    "mysql-shell-vendor/mysql-shell-signing-key.asc": ("https://repo.mysql.com/RPM-GPG-KEY-mysql-2025", "a4bcd9f16a53cc763f87b9955dbcdced33c7aa90296b157eb6ceef0f156f4327", 3175),
+}
+MYSQL_SHELL_SOURCE = ("mysql-shell-26.10.0.1-1.el9.src.rpm", "https://repo.mysql.com/yum/mysql-tools-innovation-community/el/9/SRPMS/mysql-shell-26.10.0.1-1.el9.src.rpm",
+                      "087c1e146d795190273f0c22a1281018775bd9ac91b7d9fe0d32f4177ab6ca2a", 174792831)
+MYSQL_SHELL_KEY_FINGERPRINT = "BCA43417C3B485DD128EC6D4B7B3B788A8D3785C"
+MYSQL_SHELL_INSTALLED = "mysql-shell|26.10.0.1-1.el9|x86_64|mysql-shell-26.10.0.1-1.el9.src.rpm"
+MYSQL_GOSU_INPUTS = {
+    "gosu-1.20-amd64": ("https://github.com/tianon/gosu/releases/download/1.20/gosu-amd64",
+        "b1892636c281590f34bc63c1118f058cd9de66c4ea463772e3909672d8b302ac"),
+    "gosu-1.20-amd64.asc": ("https://github.com/tianon/gosu/releases/download/1.20/gosu-amd64.asc",
+        "cc08c8b99953396c88ea15955b489d378ad28da511c69ec0deccf137679ef827"),
+    "gosu-1.20-signing-key.asc": ("https://keys.openpgp.org/vks/v1/by-fingerprint/B42F6819007F00F88E364FD4036A9C25BF357DD4",
+        "1c4c20f7b2a036e7d1bd9a153342662896041d71b5c89e66fa47cef15e196a6b"),
+    "gosu-1.20-source.tar.gz": ("https://codeload.github.com/tianon/gosu/tar.gz/29b939aa5bd4dc588af765b8248f6e39150d2565",
+        "2b70da8a5480fafedc16bb1fc91b572f064d03df736cbd91a616af2f1b66ab51"),
+    "gosu-1.20-LICENSE": ("https://raw.githubusercontent.com/tianon/gosu/29b939aa5bd4dc588af765b8248f6e39150d2565/LICENSE",
+        "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"),
+    "gosu-moby-sys-user-0.4.1-source.zip": ("https://proxy.golang.org/github.com/moby/sys/user/@v/v0.4.1.zip",
+        "acfdb68bda18ee112adacf55e0b20752a1f5633c55fb020f2a10a9b2eeaec46a"),
+    "gosu-golang-x-sys-0.1.0-source.zip": ("https://proxy.golang.org/golang.org/x/sys/@v/v0.1.0.zip",
+        "e7cbe58ed3745ba63d482fe82603119bd635f9a5dd914ed95a4c1826fdcf54a7"),
+    "gosu-go-1.24.6-LICENSE": ("https://raw.githubusercontent.com/golang/go/refs/tags/go1.24.6/LICENSE",
+        "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"),
+    "gosu-go-1.24.6-PATENTS": ("https://raw.githubusercontent.com/golang/go/refs/tags/go1.24.6/PATENTS",
+        "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"),
+    "gosu-golang-x-sys-0.1.0-LICENSE": ("https://raw.githubusercontent.com/golang/sys/refs/tags/v0.1.0/LICENSE",
+        "2d36597f7117c38b006835ae7f537487207d8ec407aa9d9980794b2030cbc067"),
+    "gosu-golang-x-sys-0.1.0-PATENTS": ("https://raw.githubusercontent.com/golang/sys/refs/tags/v0.1.0/PATENTS",
+        "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"),
+}
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -146,6 +179,8 @@ def verify_mysql_downloads(recipe):
     expected = {f"{package}-{version}.x86_64.rpm"
                 for _, version, packages, _, _ in ORACLE_MYSQL_PATCHES for package in packages}
     downloads = {}
+    gosu_downloads = {}
+    shell_downloads = {}
     for instruction in recipe.replace("\\\n", " ").splitlines():
         if not re.match(r"(?i)^\s*ADD\s", instruction):
             continue
@@ -153,12 +188,30 @@ def verify_mysql_downloads(recipe):
         if len(args) != 4 or not re.fullmatch(r"--checksum=sha256:[0-9a-f]{64}", args[1]):
             raise ValueError("Expected checksum-pinned MySQL package")
         filename = PurePosixPath(args[3]).name
+        relative = args[3][len("/runtime-rpms/"):] if args[3].startswith("/runtime-rpms/") else ""
+        if relative in MYSQL_SHELL_INPUTS:
+            url, checksum, _ = MYSQL_SHELL_INPUTS[relative]
+            if args[2] != url or args[1] != "--checksum=sha256:" + checksum or relative in shell_downloads:
+                raise ValueError("Unexpected vendor Shell material origin, destination or checksum")
+            shell_downloads[relative] = checksum
+            continue
+        if filename in MYSQL_GOSU_INPUTS:
+            url, checksum = MYSQL_GOSU_INPUTS[filename]
+            if (args[2] != url or args[3] != "/runtime-rpms/" + filename
+                    or args[1] != "--checksum=sha256:" + checksum or filename in gosu_downloads):
+                raise ValueError("Unexpected Gosu material origin, destination or checksum")
+            gosu_downloads[filename] = checksum
+            continue
         if (args[2] != base + filename or args[3] != "/runtime-rpms/" + filename
                 or filename in downloads):
             raise ValueError("Unexpected MySQL package origin or destination")
         downloads[filename] = args[1].split(":", 1)[1]
     if expected != set(downloads):
         raise ValueError("MySQL binary package set differs from source inventory")
+    if gosu_downloads != {name: checksum for name, (_, checksum) in MYSQL_GOSU_INPUTS.items()}:
+        raise ValueError("MySQL signed Gosu input set differs from corresponding source inventory")
+    if shell_downloads != {name: checksum for name, (_, checksum, _) in MYSQL_SHELL_INPUTS.items()}:
+        raise ValueError("MySQL signed vendor Shell input set differs from corresponding source inventory")
     return downloads
 
 
@@ -197,6 +250,167 @@ def verify_mysql_patch_sources(image, output):
         inventory.append({"source": filename, "url": url, "sha256": checksum, "advisory": advisory,
                           "installed": sorted(installed), "signatureVerified": True})
     (output / "inventory.json").write_text(json.dumps({"mysqlImageId": image, "dockerfile": recipe, "sources": inventory}, indent=2) + "\n", encoding="utf-8")
+
+
+
+def verify_mysql_gosu_sources(image, output):
+    """Bind the already exported, checksum-verified public materials to the tested binary."""
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", image):
+        raise ValueError("Expected the tested MySQL image ID")
+    source_dir = ROOT / ".local/build-inputs/scratch-rpms"
+    target = output.resolve() / "gosu-1.20"
+    target.mkdir(exist_ok=False)
+    notices = {
+            "gosu-1.20-LICENSE": "gosu-1.20-LICENSE",
+            "gosu-go-1.24.6-LICENSE": "gosu-go-1.24.6-LICENSE",
+            "gosu-go-1.24.6-PATENTS": "gosu-go-1.24.6-PATENTS",
+            "gosu-golang-x-sys-0.1.0-LICENSE": "gosu-golang-x-sys-0.1.0-LICENSE",
+            "gosu-golang-x-sys-0.1.0-PATENTS": "gosu-golang-x-sys-0.1.0-PATENTS",
+            "moby-sys-user-0.4.1-LICENSE": "gosu-1.20-LICENSE"
+    }
+    records = []
+    for name, (url, checksum) in MYSQL_GOSU_INPUTS.items():
+        path = source_dir / name
+        # The stage verifier created the exact named files; don't follow a final symlink.
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0))
+        with os.fdopen(fd, "rb") as f:
+            info = os.fstat(f.fileno())
+            if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= 4 * 1024 * 1024:
+                raise ValueError("Invalid staged Gosu material shape")
+            material = f.read(4 * 1024 * 1024 + 1)
+        if len(material) != info.st_size or hashlib.sha256(material).hexdigest() != checksum:
+            raise ValueError("Staged Gosu material bytes differ from the locked source")
+        # Don't distribute a second copy of the executable in the source bundle.
+        if name != "gosu-1.20-amd64":
+            (target / name).write_bytes(material)
+        records.append({"name": name, "url": url, "sha256": checksum, "bytes": len(material),
+                        "includedInSourceBundle": name != "gosu-1.20-amd64"})
+    paths = {"/usr/local/bin/gosu": MYSQL_GOSU_INPUTS["gosu-1.20-amd64"][1]}
+    paths.update({"/usr/local/share/licenses/gosu/" + name: MYSQL_GOSU_INPUTS[source][1]
+                  for name, source in notices.items()})
+    observed = run(image, "sha256sum", *paths).decode().splitlines()
+    if len(observed) != len(paths) or set(observed) != {f"{checksum}  {name}" for name, checksum in paths.items()}:
+        raise ValueError("Tested MySQL Gosu executable or linked licenses differ from the verified input")
+    version = run(image, "gosu", "--version").decode().strip()
+    if version != "1.20 (go1.24.6 on linux/amd64; gc)":
+        raise ValueError("Tested MySQL Gosu version differs from the official release")
+    run(image, "gosu", "nobody", "true")
+    # The installed notice for moby/sys/user is the exact same Apache-2.0 text
+    # as the Gosu LICENSE: the matching module archive retains its own LICENSE.
+    receipt = {
+        "mysqlImageId": image, "version": version, "sourceCommit": "29b939aa5bd4dc588af765b8248f6e39150d2565",
+        "officialRelease": "https://github.com/tianon/gosu/releases/tag/1.20",
+        "buildRecipeRequiredSignerFingerprint": "B42F6819007F00F88E364FD4036A9C25BF357DD4",
+        "installedSha256": paths, "materials": records, "originalPrivilegeDropCheckPassed": True,
+        "linkedModuleSourceLocks": {"github.com/moby/sys/user": {"version": "v0.4.1", "h1": "h1:RgjRlaDKi/Xmyrz4t8lyzXT6v2ooFeO/7xtchmhVWE0="},
+                                    "golang.org/x/sys": {"version": "v0.1.0", "h1": "h1:kunALQeHf1/185U1i0GOB/fy1IPRDDpuoOOqRReG57U="}},
+        "goCompilerSourceReference": "https://github.com/golang/go/tree/go1.24.6",
+        "goCompilerSourceArchiveIncluded": False,
+        "officialBinaryNotCustomRecompiled": True
+    }
+    (target / "inventory.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+
+
+def verify_mysql_shell_sources(image, output):
+    # Exact installed vendor package provenance + separately licensed, signed SRPM.
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", image):
+        raise ValueError("Expected the tested MySQL image ID")
+    target = output.resolve() / "mysql-shell-26.10.0.1"
+    target.mkdir(exist_ok=False)
+    staged = ROOT / ".local/build-inputs/scratch-rpms"
+    inputs = []
+    for relative, (url, expected_hash, expected_bytes) in MYSQL_SHELL_INPUTS.items():
+        path = staged / relative
+        info = path.lstat()
+        if path.is_symlink() or not stat.S_ISREG(info.st_mode) or info.st_size != expected_bytes:
+            raise ValueError("Invalid staged vendor Shell material")
+        with path.open("rb") as stream:
+            before = os.fstat(stream.fileno())
+            observed = hashlib.file_digest(stream, "sha256").hexdigest()
+            after = os.fstat(stream.fileno())
+        if (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns) != (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns) or observed != expected_hash:
+            raise ValueError("Vendor Shell staged bytes differ")
+        if path.suffix == ".asc":
+            key = path.read_bytes()
+            if len(key) != expected_bytes or hashlib.sha256(key).hexdigest() != expected_hash:
+                raise ValueError("Exact official signing key differs")
+            (target / "mysql-shell-signing-key.asc").write_bytes(key)
+        inputs.append({"name": relative, "url": url, "sha256": expected_hash, "bytes": expected_bytes})
+    installed = run(image, "rpm", "-q", "--qf", "%{NAME}|%{VERSION}-%{RELEASE}|%{ARCH}|%{SOURCERPM}", "mysql-shell").decode().strip()
+    if installed != MYSQL_SHELL_INSTALLED:
+        raise ValueError("Tested MySQL Shell source RPM identity differs")
+    version_probe = subprocess.run(["docker", "run", "--rm", "--pull", "never", "--network", "none",
+                                    "--entrypoint", "mysqlsh", image, "--version-with-update"],
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=90, check=False)
+    if version_probe.returncode != 0 or not 0 < len(version_probe.stdout) <= 512 or len(version_probe.stderr) > 512:
+        raise ValueError("Tested official Shell version-with-update command failed")
+    version = version_probe.stdout.decode("utf-8").strip()
+    warning = version_probe.stderr.decode("utf-8").strip()
+    if warning not in ("", "Cannot set LC_ALL to locale en_US.UTF-8: No such file or directory"):
+        raise ValueError("Unexpected official Shell version-with-update stderr")
+    if not re.fullmatch(r"(?:mysqlsh|/usr/bin/mysqlsh)\s+Ver 26\.10\.0\.1 for Linux on x86_64 - for MySQL [^\r\n]+ \([^\r\n]+\)", version):
+        raise ValueError("Tested official Shell version-with-update output differs")
+    distributions = ["certifi-2026.10.23", "cryptography-46.0.7", "paramiko-5.0.0", "pip-26.2.2", "pyopenssl-26.2.0", "urllib3-2.8.0"]
+    metadata_paths = [f"/usr/lib/mysqlsh/lib/python3.13/site-packages/{name}.dist-info/METADATA" for name in distributions]
+    # One ordinary isolated metadata command, never start the MySQL server.
+    run(image, "sh", "-c", 'set -eu; for path do test -f "$path"; '
+        'test "$(rpm -qf --qf \'%{NAME}|%{VERSION}-%{RELEASE}\' "$path")" = '
+        '\'mysql-shell|26.10.0.1-1.el9\'; done', "sh", *metadata_paths)
+    filename, url, expected_hash, expected_bytes = MYSQL_SHELL_SOURCE
+    source = download(url)
+    if len(source) != expected_bytes or hashlib.sha256(source).hexdigest() != expected_hash:
+        raise ValueError("Official MySQL Shell source RPM checksum/size differs")
+    (target / filename).write_bytes(source)
+    # Only the pinned official MySQL public key is imported into this temporary RPM DB.
+    script = """set -eu
+db="$(mktemp -d)"
+trap 'rm -rf "$db"' EXIT
+rpm --dbpath "$db" --initdb
+rpm --dbpath "$db" --import /sources/mysql-shell-signing-key.asc
+rpm --dbpath "$db" --checksig --verbose /sources/mysql-shell-26.10.0.1-1.el9.src.rpm"""
+    command = ["docker", "run", "--rm", "--pull", "never", "--network", "none",
+               "--mount", f"type=bind,source={target},target=/sources,readonly",
+               "--entrypoint", "/bin/sh", image, "-c", script]
+    signature = subprocess.check_output(command).decode()
+    if not re.search(r"(?im)^\s*[^:\r\n]*signature[^:\r\n]*key ID a8d3785c:\s*OK\s*$", signature):
+        raise ValueError("Official Shell SRPM does not have the expected verified signature")
+    rpm_command = ["docker", "run", "--rm", "--pull", "never", "--network", "none",
+                   "--mount", f"type=bind,source={target},target=/sources,readonly",
+                   "--entrypoint", "rpm", image]
+    header = subprocess.check_output(rpm_command + ["-qp", "--qf", "%{NAME}|%{VERSION}-%{RELEASE}|%{SOURCEPACKAGE}", "/sources/" + filename]).decode().strip()
+    if header != "mysql-shell|26.10.0.1-1.el9|1":
+        raise ValueError("Official vendor Shell source package header differs")
+    paths = set(run(image, "rpm", "-q", "--licensefiles", "mysql-shell").decode().splitlines())
+    docs = run(image, "rpm", "-q", "--docfiles", "mysql-shell").decode().splitlines()
+    paths.update(p for p in docs if re.fullmatch(r"(?i)(?:LICENSE|COPYING|NOTICE|COPYRIGHT)(?:[_.-][A-Za-z0-9_.-]+)?", PurePosixPath(p).name))
+    paths = sorted(p for p in paths if p)
+    if not 1 <= len(paths) <= 128:
+        raise ValueError("Actual official Shell legal notices unavailable or unbounded")
+    notices = []
+    for index, path in enumerate(paths):
+        name = PurePosixPath(path)
+        if (not name.is_absolute() or ".." in name.parts or not path.startswith(("/usr/share/", "/usr/lib/mysqlsh/"))
+                or not re.fullmatch(r"[A-Za-z0-9_.+-]{1,128}", name.name)):
+            raise ValueError("Unexpected package-owned Shell legal path")
+        owner = run(image, "rpm", "-qf", "--qf", "%{NAME}|%{VERSION}-%{RELEASE}", path).decode().strip()
+        if owner != "mysql-shell|26.10.0.1-1.el9":
+            raise ValueError("Shell notice package owner differs")
+        size = int(run(image, "sh", "-c", 'test -f "$1" && test ! -L "$1" && wc -c < "$1"', "sh", path))
+        if not 0 < size <= 16 * 1024 * 1024:
+            raise ValueError("Actual Shell notice size outside bound")
+        notice = run(image, "cat", path)
+        if len(notice) != size:
+            raise ValueError("Actual Shell notice size differs")
+        output_name = f"notice-{index:03d}-{name.name}"
+        (target / output_name).write_bytes(notice)
+        notices.append({"installedPath": path, "name": output_name, "sha256": hashlib.sha256(notice).hexdigest(), "bytes": len(notice)})
+    record = {"mysqlImageId": image, "installedRpm": installed, "version": version, "versionFlag": "--version-with-update",
+              "versionProbeExit": version_probe.returncode, "knownNonfatalLocaleWarning": warning or None, "bundledPython": distributions,
+              "source": {"name": filename, "url": url, "sha256": expected_hash, "bytes": expected_bytes, "signatureVerified": True,
+                         "signerFingerprint": MYSQL_SHELL_KEY_FINGERPRINT, "license": "GPLv2"},
+              "stagedInputs": inputs, "notices": notices,
+              "officialLicenseIndex": "https://docs.oracle.com/cd/E17952_01/mysql-shell-26.10-license-gpl-en/"}
+    (target / "inventory.json").write_text(json.dumps(record, sort_keys=True, indent=2) + "\n", encoding="utf-8")
 
 
 def run(image, *command):
@@ -492,5 +706,7 @@ if __name__ == "__main__":
     images = tested_images(args.tested_revision)
     if args.mysql_patches:
         verify_mysql_patch_sources(images["mysql"], args.output)
+        verify_mysql_gosu_sources(images["mysql"], args.output)
+        verify_mysql_shell_sources(images["mysql"], args.output)
     else:
         collect(images["server"], images["web"], args.output)

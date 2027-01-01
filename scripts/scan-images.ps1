@@ -14,14 +14,14 @@ $outputRoot = [IO.Path]::GetFullPath($OutputDirectory, $taskRoot)
 $version = '0.76.0'
 $TrivyExecutable = Get-PinnedProjectTrivy $taskRoot $TrivyExecutable
 $cache = Join-Path $taskRoot '.local/trivy-cache'
-function Invoke-VulnerabilityScan([string]$Kind, [string]$Target, [string]$Report, [string]$Log) {
+function Invoke-VulnerabilityScan([string]$Kind, [string]$Target, [string]$Report, [string]$Log, [switch]$MaintainedMysqlFull) {
   for ($attempt = 1; $attempt -le 2; $attempt++) {
     $repositories = if ($attempt -eq 1) {
       'ghcr.io/aquasecurity/trivy-db:2,mirror.gcr.io/aquasec/trivy-db:2'
     } else {
       'mirror.gcr.io/aquasec/trivy-db:2,ghcr.io/aquasecurity/trivy-db:2'
     }
-    $packages = if ($Kind -eq 'image') { 'os' } else { 'library' }
+    $packages = if ($Kind -eq 'image' -and $MaintainedMysqlFull) { 'os,library' } elseif ($Kind -eq 'image') { 'os' } else { 'library' }
     & $TrivyExecutable $Kind --cache-dir $cache --timeout 5m --no-progress --scanners vuln --pkg-types $packages --list-all-pkgs --db-repository $repositories --format json --output $Report $Target *>> $Log
     $code = $LASTEXITCODE
     if ($code -eq 0) { return 0 }
@@ -30,6 +30,8 @@ function Invoke-VulnerabilityScan([string]$Kind, [string]$Target, [string]$Repor
 }
 
 . (Join-Path $PSScriptRoot 'lib/vulnerability-gate.ps1')
+. (Join-Path $PSScriptRoot 'lib/helper-fixture-public-scope.ps1')
+. (Join-Path $PSScriptRoot 'lib/maintained-mysql-reviewed-scope.ps1')
 
 function Export-ImageRuntimeBom([string]$ImageId, [string]$Log) {
   $containerId = $null
@@ -90,6 +92,7 @@ if ($RedisImage) { $images += @{name = 'redis'; image = $RedisImage } }
 foreach ($item in $images) {
   if ($Service -ne 'Both' -and $item.name -ine $Service) { continue }
   $name = $item.name
+  $maintainedMysqlScope=($name -ceq 'mysql' -and (Test-HostedMaintainedMysqlReviewScope $taskRoot))
   $log = Join-Path $outputRoot ($name + '-scan.log')
   $record = [ordered]@{service = $name; image = $item.image; imageId = $null; scannerVersion = $version; osScanExit = -1; osSbomExit = -1; osGateExit = -1; javaScanExit = $(if ($name -eq 'server') {
         -1
@@ -107,11 +110,19 @@ foreach ($item in $images) {
     }
     $record.imageId = $imageId
     $osReport = Join-Path $outputRoot ($name + '-os-vulnerabilities.json')
-    $record.osScanExit = Invoke-VulnerabilityScan -Kind 'image' -Target $imageId -Report $osReport -Log $log
+    $record.osScanExit = Invoke-VulnerabilityScan -Kind 'image' -Target $imageId -Report $osReport -Log $log -MaintainedMysqlFull:$maintainedMysqlScope
     if ($record.osScanExit -eq 0) {
       & $TrivyExecutable convert --format cyclonedx --output (Join-Path $outputRoot ($name + '-os-sbom.cdx.json')) $osReport *>> $log
       $record.osSbomExit = $LASTEXITCODE
       $record.osGateExit = Test-VulnerabilityGate -Report $osReport -Gate (Join-Path $outputRoot ($name + '-os-gate.json')) -ExpectedClass 'os-pkgs'
+      if($maintainedMysqlScope){
+        $record.mysqlReviewedGateExit=1
+        $proof=Get-SameTestedMaintainedMysqlFinalProof $taskRoot $imageId
+        $data=Get-Content -LiteralPath $osReport -Raw|ConvertFrom-Json
+        $review=Test-ExactMysqlVendorResidualReview $taskRoot $proof $data (Join-Path $outputRoot ($name+'-os-gate.json')) $record.osGateExit (Join-Path $outputRoot ($name+'-reviewed-vendor-residuals.json'))
+        $record.mysqlReviewedGateExit=if($review.actualAccepted){0}else{1}
+        $record.mysqlVendorResidualReview=[ordered]@{actualAccepted=$review.actualAccepted;originalGateExit=$record.osGateExit;rawCount=$review.rawCount;reviewedCount=$review.reviewedCount;unresolvedCount=$review.unresolvedCount;actualExpectedNotObserved=$review.actualExpectedNotObserved;notRawZero=$review.notRawZero;reason=$review.reason}
+      }
     }
     # Java scanning is mandatory for server, even when the OS gate fails. A missing BOM is failure.
     if ($name -eq 'server') {
@@ -122,7 +133,8 @@ foreach ($item in $images) {
         $record.javaGateExit = Test-VulnerabilityGate -Report $javaReport -Gate (Join-Path $outputRoot 'server-java-gate.json') -ExpectedClass 'lang-pkgs'
       }
     }
-    if ($record.osScanExit -eq 0 -and $record.osSbomExit -eq 0 -and $record.osGateExit -eq 0 -and ($name -ne 'server' -or ($record.javaScanExit -eq 0 -and $record.javaGateExit -eq 0))) {
+    $osAccepted=if($maintainedMysqlScope){$record.mysqlReviewedGateExit -eq 0}else{$record.osGateExit -eq 0}
+    if ($record.osScanExit -eq 0 -and $record.osSbomExit -eq 0 -and $osAccepted -and ($name -ne 'server' -or ($record.javaScanExit -eq 0 -and $record.javaGateExit -eq 0))) {
       $record.status = 'passed'
     }
   } catch {

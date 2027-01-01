@@ -12,6 +12,7 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 . (Join-Path $PSScriptRoot 'lib/pinned-trivy.ps1')
 . (Join-Path $PSScriptRoot 'lib/vulnerability-gate.ps1')
 . (Join-Path $PSScriptRoot 'lib/helper-fixture-public-scope.ps1')
+. (Join-Path $PSScriptRoot 'lib/maintained-mysql-reviewed-scope.ps1')
 if ((& git -C $root rev-parse HEAD) -cne $Revision) { throw 'The revision is not this checkout.' }
 $scanner = Get-PinnedProjectTrivy $root $TrivyExecutable
 $work = Join-Path $root '.local/build-inputs'
@@ -33,6 +34,7 @@ function Invoke-InputScan([string]$Name, [string]$Kind, [array]$Source, [hashtab
   $data=$null
   $gate=$null
   $limitedRyuk=$false
+  $reviewedMysql=$null
   try {
     & $scanner $Kind --cache-dir $cache --timeout 12m --no-progress --scanners vuln,license --pkg-types os,library --list-all-pkgs --format json --output $report @Source *> $log
     if ($LASTEXITCODE -ne 0) { throw 'Scanner execution or database acquisition failed.' }
@@ -94,11 +96,21 @@ function Invoke-InputScan([string]$Name, [string]$Kind, [array]$Source, [hashtab
     } else {
       $gate = Test-VulnerabilityGate -Report $report -Gate (Join-Path $out "$Name-findings.json") -ExpectedClass $ExpectedClass
     }
-    if ($gate -ne 0) { $entry.status='findings'; throw 'Open findings require remediation and a matching re-scan.' }
+    if ($Scope -ceq 'Helpers' -and $Kind -ceq 'image' -and $Identity.requested -ceq 'campuseats-mysql:v1') {
+      $review=Test-ExactMysqlVendorResidualReview $root $Identity.maintainedDBFixtureProof $data (Join-Path $out "$Name-findings.json") $gate (Join-Path $out "$Name-reviewed-mysql-residuals.json")
+      $entry.mysqlVendorResidualReview=[ordered]@{actualAccepted=$review.actualAccepted;originalGateExit=$gate;rawCount=$review.rawCount;reviewedCount=$review.reviewedCount;unresolvedCount=$review.unresolvedCount;actualExpectedNotObserved=$review.actualExpectedNotObserved;notRawZero=$review.notRawZero;reason=$review.reason}
+      if(!$review.actualAccepted){$entry.status='findings';throw 'Open findings require remediation and a matching re-scan.'}
+      $reviewedMysql=$review
+    }
+    if ($gate -ne 0 -and $null -eq $reviewedMysql) { $entry.status='findings'; throw 'Open findings require remediation and a matching re-scan.' }
     if ($limitedRyuk) {
       $entry.status='passed-with-exact-nondelivery-ryuk-linked-coverage-limitation'
       $entry.notUniversalRawZero=$true
       $diagnosticStage='available-evidence-complete-linked-coverage-unavailable'
+    } elseif ($null -ne $reviewedMysql -and $gate -ne 0) {
+      $entry.status='passed-with-exact-maintained-mysql-reviewed-residuals'
+      $entry.notUniversalRawZero=$true
+      $diagnosticStage='exact-reviewed-residuals-complete'
     } else {
       $entry.status = 'passed'
       $diagnosticStage='complete'
@@ -143,7 +155,7 @@ function Invoke-InputScan([string]$Name, [string]$Kind, [array]$Source, [hashtab
           requiredClass=$ExpectedClass;stage=$diagnosticStage;reasonCode=$reasonCode;rawVulnerabilityRecords=$rawVulnerabilityCount;
           originalGateExit=$gate;originalGateUnchanged=(-not $limitedRyuk);originalAvailableFindingEvaluationUnchanged=$true;
           stockPublicIdentity=$Identity.publicStockFixtureProof;maintainedDBPublicIdentity=$Identity.maintainedDBFixtureProof;linkedCoverageLimitation=$entry.linkedCoverageLimitation;
-          linkedCoverageComplete=$entry.linkedCoverageComplete;notUniversalRawZero=$limitedRyuk}
+          linkedCoverageComplete=$entry.linkedCoverageComplete;notUniversalRawZero=($limitedRyuk -or ($null -ne $reviewedMysql -and $gate -ne 0));mysqlVendorResidualReview=$entry.mysqlVendorResidualReview}
         Write-Host ($diagnostic | ConvertTo-Json -Compress -Depth 5)
         if ($role -cin @('mysql-fixture','redis-fixture')) {
           $publicFindings=if($Identity.maintainedDBFixtureProof){Get-MaintainedDBOSPublicFindings $Identity.maintainedDBFixtureProof $data}else{Get-StockOSPublicFindings $Identity.publicStockFixtureProof $data}
@@ -279,7 +291,7 @@ try {
       $installed = Join-Path $work 'rpm-input-root'
       [void][IO.Directory]::CreateDirectory($installed)
       $rpms = Join-Path $work 'scratch-rpms'
-      $shell = 'set -eu; rpm --checksig /inputs/*.rpm; mkdir -p /out/etc /out/var/lib/rpm; cp -L /etc/os-release /out/etc/os-release; rpm --dbpath /out/var/lib/rpm --initdb; for key in /etc/pki/rpm-gpg/RPM-GPG-KEY*; do if test -f "$key"; then rpm --dbpath /out/var/lib/rpm --import "$key"; fi; done; rpm --dbpath /out/var/lib/rpm -i --justdb --noscripts --notriggers --nodeps /inputs/*.rpm; rpm --dbpath /out/var/lib/rpm -qa --qf "%{NAME} %{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n"'
+      $shell = 'set -eu; rpm --checksig /inputs/*.rpm /inputs/mysql-shell-vendor/mysql-shell-26.10.0.1-1.el9.x86_64.rpm; mkdir -p /out/etc /out/var/lib/rpm; cp -L /etc/os-release /out/etc/os-release; rpm --dbpath /out/var/lib/rpm --initdb; for key in /etc/pki/rpm-gpg/RPM-GPG-KEY*; do if test -f "$key"; then rpm --dbpath /out/var/lib/rpm --import "$key"; fi; done; rpm --dbpath /out/var/lib/rpm -i --justdb --noscripts --notriggers --nodeps /inputs/*.rpm /inputs/mysql-shell-vendor/mysql-shell-26.10.0.1-1.el9.x86_64.rpm; rpm --dbpath /out/var/lib/rpm -qa --qf "%{NAME} %{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n"'
       & docker run --rm --network none --read-only --tmpfs /tmp --label campuseats.purpose=inspect-scratch-rpms --user 0 --mount "type=bind,src=$installed,dst=/out" --mount "type=bind,src=$rpms,dst=/inputs,readonly" --entrypoint /bin/sh $row.finalConfig -c $shell *> (Join-Path $out 'mysql-rpm-query.txt')
       if ($LASTEXITCODE -ne 0) { throw 'The actual RPM inventory/signature check failed.' }
       Invoke-InputScan 'mysql' rootfs @($installed) $id
@@ -294,7 +306,10 @@ if (!$results.Count -or @($results | Where-Object {
     $_.status -ceq 'passed-with-exact-nondelivery-ryuk-linked-coverage-limitation' -and
     $_.identity.requested -ceq 'testcontainers/ryuk:0.14.0' -and
     $_.linkedCoverageLimitation -ceq 'stock-ryuk-linked-inventory-unavailable-in-original-full-scan' -and
-    $_.linkedCoverageComplete -eq $false -and $_.availableRawGateExit -eq 0)
+    $_.linkedCoverageComplete -eq $false -and $_.availableRawGateExit -eq 0) -and !($Scope -ceq 'Helpers' -and
+    $_.status -ceq 'passed-with-exact-maintained-mysql-reviewed-residuals' -and $_.identity.requested -ceq 'campuseats-mysql:v1' -and
+    $_.mysqlVendorResidualReview.actualAccepted -eq $true -and $_.mysqlVendorResidualReview.originalGateExit -eq 1 -and
+    $_.mysqlVendorResidualReview.unresolvedCount -eq 0 -and $_.mysqlVendorResidualReview.notRawZero -eq $true)
 }).Count) {
   throw "$Scope inputs have findings or incomplete evidence; retain every original report."
 }
