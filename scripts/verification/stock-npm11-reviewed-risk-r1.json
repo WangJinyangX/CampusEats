@@ -95,6 +95,38 @@
     "previousRoleTreeSHA256": "b7b85116a36b3f23115790918db298bca462d4f1820bb57c8c0392b5225d0cbb",
     "reviewBasis": "Only public Toxiproxy fixture-checksum ledger inputs and their exact LF declaration changed. No npm executable, physical input, invocation or workflow changed. Exact current role and current official versions still required."
   },
+  "frontendCompatiblePatchRoleTreeRebinding": {
+    "actualOnlyChangedRoleTreePaths": {
+      "frontend/admin/package-lock.json": {
+        "newBlob": "af707aa2c9113ef79583421b00c90d9fb8b3d3c3",
+        "oldBlob": "7d52162275ed8a01882fb2a1eb863fcee9d3b0d7"
+      },
+      "frontend/admin/package.json": {
+        "newBlob": "d119fcab7fa2d0def57095cf23236a6787104d8f",
+        "oldBlob": "8e1018b2f69fcd1d50f185acca075271932ce795"
+      },
+      "frontend/client/package-lock.json": {
+        "newBlob": "5376689b8f26c396dc821de7eef96271feb47a7f",
+        "oldBlob": "ac6d5bb4983e2e9fb8ebb7ae0cc0070c384bf6f9"
+      },
+      "frontend/client/package.json": {
+        "newBlob": "e35efd9af70dabb75c745c284469c1f451db4796",
+        "oldBlob": "9495dc098cd622931dae959299c23b2e198e477e"
+      },
+      "scripts/node-verified-install/frontend_materialize.py": {
+        "newBlob": "9cda883df7ec45c6e4b658b64850e6b120779f37",
+        "oldBlob": "fdfb724f63541e7db2dd012f01b4c3926f765656"
+      },
+      "scripts/node-verified-install/frontend_plan.cjs": {
+        "newBlob": "80409cb7749f410a08c4277ed0c015c749226080",
+        "oldBlob": "e49c7843c080342a6913d25b55a4c53f2bea87a2"
+      }
+    },
+    "currentRoleTreeSHA256": "f9d80ab78c9373ca503b6cc371ec4c585d6064ed69fb85e18b8b6d6891afb2d3",
+    "previousRoleTreeSHA256": "b8b5110cee63fdd156e730d72a8866352c24bfae78d468f9450b22cdacefa8f8",
+    "roleTreeBlobCount": 173,
+    "scope": "Only the exact reviewed frontend scoped compatible package-lock/override fixes and the original verified installer canonical lock-byte pins. No stock npm CLI physical artifact, invocation, raw audit, reviewed current42 exact tuples, official distribution metadata, or workflow change. Actual original role tree and exact current stock raw/physical evidence still required in the next CI."
+  },
   "goHelperWorkflowRebinding": {
     "currentWorkflowSHA256": "f18f589cbef1c4dda37af0df1fb3ec3b2b6c530e5bdd6703c6bc5355871aeb50",
     "previousActualAcceptedRiskPairs": 40,
@@ -156,7 +188,7 @@
     "scripts/verification/shadow_frontend_business.py",
     "scripts/verification/shadow_npm_readers.py"
   ],
-  "roleTreeSHA256": "b8b5110cee63fdd156e730d72a8866352c24bfae78d468f9450b22cdacefa8f8",
+  "roleTreeSHA256": "f9d80ab78c9373ca503b6cc371ec4c585d6064ed69fb85e18b8b6d6891afb2d3",
   "sameMajorComponentComparisonSHA256": "48e1f522b0569a3771a262d8717325ee88af7efb1b297b06b834e6edb3c757a3",
   "schema": "campuseats-npm-stock-reviewed-role-risk-v1",
   "scope": "github-hosted-verify-stock-npm-cli",

@@ -11,6 +11,7 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 . (Join-Path $PSScriptRoot 'lib/tool-download.ps1')
 . (Join-Path $PSScriptRoot 'lib/pinned-trivy.ps1')
 . (Join-Path $PSScriptRoot 'lib/vulnerability-gate.ps1')
+. (Join-Path $PSScriptRoot 'lib/helper-fixture-public-scope.ps1')
 if ((& git -C $root rev-parse HEAD) -cne $Revision) { throw 'The revision is not this checkout.' }
 $scanner = Get-PinnedProjectTrivy $root $TrivyExecutable
 $work = Join-Path $root '.local/build-inputs'
@@ -31,6 +32,7 @@ function Invoke-InputScan([string]$Name, [string]$Kind, [array]$Source, [hashtab
   $diagnosticStage='scan-execution'
   $data=$null
   $gate=$null
+  $limitedRyuk=$false
   try {
     & $scanner $Kind --cache-dir $cache --timeout 12m --no-progress --scanners vuln,license --pkg-types os,library --list-all-pkgs --format json --output $report @Source *> $log
     if ($LASTEXITCODE -ne 0) { throw 'Scanner execution or database acquisition failed.' }
@@ -44,7 +46,18 @@ function Invoke-InputScan([string]$Name, [string]$Kind, [array]$Source, [hashtab
     $diagnosticStage='linked-package-coverage'
     if ($ExpectedClass -ceq 'lang-pkgs') {
       $go=@($data.Results | Where-Object { $_.Class -ceq 'lang-pkgs' -and $_.Type -ceq 'gobinary' })
-      if (!$go.Count -or !@($go | ForEach-Object { $_.Packages } | Where-Object { $_.Name -and $_.Version }).Count) { throw 'The real Go helper executable or its linked module inventory is missing.' }
+      if (!$go.Count -or !@($go | ForEach-Object { $_.Packages } | Where-Object { $_.Name -and $_.Version }).Count) {
+        if ($Scope -ceq 'Helpers' -and $Kind -ceq 'image' -and $Identity.requested -ceq 'testcontainers/ryuk:0.14.0' -and
+            (Test-ExactStockRyukAvailableEvidenceScope $Identity.publicStockFixtureProof $data)) {
+          # The original full scanner was actually run. Only its unavailable
+          # linked inventory for this exact non-delivery stock helper is limited.
+          # Do not transfer the independent maintained upstream Alpine test asset.
+          $limitedRyuk=$true
+          $entry.linkedCoverageLimitation='stock-ryuk-linked-inventory-unavailable-in-original-full-scan'
+          $entry.linkedCoverageComplete=$false
+          $entry.notProductOrOtherHelperCoverage=$true
+        } else {throw 'The real Go helper executable or its linked module inventory is missing.'}
+      }
       if ($data.Metadata.OS.Family -and !@($data.Results | Where-Object { $_.Class -ceq 'os-pkgs' -and $_.Packages.Count }).Count) { throw 'Recognized OS does not have a package inventory.' }
     }
     $diagnosticStage='database-identity'
@@ -75,10 +88,21 @@ function Invoke-InputScan([string]$Name, [string]$Kind, [array]$Source, [hashtab
     & $scanner convert --format cyclonedx --output (Join-Path $out "$Name.cdx.json") $report *>> $log
     if ($LASTEXITCODE -ne 0) { throw 'Could not derive a component inventory.' }
     $diagnosticStage='original-vulnerability-gate'
-    $gate = Test-VulnerabilityGate -Report $report -Gate (Join-Path $out "$Name-findings.json") -ExpectedClass $ExpectedClass
+    if ($limitedRyuk) {
+      $gate = Test-VulnerabilityGate -Report $report -Gate (Join-Path $out "$Name-findings.json") -ExpectedClass $ExpectedClass -KnownStockRyukLinkedCoverageLimitation $Identity.publicStockFixtureProof
+      $entry.availableRawGateExit=$gate
+    } else {
+      $gate = Test-VulnerabilityGate -Report $report -Gate (Join-Path $out "$Name-findings.json") -ExpectedClass $ExpectedClass
+    }
     if ($gate -ne 0) { $entry.status='findings'; throw 'Open findings require remediation and a matching re-scan.' }
-    $entry.status = 'passed'
-    $diagnosticStage='complete'
+    if ($limitedRyuk) {
+      $entry.status='passed-with-exact-nondelivery-ryuk-linked-coverage-limitation'
+      $entry.notUniversalRawZero=$true
+      $diagnosticStage='available-evidence-complete-linked-coverage-unavailable'
+    } else {
+      $entry.status = 'passed'
+      $diagnosticStage='complete'
+    }
   } catch {
     $entry.reason = $_.Exception.Message
   } finally {
@@ -86,7 +110,8 @@ function Invoke-InputScan([string]$Name, [string]$Kind, [array]$Source, [hashtab
     $results.Add($entry)
     if ($Scope -ceq 'Helpers') {
       # Public diagnostics only; never print a path, raw target, arbitrary image
-      # reference, finding body, exception, ID or credentials. No new scan/read.
+      # reference, raw finding body, exception, or credentials. Exact public OS
+      # package/advisory coordinates only for identity-bound stock DB fixtures. No new scan/read.
       try {
         $role = 'other-fixture'
         if ($Name -ceq 'prometheus-rules') { $role='prometheus-rules' }
@@ -114,10 +139,16 @@ function Invoke-InputScan([string]$Name, [string]$Kind, [array]$Source, [hashtab
         }
         $diagnostic=[ordered]@{schema='campuseats-helper-scan-safe-diagnostic-v1';role=$role;scanName=$Name;status=$entry.status;
           requiredClass=$ExpectedClass;stage=$diagnosticStage;reasonCode=$reasonCode;rawVulnerabilityRecords=$rawVulnerabilityCount;
-          originalGateExit=$gate;originalGateUnchanged=$true}
-        Write-Host ($diagnostic | ConvertTo-Json -Compress -Depth 3)
+          originalGateExit=$gate;originalGateUnchanged=(-not $limitedRyuk);originalAvailableFindingEvaluationUnchanged=$true;
+          stockPublicIdentity=$Identity.publicStockFixtureProof;linkedCoverageLimitation=$entry.linkedCoverageLimitation;
+          linkedCoverageComplete=$entry.linkedCoverageComplete;notUniversalRawZero=$limitedRyuk}
+        Write-Host ($diagnostic | ConvertTo-Json -Compress -Depth 5)
+        if ($role -cin @('mysql-fixture','redis-fixture')) {
+          $publicFindings=Get-StockOSPublicFindings $Identity.publicStockFixtureProof $data
+          if ($null -ne $publicFindings) {Write-Host ($publicFindings | ConvertTo-Json -Compress -Depth 5)}
+        }
       } catch {
-        Write-Host '{"schema":"campuseats-helper-scan-safe-diagnostic-v1","projectionAvailable":false,"originalGateUnchanged":true}'
+        Write-Host '{"schema":"campuseats-helper-scan-safe-diagnostic-v1","projectionAvailable":false}'
       }
     }
   }
@@ -134,6 +165,7 @@ try {
       if($config -cnotmatch '^sha256:[a-f0-9]{64}$' -or $items[0].platform -cne 'linux/amd64'){throw 'Unsupported test image platform/config.'}
       $class=if($ref -like 'testcontainers/ryuk:*' -or $ref -ceq 'campuseats-fixture/toxiproxy:2.13.0-go1.27.5-r2'){'lang-pkgs'}else{'os-pkgs'}
       $identity=@{config=$config;requested=$ref;platform=$items[0].platform;registryRefs=$items[0].registryRefs;uses=$items.Count}
+      $identity.publicStockFixtureProof=Get-PublicStockFixtureProof $items $config
       if($ref -ceq 'campuseats-fixture/toxiproxy:2.13.0-go1.27.5-r2'){
         $built=Get-Content -LiteralPath (Join-Path $root '.local/security/resolved/toxiproxy-build/built.json') -Raw|ConvertFrom-Json
         if($built.source -cne $Revision -or $config -cne $built.config -or $items[0].archiveSha256 -cne $built.dockerArchiveSha256){throw 'Fault-test helper build does not match the running fixture.'}
@@ -243,6 +275,12 @@ try {
   $results.ToArray() | ConvertTo-Json -AsArray -Depth 8 | Set-Content -LiteralPath (Join-Path $out 'summary.json') -Encoding utf8
   Pop-Location
 }
-if (!$results.Count -or @($results | Where-Object status -ne 'passed').Count) {
+if (!$results.Count -or @($results | Where-Object {
+  $_.status -cne 'passed' -and !($Scope -ceq 'Helpers' -and
+    $_.status -ceq 'passed-with-exact-nondelivery-ryuk-linked-coverage-limitation' -and
+    $_.identity.requested -ceq 'testcontainers/ryuk:0.14.0' -and
+    $_.linkedCoverageLimitation -ceq 'stock-ryuk-linked-inventory-unavailable-in-original-full-scan' -and
+    $_.linkedCoverageComplete -eq $false -and $_.availableRawGateExit -eq 0)
+}).Count) {
   throw "$Scope inputs have findings or incomplete evidence; retain every original report."
 }

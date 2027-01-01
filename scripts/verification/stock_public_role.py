@@ -9,7 +9,7 @@ import hashlib, json, os, re, stat, subprocess, sys, urllib.request
 from pathlib import Path
 
 PIN="bb69e877c30ee0d1eab4d4d2b09bc6dd39b2dc6a16985fe3ee9e31ae859ac04b"
-POLICY_PIN="eac93c2b7c18081523527cf5145f5885126c6e1afb6e792da565fd51715d0b34"
+POLICY_PIN="44a3842e15b322fb607200492fd0b93a5d21030ddb6d299c66fccdc38c0eb63a"
 CURRENT_ADDITIONAL_PAIRS=[['glob', '13.0.6', 'GHSA-ph72-6qx5-m2gq', '2026-12-30T21:45:09.336738Z'], ['glob', '13.0.6', 'GHSA-w4g8-mp59-hhc3', '2026-12-31T00:45:47.294594Z']]
 CURRENT_REVIEWED_PAIR_COUNT=42
 ROLE_PATHS=('.gitattributes', 'deploy/docker/web.Dockerfile', 'frontend/admin', 'frontend/client', 'frontend/contracts', 'frontend/shared', 'scripts/audit-resolved-inputs.ps1', 'scripts/build-frontends.ps1', 'scripts/node-verified-install', 'scripts/test-fixtures', 'scripts/verification/check-client-audit.mjs', 'scripts/verification/fixture_install_coverage.py', 'scripts/verification/npm_launcher_inventory.py', 'scripts/verification/shadow_frontend_business.py', 'scripts/verification/shadow_npm_readers.py')

@@ -9,8 +9,8 @@ const { createRequire } = require("node:module");
 const assert = require("node:assert/strict");
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const LOCKS = {
-  admin: ["975d56bd5bf90803229d6d5e99a1f64b42cce5a965ab1b0239bc6bca93b6bfde","543ff51c458c18b7612b1943272807b83c4a70e029ec22faa904db2e7ef240ec"],
-  client: ["8283bfb2d8f359c22d2c01d06aec6d14c81c8e42f131581ca49ccdd673a01028","01cbe9c3c43e2721db1bbad989cbb5ceec754343894ea37fb8deb52d457ee319"],
+  admin: ["e7b62665075e5c23c65d87e5a4092640ae950b471b267dc4361a7472430c3c09","648ecfe9f17ae748277a9e6565aafd8032bddbea8b9e130ede2821def86030ae"],
+  client: ["b908d44f9bd158d56e01222d63481f9cfe5bc38ca38e380d47233815f80436c4","d74becd685981483753f61e20127d1091dc101344ad5c3a34ace86f469c8d9da"],
   tool: ["3513531b435d808ab09a2f9bd125535405b0fbfa2debdb10ec48205f9ec9e1d7","1c8447e39fad7a89c86b7c7ef50c54dca3912063da26cb582ef717d3462cf538"],
 };
 const LINK="node_modules/fast-glob", SOURCE="tooling/fast-glob-compat";

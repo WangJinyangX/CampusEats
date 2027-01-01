@@ -2,7 +2,7 @@
 No new scan, no install, no security decision, no arbitrary paths or raw output.
 Read only fixed lock/BOM/audit and public package.json for exact affected nodes.
 """
-import argparse,base64,json,os,re,stat,sys
+import argparse,base64,json,os,re,stat
 from pathlib import Path
 from urllib.parse import unquote,urlsplit
 NAME=re.compile(r'(?:@[a-z0-9_.-]+/)?[a-z0-9_.-]+')
