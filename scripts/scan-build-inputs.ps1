@@ -96,13 +96,20 @@ try {
       Invoke-InputScan "fixture-$i" image @('--image-src','docker',$config) $identity $class
       $i++
     }
-    # Only a pinned reference qualifies; this is the exact helper that just ran the rules.
-    $compose=Get-Content -LiteralPath (Join-Path $root 'deploy/compose/compose.production.yaml') -Raw
-    $prom=[regex]::Match($compose,'\$\{PROMETHEUS_IMAGE:-([^}]+)\}').Groups[1].Value
-    if($prom -cnotmatch '@sha256:[a-f0-9]{64}$'){throw 'Prometheus must be pinned.'}
-    $cfg=(& docker image inspect --format '{{.Id}}' $prom) -join ''
-    if($LASTEXITCODE -ne 0 -or $cfg -cnotmatch '^sha256:[a-f0-9]{64}$'){throw 'The actual Prometheus test image could not be found.'}
-    Invoke-InputScan 'prometheus-rules' image @('--image-src','docker',$cfg) @{config=$cfg;requested=$prom;platform='linux/amd64'} 'lang-pkgs'
+    # The immediately preceding original rule checks succeeded on this verified support image.
+    # Rebind the same actual local identity against the tracked exact support manifest. Do not download or load twice.
+    . (Join-Path $PSScriptRoot 'lib/monitoring-support.ps1')
+    $supportPath=Join-Path $root 'deploy/production/monitoring/maintained-prometheus-support.json'
+    Assert-NoSecurePathLinks -Path $supportPath
+    $supportBytes=[IO.File]::ReadAllBytes($supportPath)
+    if($supportBytes.Length -gt 128KB -or [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($supportBytes)).ToLowerInvariant() -cne $env:CAMPUS_MONITORING_RULES_MANIFEST_SHA256){throw 'The exact verified Prometheus rule-test support manifest differs.'}
+    $support=[Text.UTF8Encoding]::new($false,$true).GetString($supportBytes)|ConvertFrom-Json -Depth 50 -ErrorAction Stop
+    Assert-SupportManifest $support
+    $prom=$env:CAMPUS_MONITORING_RULES_IMAGE_ID
+    if($prom -cnotmatch '^sha256:[a-f0-9]{64}$'){throw 'The verified actual Prometheus rule-test identity is missing.'}
+    $cfg=Find-SupportLocalImage $prom $support
+    if($cfg -cne $prom){throw 'The actual Prometheus test image differs from the pinned support image.'}
+    Invoke-InputScan 'prometheus-rules' image @('--image-src','docker',$cfg) @{config=$cfg;requested=$prom;platform='linux/amd64';supportManifestSha256=$env:CAMPUS_MONITORING_RULES_MANIFEST_SHA256;supportArchiveSha256=$support.archive.sha256} 'lang-pkgs'
   } elseif ($Scope -eq 'Parents') {
     foreach ($component in $recipes.Keys) {
       $path = $recipes[$component]
