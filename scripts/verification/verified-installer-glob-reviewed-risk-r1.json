@@ -1,0 +1,50 @@
+{
+  "actualCurrentPublicCoordinateQuerySHA256": "2ab8df49238effadc4fde89d96be86bc7b80edd7d8899d56c2630fbf67174cf8",
+  "actualOfficialAdvisoryCompatibilityReceiptSHA256": "1e3ea95f9654fd56c469d5789d5e7a68746ca43ec65e8cd657ae4d28eab8b985",
+  "affectedArchiveSha512": "6ffe969e9e3861a0d612382c51db8f78eab65ffd7f66f851a523b0288e7e4290ad2ca1a90b274c5ee4037268aa14e568b133a823e83bbd7c19ae6a73f5b53d2f",
+  "affectedName": "glob",
+  "affectedPhysicalPath": "node_modules/glob",
+  "affectedVersion": "14.0.9",
+  "currentCompatibleRangeReview": "Current exact locked ^14 parent ranges all exclude 15; official stable 14 max 14.0.9 observed. No compatible fix in the current locked range. Do not force a cross-major or claim no future compatible owner change.",
+  "exactAdvisoryModified": {
+    "GHSA-ph72-6qx5-m2gq": "2026-12-30T21:45:09.336738Z",
+    "GHSA-w4g8-mp59-hhc3": "2026-12-31T00:45:47.294594Z"
+  },
+  "exactParents": {
+    "node_modules/@npmcli/map-workspaces": {
+      "globRange": "^14.0.5",
+      "version": "6.0.1"
+    },
+    "node_modules/@npmcli/package-json": {
+      "globRange": "^14.0.3",
+      "version": "8.0.1"
+    },
+    "node_modules/cacache": {
+      "globRange": "^14.0.3",
+      "version": "21.0.2"
+    },
+    "node_modules/npm-packlist": {
+      "globRange": "^14.0.3",
+      "version": "11.3.2"
+    }
+  },
+  "lockSha256": "3513531b435d808ab09a2f9bd125535405b0fbfa2debdb10ec48205f9ec9e1d7",
+  "noOtherRolesOrFindingsAccepted": true,
+  "officialCurrentLatest": "15.0.21",
+  "officialFixedVersions": {
+    "GHSA-ph72-6qx5-m2gq": "15.0.5",
+    "GHSA-w4g8-mp59-hhc3": "15.0.14"
+  },
+  "officialHighestStable14": "14.0.9",
+  "originalAuditRawExit": 1,
+  "originalRawAdvisoryPairs": 2,
+  "physicalPaths": 113,
+  "priorCIOnlyCountKnownNotExactIDs": true,
+  "remediation": "Reevaluate immediately on changed lock, role, advisory IDs or modified values, missing/extra physical or raw coverage, or a confirmed official compatible fix. Replace with compatible official fixed versions when available; no effect on production, stock npm, PNPM, fixture or other audit roles. The actual reviewed date is retained; no arbitrary calendar time limit.",
+  "reviewedAtUtc": "2027-01-01T14:12:31.756811+00:00",
+  "reviewedRiskNotZero": true,
+  "rootPackageSha256": "abd47693f379ad2b20add89fe98e2bdf18048f4b2313f57c0284303ba44cb6cb",
+  "schema": "campuseats-verified-installer-glob-reviewed-risk-r1",
+  "scope": "github-hosted-verify-locked-build-helper-only",
+  "uniqueCoordinates": 112
+}

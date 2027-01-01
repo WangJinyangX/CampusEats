@@ -109,5 +109,10 @@
   "sameMajorComponentComparisonSHA256": "48e1f522b0569a3771a262d8717325ee88af7efb1b297b06b834e6edb3c757a3",
   "schema": "campuseats-npm-stock-reviewed-role-risk-v1",
   "scope": "github-hosted-verify-stock-npm-cli",
-  "verifyWorkflowSHA256": "f18f589cbef1c4dda37af0df1fb3ec3b2b6c530e5bdd6703c6bc5355871aeb50"
+  "verifiedInstallerWorkflowRebinding": {
+    "currentWorkflowSHA256": "1a907751c219b3e8050c6b7e4275c98821fc277825c8e5beae552ce7e449ebfa",
+    "previousWorkflowSHA256": "f18f589cbef1c4dda37af0df1fb3ec3b2b6c530e5bdd6703c6bc5355871aeb50",
+    "scope": "Only the distinct verified installer audit caller now classifies its exact reviewed current glob role. Original stock npm role/tree/audit invocation/official freshness/risk scope unchanged. Next CI must independently verify the original actual stock role. No historical re-verification claimed."
+  },
+  "verifyWorkflowSHA256": "1a907751c219b3e8050c6b7e4275c98821fc277825c8e5beae552ce7e449ebfa"
 }
