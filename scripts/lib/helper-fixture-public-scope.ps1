@@ -65,7 +65,19 @@ function Get-StockOSPublicFindings($Proof,$Data) {
 
 function Get-MaintainedDBOSPublicFindings($Proof,$Data) {
   if($null -eq $Proof -or $Proof.schema -cne 'campuseats-maintained-db-fixture-image-identity-v1' -or $Proof.requested -cnotin @('campuseats-mysql:v1','campuseats-redis:v1') -or $Proof.platform -cne 'linux/amd64' -or $Proof.config -cnotmatch '^sha256:[a-f0-9]{64}$' -or $Proof.source -cnotmatch '^[a-f0-9]{40}$' -or $Proof.actualLiveFixtureUsesBound -lt 1 -or $Proof.buildReceiptSha256 -cnotmatch '^[a-f0-9]{64}$' -or $Proof.stageArchiveSha256 -cnotmatch '^[A-Fa-f0-9]{64}$' -or $null -eq $Data -or $Data.SchemaVersion -ne 2 -or $Data.Metadata.ImageID -cne $Proof.config){return $null}
-  return Get-DBFixtureOSPublicFindings $Proof $Data 'campuseats-maintained-db-helper-public-os-findings-v1'
+  $projection=Get-DBFixtureOSPublicFindings $Proof $Data 'campuseats-maintained-db-helper-public-os-findings-v1'
+  if ($Proof.requested -ceq 'campuseats-mysql:v1' -and $projection.unknownOrOtherRawRecords -gt 0) {
+    try {
+      $diagnostic=Get-MaintainedMysqlRawPublicMetadata $Proof $Data $projection
+      Write-Host ($diagnostic.summary | ConvertTo-Json -Compress -Depth 5)
+      for ($offset=0; $offset -lt $diagnostic.rows.Count; $offset+=12) {
+        $last=[Math]::Min($offset+11,$diagnostic.rows.Count-1)
+        Write-Host ([ordered]@{schema='campuseats-maintained-mysql-public-raw-metadata-rows-v1';identity=$Proof;rowOffset=$offset;
+          rows=@($diagnostic.rows[$offset..$last]);notRiskAcceptance=$true} | ConvertTo-Json -Compress -Depth 5)
+      }
+    } catch {Write-Host '{"schema":"campuseats-maintained-mysql-public-raw-metadata-v1","projectionAvailable":false,"notRiskAcceptance":true}'}
+  }
+  return $projection
 }
 
 function Get-DBFixtureOSPublicFindings($Proof,$Data,[string]$Schema) {
@@ -100,4 +112,124 @@ function Get-DBFixtureOSPublicFindings($Proof,$Data,[string]$Schema) {
   if ($Data.Metadata.OS.Name -is [string] -and $Data.Metadata.OS.Name -cmatch '^[0-9][0-9.\-]{0,31}$') {$osVersion=$Data.Metadata.OS.Name}
   return [ordered]@{schema=$Schema;identity=$Proof;osFamily=$family;osVersion=$osVersion;
     reportedOSFindings=$rows.ToArray();unknownOrOtherRawRecords=$unknown;notRiskAcceptance=$true}
+}
+
+# Diagnostic only. Distinguish why original OS projection withheld a row, using
+# the same already parsed report and exact maintained public MySQL fixture proof.
+# No report targets, paths, descriptions, URLs, raw bodies or risk acceptance.
+function Get-MysqlSafeMetadataName($Value) {
+  if ($Value -isnot [string] -or $Value.Length -gt 180) {return $null}
+  if ($Value -cmatch '^[A-Za-z0-9][A-Za-z0-9+_.\-]{0,127}$' -or
+      $Value -cmatch '^[A-Za-z0-9][A-Za-z0-9_.\-]*\.[A-Za-z0-9_.\-]+:[A-Za-z0-9][A-Za-z0-9+_.\-]*$' -or
+      $Value -cmatch '^@[a-z0-9][a-z0-9_.\-]*/[a-z0-9][a-z0-9_.\-]*$' -or
+      $Value -cmatch '^(?:github\.com|gitlab\.com|golang\.org|google\.golang\.org|go\.uber\.org|gopkg\.in|k8s\.io|sigs\.k8s\.io|go\.opentelemetry\.io|go\.etcd\.io|go\.yaml\.in)/[A-Za-z0-9_.\-]+(?:/[A-Za-z0-9_.\-]+)*$') {
+    if ($Value -cmatch '(?:^|/)\.{1,2}(?:/|$)') {return $null}
+    return $Value
+  }
+  return $null
+}
+
+function Get-MysqlSafeMetadataVersion($Value) {
+  if ($Value -is [string] -and $Value -cmatch '^[vVrR]?[0-9][A-Za-z0-9.+:~_\-]{0,127}$') {return $Value}
+  return $null
+}
+
+function Get-MysqlSafeMetadataAdvisory($Value) {
+  if ($Value -is [string] -and $Value -cmatch '^(?:CVE-[0-9]{4}-[0-9]{4,12}|GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}|(?:GO|PYSEC|RUSTSEC|DSA|DLA|ELSA|RHSA|RLSA|USN|ALAS|ALSA|OSV)-[0-9]{2,8}[-:][0-9]{1,12}(?:-[0-9]{1,8})?)$') {return $Value}
+  return $null
+}
+
+function Get-MysqlSafeMetadataPurl($Value) {
+  # Only a package URL's identity core, never qualifiers, subpaths or a URL.
+  if ($Value -isnot [string] -or $Value.Length -gt 1024 -or
+      $Value -cnotmatch '^(pkg:(?:rpm|deb|apk|maven|npm|pypi|golang|cargo|gem|nuget|conan|composer|generic)/([A-Za-z0-9_.+\-]+(?:/[A-Za-z0-9_.+\-]+)*|%40[a-z0-9_.\-]+/[a-z0-9_.\-]+)@(?:[A-Za-z0-9][A-Za-z0-9.+:~_\-]{0,127}))(?:[?#].*)?$') {return $null}
+  $core=$Matches[1];$coordinate=$Matches[2]
+  if ($core.Length -gt 384 -or $coordinate -cmatch '(?:^|/)\.{1,2}(?:/|$)' -or
+      ($core -clike 'pkg:generic/*' -and $coordinate.Contains('/')) -or
+      ($core -clike 'pkg:golang/*' -and $coordinate -cnotmatch '^(?:github\.com|gitlab\.com|golang\.org|google\.golang\.org|go\.uber\.org|gopkg\.in|k8s\.io|sigs\.k8s\.io|go\.opentelemetry\.io|go\.etcd\.io|go\.yaml\.in)/')) {return $null}
+  return $core
+}
+
+function Get-MaintainedMysqlRawPublicMetadata($Proof,$Data,$OriginalProjection) {
+  $oldTypes=@('alpine','oracle','oraclelinux','redhat','rhel','debian','ubuntu','centos','amazon','photon','rocky','alma','apk','rpm','deb')
+  $knownClasses=@('os-pkgs','lang-pkgs','config','secret','license')
+  $knownTypes=$oldTypes+@('mysql','redis','binary','generic','jar','pom','gradle','sbt','npm','node-pkg','yarn','pnpm','gomod','gobinary','pip','pipenv','poetry','python-pkg','uv','conda','cargo','rustbinary','gem','gemspec','bundler','composer','nuget','dotnet-deps','dotnet-core','conan','cocoapods','swift','dart','julia','erlang','hex','mix','os','library','almalinux','windows','wolfi','mariner','azurelinux','suse','opensuse','freebsd')
+  $oldVersionPattern='^[0-9][0-9A-Za-z.+:~_\-]{0,127}$'
+  $oldFixedPattern='^(?:[0-9][0-9A-Za-z.+:~_\-]{0,127})(?:, ?[0-9][0-9A-Za-z.+:~_\-]{0,127}){0,5}$'
+  $safeFixedPattern='^(?:[vV]?[0-9][A-Za-z0-9.+:~_\-]{0,127})(?:, ?[vV]?[0-9][A-Za-z0-9.+:~_\-]{0,127}){0,5}$'
+  $categories=@('non-os-class','unrecognized-os-type','os-package-name-shape','os-installed-version-shape','os-advisory-id-shape',
+    'severity-shape','os-fixed-version-shape','inventory-no-exact-match','inventory-multiple-exact-matches','inventory-inspection-bounded')
+  $reasonCounts=[ordered]@{}
+  foreach($c in $categories){$reasonCounts[$c]=0}
+  $rows=[Collections.Generic.List[object]]::new()
+  $groups=[Collections.Generic.List[object]]::new()
+  $raw=0;$resultIndex=-1;$omittedGroups=0
+  foreach($result in @($Data.Results)){
+    $resultIndex++
+    if($null -eq $result){continue}
+    $class=if($result.Class -is [string] -and $result.Class -cmatch '^[a-z][a-z0-9-]{0,31}$'){$result.Class}else{'other'}
+    $type=if($result.Type -is [string] -and $result.Type -cmatch '^[a-z][a-z0-9-]{0,31}$'){$result.Type}else{'other'}
+    $packages=@($result.Packages | Where-Object { $null -ne $_ })
+    $resultRaw=0
+    foreach($v in @($result.Vulnerabilities)){
+      if($null -eq $v){continue}
+      $raw++;$resultRaw++
+      if($rows.Count -ge 512){continue}
+      $reasons=[Collections.Generic.List[string]]::new()
+      if($result.Class -cne 'os-pkgs'){$reasons.Add('non-os-class')}
+      if($result.Type -cnotin $oldTypes){$reasons.Add('unrecognized-os-type')}
+      if($v.PkgName -isnot [string] -or $v.PkgName -cnotmatch '^[A-Za-z0-9][A-Za-z0-9+_.\-]{0,127}$'){$reasons.Add('os-package-name-shape')}
+      if($v.InstalledVersion -isnot [string] -or $v.InstalledVersion -cnotmatch $oldVersionPattern){$reasons.Add('os-installed-version-shape')}
+      if($v.VulnerabilityID -isnot [string] -or $v.VulnerabilityID -cnotmatch '^(?:CVE-[0-9]{4}-[0-9]{4,12}|GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4})$'){$reasons.Add('os-advisory-id-shape')}
+      $severity=if($v.Severity -cin @('UNKNOWN','LOW','MEDIUM','HIGH','CRITICAL')){$v.Severity}else{$null}
+      if($null -eq $severity){$reasons.Add('severity-shape')}
+      if($null -ne $v.FixedVersion -and $v.FixedVersion -cne '' -and ($v.FixedVersion -isnot [string] -or $v.FixedVersion -cnotmatch $oldFixedPattern)){$reasons.Add('os-fixed-version-shape')}
+      $nameMatches=[Collections.Generic.List[object]]::new()
+      $exactMatches=[Collections.Generic.List[object]]::new()
+      $inventoryBounded=($packages.Count -gt 4096)
+      foreach($pkg in @($packages | Select-Object -First 4096)){
+        if($v.PkgName -isnot [string] -or $pkg.Name -isnot [string] -or $pkg.Name -cne $v.PkgName -or $pkg.Version -isnot [string]){continue}
+        $nameMatches.Add($pkg)
+        $versions=@($pkg.Version)
+        if($pkg.Release -is [string] -and $pkg.Release){$versions+=($pkg.Version+'-'+$pkg.Release)}
+        if($null -ne $pkg.Epoch -and [string]$pkg.Epoch -cmatch '^[0-9]{1,8}$'){$versions+=@($versions | ForEach-Object {([string]$pkg.Epoch)+':'+$_})}
+        if($v.InstalledVersion -cin $versions){$exactMatches.Add($pkg)}
+      }
+      if($inventoryBounded){$reasons.Add('inventory-inspection-bounded')}
+      elseif($exactMatches.Count -eq 0){$reasons.Add('inventory-no-exact-match')}
+      elseif($exactMatches.Count -gt 1){$reasons.Add('inventory-multiple-exact-matches')}
+      foreach($reason in $reasons){$reasonCounts[$reason]++}
+      $pkg=if($exactMatches.Count -eq 1 -and !$inventoryBounded){$exactMatches[0]}elseif($nameMatches.Count -eq 1 -and !$inventoryBounded){$nameMatches[0]}else{$null}
+      $pkgVersion=Get-MysqlSafeMetadataVersion $pkg.Version
+      $pkgRelease=Get-MysqlSafeMetadataVersion $pkg.Release
+      $pkgEpoch=if($null -ne $pkg.Epoch -and [string]$pkg.Epoch -cmatch '^[0-9]{1,8}$'){[string]$pkg.Epoch}else{$null}
+      $srcEpoch=if($null -ne $pkg.SrcEpoch -and [string]$pkg.SrcEpoch -cmatch '^[0-9]{1,8}$'){[string]$pkg.SrcEpoch}else{$null}
+      $canonical=$pkgVersion
+      if($canonical -and $pkgRelease){$canonical+='-'+$pkgRelease}
+      if($canonical -and $null -ne $pkgEpoch){$canonical=$pkgEpoch+':'+$canonical}
+      $fixedState='unprojectable';$reportedFixed=$null
+      if($null -eq $v.FixedVersion -or ($v.FixedVersion -is [string] -and $v.FixedVersion -ceq '')){$fixedState='empty'}
+      elseif($v.FixedVersion -is [string] -and $v.FixedVersion.Length -le 384 -and $v.FixedVersion -cmatch $safeFixedPattern){$fixedState='reported';$reportedFixed=$v.FixedVersion}
+      $purl=Get-MysqlSafeMetadataPurl $v.PkgIdentifier.PURL
+      if(!$purl -and $pkg){$purl=Get-MysqlSafeMetadataPurl $pkg.Identifier.PURL}
+      $status=if($v.Status -cin @('unknown','not_affected','affected','fixed','under_investigation','will_not_fix','fix_deferred','end_of_life')){$v.Status}else{$null}
+      $sourceID=if($v.DataSource.ID -cin @('nvd','oracle-oval','oracle','oraclelinux','mysql','github','ghsa','osv','redhat','redhat-oval','alpine','debian','ubuntu','amazon','rocky','alma','almalinux','wolfi','mariner','azurelinux','suse','opensuse','go','python','npm','rustsec','maven')){$v.DataSource.ID}else{$null}
+      $arch=if($pkg.Arch -cin @('x86_64','aarch64','amd64','arm64','i686','i386','noarch','all','armhf','armv7','ppc64le','s390x','riscv64')){$pkg.Arch}else{$null}
+      $rows.Add([ordered]@{resultIndex=$resultIndex;recordIndex=$raw-1;class=$class;type=$type;
+        package=(Get-MysqlSafeMetadataName $v.PkgName);installedVersion=(Get-MysqlSafeMetadataVersion $v.InstalledVersion);
+        advisoryID=(Get-MysqlSafeMetadataAdvisory $v.VulnerabilityID);severity=$severity;reportedFixedVersion=$reportedFixed;
+        reportedFixedVersionState=$fixedState;reportedStatus=$status;advisorySourceID=$sourceID;packagePurlCore=$purl;
+        inventoryNameMatches=$nameMatches.Count;inventoryExactVersionMatches=$exactMatches.Count;inventoryVersionEpochRelease=$canonical;
+        inventorySourceName=(Get-MysqlSafeMetadataName $pkg.SrcName);inventorySourceVersion=(Get-MysqlSafeMetadataVersion $pkg.SrcVersion);
+        inventorySourceRelease=(Get-MysqlSafeMetadataVersion $pkg.SrcRelease);inventorySourceEpoch=$srcEpoch;inventoryArch=$arch;
+        originalOsProjectionPredicateFailures=$reasons.ToArray()})
+    }
+    if($groups.Count -lt 64){$groups.Add([ordered]@{resultIndex=$resultIndex;class=$class;type=$type;knownScannerClass=($class -cin $knownClasses);knownScannerType=($type -cin $knownTypes);packageInventoryRecords=$packages.Count;rawVulnerabilityRecords=$resultRaw})}else{$omittedGroups++}
+  }
+  return [ordered]@{summary=[ordered]@{schema='campuseats-maintained-mysql-public-raw-metadata-v1';identity=$Proof;
+    projectionAvailable=$true;rawVulnerabilityRecords=$raw;projectedRecords=$rows.Count;omittedRecords=($raw-$rows.Count);
+    groups=$groups.ToArray();omittedResultGroups=$omittedGroups;predicateFailureCountsOverProjectedRecords=$reasonCounts;
+    originalReportedOSCount=@($OriginalProjection.reportedOSFindings).Count;originalUnknownCount=$OriginalProjection.unknownOrOtherRawRecords;
+    originalRawPartitionMatches=($raw -eq (@($OriginalProjection.reportedOSFindings).Count+$OriginalProjection.unknownOrOtherRawRecords));
+    originalGateUnchanged=$true;notRiskAcceptance=$true};rows=$rows.ToArray()}
 }
