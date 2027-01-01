@@ -40,14 +40,38 @@ const owner = process.env.CAMPUSEATS_FIXTURE_OWNER || randomUUID();
 const owned = [];
 let ownedNetwork;
 const proxyRef="campuseats-fixture/toxiproxy:2.13.0-go1.27.5-r2";
+function readMaintainedFixtureReceipt(receiptPath) {
+  // This receipt is only used on the hosted Linux fixture path. Open the final
+  // component without following symlinks; every content read uses this one FD.
+  const noFollow=fs.constants.O_NOFOLLOW;
+  if(!Number.isInteger(noFollow)||noFollow===0)throw Error("Maintained fixture receipt no-follow support is unavailable");
+  const fd=fs.openSync(receiptPath,fs.constants.O_RDONLY|noFollow);
+  try {
+    const before=fs.fstatSync(fd,{bigint:true});
+    const same=(a,b)=>["dev","ino","mode","nlink","size","mtimeNs","ctimeNs"].every(k=>a[k]===b[k]);
+    const named=fs.lstatSync(receiptPath,{bigint:true});
+    if(!before.isFile()||before.nlink!==1n||before.size<1n||before.size>32768n||!named.isFile()||
+       !same(before,named)||fs.realpathSync(receiptPath)!==receiptPath)throw Error("Invalid maintained fixture receipt");
+    const raw=Buffer.alloc(Number(before.size));
+    for(let offset=0;offset<raw.length;){
+      const n=fs.readSync(fd,raw,offset,raw.length-offset,offset);
+      if(n<=0)throw Error("Incomplete maintained fixture receipt");
+      offset+=n;
+    }
+    if(fs.readSync(fd,Buffer.alloc(1),0,1,raw.length)!==0)throw Error("Changed maintained fixture receipt length");
+    const after=fs.fstatSync(fd,{bigint:true});
+    const retained=fs.lstatSync(receiptPath,{bigint:true});
+    if(!same(before,after)||!same(after,retained)||!retained.isFile()||fs.realpathSync(receiptPath)!==receiptPath)throw Error("Changed maintained fixture receipt identity");
+    return raw;
+  } finally {fs.closeSync(fd);}
+}
 async function fixtureDBBindings() {
   // Local developer behavior is unchanged. Hosted CI uses the actual same-run maintained pair.
   if(process.env.GITHUB_ACTIONS!=="true")return {mysql:{ref:"mysql:8.4"},redis:{ref:"redis:7.4-alpine"}};
   const root=path.resolve(__dirname,"../..");
   if(process.env.RUNNER_ENVIRONMENT!=="github-hosted"||process.env.GITHUB_REPOSITORY!=="WangJinyangX/CampusEats"||!process.env.GITHUB_WORKSPACE||fs.realpathSync(process.env.GITHUB_WORKSPACE)!==fs.realpathSync(root)||!/^[a-f0-9]{40}$/.test(process.env.GITHUB_SHA||""))throw Error("Missing hosted fixture candidate identity");
   const receiptPath=path.join(root,".local/security/resolved/maintained-db-fixture-build/built.json");
-  const st=fs.lstatSync(receiptPath);if(!st.isFile()||st.isSymbolicLink()||st.size>32768||fs.realpathSync(receiptPath)!==receiptPath)throw Error("Invalid maintained fixture receipt");
-  const raw=fs.readFileSync(receiptPath);if(createHash("sha256").update(raw).digest("hex")!==process.env.CAMPUSEATS_FIXTURE_DB_RECEIPT_SHA256)throw Error("Changed maintained fixture receipt");
+  const raw=readMaintainedFixtureReceipt(receiptPath);if(createHash("sha256").update(raw).digest("hex")!==process.env.CAMPUSEATS_FIXTURE_DB_RECEIPT_SHA256)throw Error("Changed maintained fixture receipt");
   const built=JSON.parse(raw);
   if(built.format!=="campuseats-maintained-db-fixture-pair-v1"||built.source!==process.env.GITHUB_SHA||built.run!==process.env.GITHUB_RUN_ID||built.attempt!==process.env.GITHUB_RUN_ATTEMPT||built.daemon!==await docker(["info","--format","{{.ID}}"] )||!Array.isArray(built.images)||built.images.length!==2)throw Error("Maintained DB fixture does not belong to this runner/source");
   const result={};

@@ -137,6 +137,16 @@
     "previousWorkflowSHA256": "ea6ef84c003737cb3c5376038d6ec538af64488db5b70b2851e2efb4dfe499c4",
     "scope": "Only disposable Go helper exact-scope validation after original Go advisory audit and its pure test were added. Original stock npm actual role, invocation, official freshness and all other gates unchanged and still checked."
   },
+  "maintainedDBFixtureAtomicReceiptRoleRebinding": {
+    "currentGitBlob": "a40ea54f1e69c5a1cb5eda40c35a527c48a073e7",
+    "currentRoleTreeSHA256": "83745fb126e3a7d23d3a284197a9de30ad81e70816d2f1bc18c446ace7776f68",
+    "onlyChangedRoleTreePath": "scripts/test-fixtures/cluster-worker.cjs",
+    "previousGitBlob": "3166d597ddec83b5672ab2ee7c138086e8ba56ec",
+    "previousRoleTreeSHA256": "ef910e9a304371ab734447e27f627b2a509b674b8503c518c6ed08536a98561f",
+    "roleTreeBlobCount": 173,
+    "scope": "Only the exact same-FD bounded maintained fixture receipt race correction. Original current stock npm CLI physical identity, invocation, 42 reviewed exact tuples/modified metadata, raw audit, current official tags and other gates are unchanged. No new risk or actual gate success asserted.",
+    "workflowSHA256Unchanged": "a2a7547e52187da1329c613aadce9f90fd17a1a890eb738d801cc194b3487976"
+  },
   "maintainedDBFixtureWorkflowAndRoleTreeRebinding": {
     "currentGitBlob": "3166d597ddec83b5672ab2ee7c138086e8ba56ec",
     "currentRoleTreeSHA256": "ef910e9a304371ab734447e27f627b2a509b674b8503c518c6ed08536a98561f",
@@ -199,7 +209,7 @@
     "scripts/verification/shadow_frontend_business.py",
     "scripts/verification/shadow_npm_readers.py"
   ],
-  "roleTreeSHA256": "ef910e9a304371ab734447e27f627b2a509b674b8503c518c6ed08536a98561f",
+  "roleTreeSHA256": "83745fb126e3a7d23d3a284197a9de30ad81e70816d2f1bc18c446ace7776f68",
   "sameMajorComponentComparisonSHA256": "48e1f522b0569a3771a262d8717325ee88af7efb1b297b06b834e6edb3c757a3",
   "schema": "campuseats-npm-stock-reviewed-role-risk-v1",
   "scope": "github-hosted-verify-stock-npm-cli",
