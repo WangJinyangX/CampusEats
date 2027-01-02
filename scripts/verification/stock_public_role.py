@@ -342,7 +342,8 @@ def observe(env,git_head,workspace,material_path,diagnostic=None):
                 "outsideKnownCoordinates":sum(k[:2] not in known for k in found)}
             diagnostic["knownCoordinatePairs"]=current if len(current)<=64 else None
         except Exception:
-            pass
+            diagnostic["validatedPairCounts"]=None
+            diagnostic["knownCoordinatePairs"]=None
     result=projection(identity,post["stockPhysicalFilesMatched"],len(material["manifests"]),len(coords),found,affected,pages,expected)
     result["samePreAndPostPhysicalIdentity"]=True
     return result
