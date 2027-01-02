@@ -79,11 +79,74 @@ def compare(source,destination,allow_extra=False):
 
 H5_PROOF_REASONS=(
     "receipt-missing-or-invalid", "graph-schema-or-mode", "current-input-hashes-differ",
-    "owner-modules-observed", "direct-owner-marker-observed", "unbound-javascript-observed",
+    "owner-modules-observed", "unqualified-owner-module", "owner-module-source-differs", "direct-owner-marker-observed", "unbound-javascript-observed",
     "module-record-count-invalid", "missing-real-chunks", "chunk-membership-or-metadata",
     "chunk-copy-bytes-differ", "delivered-javascript-coverage-differs", "license-copy-or-metadata",
     "old-license-coordinate-observed", "receipt-copy-failed", "receipt-destination-exists",
 )
+
+
+def safe_public_owner_file(name):
+    return (isinstance(name,str) and len(name)<=512
+            and bool(re.fullmatch(r"[A-Za-z0-9@._+\-]+(?:/[A-Za-z0-9@._+\-]+)*\.(?:js|mjs|cjs|ts|json)",name))
+            and all(part not in (".","..") for part in name.split("/")))
+
+
+def qualified_public_owner_file(name):
+    return (safe_public_owner_file(name) and not name.startswith(("lib/dom2/","lib/vapor/"))
+            and not re.search(r"(?:^|/)(?:node_modules|vendor|bundled|bundle)(?:/|$)|\.min\.",name))
+
+
+def public_owner_records(graph):
+    records=graph.get("ownerModuleRecords")
+    if not isinstance(records,list):return []
+    out=[]
+    for r in records[:8]:
+        if not isinstance(r,dict):continue
+        name=r.get("publicFile")
+        allowed_kinds=("other-public-owner-module","unqualified")
+        allowed_reasons=("unknown-public-module-id","old-vulnerable-subtree","possible-embedded-bundle",
+                         "missing-source-or-transformed-evidence","old-coordinate-or-subtree-reference",
+                         "exact-file-and-transformed-module-bound","public-module-source-unavailable")
+        row={"publicFile":name if safe_public_owner_file(name) else None,
+             "kind":r.get("kind") if r.get("kind") in allowed_kinds else "unqualified",
+             "reason":r.get("reason") if r.get("reason") in allowed_reasons else "unknown-public-module-id"}
+        for k in ("sourceBytes","transformedBytes","originalLength","renderedLength","oldMarkerCount"):
+            v=r.get(k);row[k]=v if type(v) is int and 0<=v<=10000000 else None
+        for k in ("sourceSha256","transformedSha256"):
+            v=r.get(k);row[k]=v if isinstance(v,str) and re.fullmatch(r"[a-f0-9]{64}",v) else None
+        out.append(row)
+    return out
+
+
+def verify_public_owner_records(graph,owner_file):
+    count=graph.get("ownerModules"); records=graph.get("ownerModuleRecords")
+    # Require every actual shared-owner module's source and transformed identity;
+    # no wildcard for an unknown module or possible embedded old subtree.
+    # The existing bounded graph and exact total module count bound this proof.
+    if (type(count) is not int or type(graph.get("moduleRecords")) is not int
+        or not 0<=count<=graph["moduleRecords"] or not isinstance(records,list) or len(records)!=count):
+        raise ValueError("unqualified-owner-module")
+    proofs=[]
+    for r in records:
+        if not isinstance(r,dict):raise ValueError("unqualified-owner-module")
+        name=r.get("publicFile")
+        if (not qualified_public_owner_file(name) or r.get("kind")!="other-public-owner-module"
+            or r.get("reason")!="exact-file-and-transformed-module-bound"
+            or type(r.get("oldMarkerCount")) is not int or r["oldMarkerCount"]!=0
+            or not all(type(r.get(k)) is int and 0<r[k]<=256*1024 for k in ("sourceBytes","transformedBytes"))
+            or not all(type(r.get(k)) is int and r[k]>=0 for k in ("originalLength","renderedLength"))
+            or not all(isinstance(r.get(k),str) and re.fullmatch(r"[a-f0-9]{64}",r[k]) for k in ("sourceSha256","transformedSha256"))):
+            raise ValueError("unqualified-owner-module")
+        # Same already opened, exact build-stage inspection container. Read only
+        # the validated public relative file; no package traversal or new image.
+        actual=owner_file(name); value=actual.get(".")
+        if (len(actual)!=1 or not value or value[0]!="file"
+            or value[2]!=r["sourceBytes"] or value[3]!=r["sourceSha256"]):
+            raise ValueError("owner-module-source-differs")
+        proofs.append({k:r[k] for k in ("publicFile","sourceBytes","sourceSha256","transformedBytes","transformedSha256",
+                                      "originalLength","renderedLength","oldMarkerCount")})
+    return proofs
 
 
 def emit_h5_proof_status(reason, accepted=False, graph=None):
@@ -103,10 +166,11 @@ def emit_h5_proof_status(reason, accepted=False, graph=None):
     if isinstance(license,dict):
         n=license.get("oldCoordinateVersionMentions")
         result["oldLicenseMentions"]=n if type(n) is int and 0<=n<=10000000 else None
+    result["publicOwnerModules"]=public_owner_records(graph)
     print(json.dumps(result,sort_keys=True,separators=(",",":")))
 
 
-def verify_h5_bundle_origin(receipt, source, destination):
+def verify_h5_bundle_origin(receipt, source, destination, owner_file):
     # Existing same-run COPY has already hashed the actual stage and final
     # trees. Reuse those byte identities; only the small Vite receipt is new.
     if receipt.is_symlink() or not receipt.is_file() or not 0 < receipt.stat().st_size <= 2*1024*1024:
@@ -119,9 +183,10 @@ def verify_h5_bundle_origin(receipt, source, destination):
     if (graph.get("manifestSha256")!="da05418045eb60e4bafabac68c9ed01e666888a5723a63b82f647deae7830bd3"
         or graph.get("packageSha256")!="288bf5c294329dbd096910ee9ca70b5c778cb1af1cfac9d2717ffb30530d4efb"):
         raise ValueError("current-input-hashes-differ")
-    for field,reason in (("ownerModules","owner-modules-observed"),("directOwnerMarkers","direct-owner-marker-observed"),("unboundJavaScript","unbound-javascript-observed")):
+    for field,reason in (("directOwnerMarkers","direct-owner-marker-observed"),("unboundJavaScript","unbound-javascript-observed")):
         if type(graph.get(field)) is not int or graph[field]!=0: raise ValueError(reason)
     if type(graph.get("moduleRecords")) is not int or graph["moduleRecords"]<=0: raise ValueError("module-record-count-invalid")
+    owner_proofs=verify_public_owner_records(graph,owner_file)
     chunks=graph.get("chunks")
     if not isinstance(chunks,list) or not chunks: raise ValueError("missing-real-chunks")
     expected={name for name in source if re.search(r"\.(?:mjs|cjs|js)$",name,re.I)}
@@ -146,7 +211,9 @@ def verify_h5_bundle_origin(receipt, source, destination):
     emit_h5_proof_status("exact-h5-copy-proof",True,graph)
     return {"schema":"campuseats-actual-h5-bundle-copy-origin-v1","actualAccepted":True,
             "receiptSha256":hashlib.sha256(raw).hexdigest(),"actualAllDeliveredJavaScriptCovered":True,
-            "actualChunkCount":len(chunks),"actualModuleRecords":graph["moduleRecords"],"actualOwnerModules":0,
+            "actualChunkCount":len(chunks),"actualModuleRecords":graph["moduleRecords"],"actualOwnerModules":graph["ownerModules"],
+            "actualQualifiedOtherOwnerModules":len(owner_proofs),"actualUnqualifiedOwnerModules":0,"actualOldSubtreeModules":0,
+            "actualOwnerModuleProofs":owner_proofs,
             "actualDirectOwnerMarkers":0,"actualUnboundJavaScript":0,"actualLicenseSha256":value[3],
             "actualLicenseBytes":value[2],"notUniversalAbsenceOfCompilerInfluence":True}
 
@@ -196,7 +263,8 @@ def main():
                 try:
                     if proof_path.exists(): raise ValueError("receipt-destination-exists")
                     run("cp",ids[0]+":/workspace/build-evidence/h5-bundle-origin.json",str(proof_path))
-                    proof=verify_h5_bundle_origin(proof_path,source,destination)
+                    proof=verify_h5_bundle_origin(proof_path,source,destination,
+                        lambda name: files(ids[0],"/workspace/frontend/client/node_modules/@dcloudio/uni-cli-shared/"+name))
                     rec["h5BundleRoleProof"]={**proof,"stage":args.stage,"final":args.final}
                 except (ValueError,OSError,subprocess.SubprocessError,KeyError,TypeError) as e:
                     # Keep original COPY success; the exact DCloud scope will

@@ -174,10 +174,29 @@ def require_input_reviews_final(stages,parents,stage_rows,source,run,attempt):
                     if (h5.get("schema")!="campuseats-actual-h5-bundle-copy-origin-v1" or h5.get("actualAccepted") is not True
                         or h5.get("stage")!=ident["inputConfig"] or h5.get("final")!=ident["finalConfig"] or h5.get("actualAllDeliveredJavaScriptCovered") is not True
                         or h5.get("notUniversalAbsenceOfCompilerInfluence") is not True
-                        or any(type(h5.get(k)) is not int or h5[k]!=0 for k in ("actualOwnerModules","actualDirectOwnerMarkers","actualUnboundJavaScript"))
+                        or type(h5.get("actualOwnerModules")) is not int or type(h5.get("actualModuleRecords")) is not int or not 0<=h5["actualOwnerModules"]<=h5["actualModuleRecords"]
+                        or type(h5.get("actualQualifiedOtherOwnerModules")) is not int or h5["actualQualifiedOtherOwnerModules"]!=h5["actualOwnerModules"]
+                        or any(type(h5.get(k)) is not int or h5[k]!=0 for k in ("actualUnqualifiedOwnerModules","actualOldSubtreeModules","actualDirectOwnerMarkers","actualUnboundJavaScript"))
                         or any(type(h5.get(k)) is not int or h5[k]<=0 for k in ("actualChunkCount","actualModuleRecords","actualLicenseBytes"))
                         or not INPUT_HEX.fullmatch(h5.get("actualLicenseSha256","")) or h5.get("receiptSha256")!=review["webDcloudH5ProofSha256"]
                         or digest(h5_path)!=review["webDcloudH5ProofSha256"]):raise ValueError("Actual same-COPY H5 bundle provenance differs")
+                    graph=read(h5_path)
+                    proofs=h5.get("actualOwnerModuleProofs"); modules=graph.get("ownerModuleRecords")
+                    if (not isinstance(proofs,list) or not isinstance(modules,list) or len(proofs)!=h5["actualOwnerModules"]
+                        or len(modules)!=len(proofs) or graph.get("ownerModules")!=len(proofs)):
+                        raise ValueError("Actual public owner module provenance missing")
+                    for module,proof in zip(modules,proofs):
+                        name=proof.get("publicFile")
+                        if (not isinstance(name,str) or not re.fullmatch(r"[A-Za-z0-9@._+\-]+(?:/[A-Za-z0-9@._+\-]+)*\.(?:js|mjs|cjs|ts|json)",name)
+                            or any(part in (".","..") for part in name.split("/"))
+                            or name.startswith(("lib/dom2/","lib/vapor/")) or re.search(r"(?:^|/)(?:node_modules|vendor|bundled|bundle)(?:/|$)|\.min\.",name)
+                            or module.get("kind")!="other-public-owner-module" or module.get("reason")!="exact-file-and-transformed-module-bound"
+                            or any(proof.get(k)!=module.get(k) for k in ("publicFile","sourceBytes","sourceSha256","transformedBytes","transformedSha256","originalLength","renderedLength","oldMarkerCount"))
+                            or not all(type(proof.get(k)) is int and 0<proof[k]<=256*1024 for k in ("sourceBytes","transformedBytes"))
+                            or not all(type(proof.get(k)) is int and proof[k]>=0 for k in ("originalLength","renderedLength"))
+                            or type(proof.get("oldMarkerCount")) is not int or proof["oldMarkerCount"]!=0
+                            or not all(isinstance(proof.get(k),str) and INPUT_HEX.fullmatch(proof[k]) for k in ("sourceSha256","transformedSha256"))):
+                            raise ValueError("Actual same-stage public owner module provenance differs")
                 if review["actualBakedJarRows"]:
                     proof_path=stages/"stages"/"baked-server-trivy-reviewed-jar-applicability.json"
                     proof=read(proof_path)

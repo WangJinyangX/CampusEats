@@ -81,6 +81,16 @@ function h5BundleOrigin(): Plugin {
           resolve(cwd, output.dir) !== out) return;
       const recordPath = resolve(evidence, 'h5-bundle-origin.json');
       const chunks: { file: string; bytes: number; sha256: string; modules: number }[] = [];
+      const ownerRoot = resolve(cwd, 'node_modules/@dcloudio/uni-cli-shared');
+      const ownerPrefix = ownerRoot.replace(/\\/g, '/') + '/';
+      const oldMarkers = ['lib/dom2', 'lib/vapor', '@intlify/core-base', '@intlify/shared',
+        'vue-i18n', '@vue/server-renderer', '11.4.6', '3.5.14'];
+      const ownerModuleRecords: {
+        publicFile: string | null; kind: string; reason: string;
+        sourceBytes?: number; sourceSha256?: string; transformedBytes?: number;
+        transformedSha256?: string; originalLength?: number; renderedLength?: number;
+        oldMarkerCount?: number;
+      }[] = [];
       let moduleRecords = 0, ownerModules = 0, directOwnerMarkers = 0, unboundJavaScript = 0;
       for (const emitted of Object.values(bundle)) {
         if (emitted.type !== 'chunk') {
@@ -94,7 +104,53 @@ function h5BundleOrigin(): Plugin {
         }
         const ids = Object.keys(emitted.modules);
         moduleRecords += ids.length;
-        ownerModules += ids.filter(id => id.replace(/\\/g, '/').includes('/node_modules/@dcloudio/uni-cli-shared/')).length;
+        for (const id of ids.filter(id => id.replace(/\\/g, '/').includes('/node_modules/@dcloudio/uni-cli-shared/'))) {
+          ownerModules++;
+          // Identify the actual public file, including only standard Rollup
+          // CommonJS virtual wrappers. Unknown virtual IDs stay unresolved.
+          const normalized = id.replace(/\\/g, '/');
+          const base = normalized.startsWith('\0') ? normalized.slice(1) : normalized;
+          const raw = base.startsWith(ownerPrefix) ? base.slice(ownerPrefix.length) : '';
+          const [relative, query, ...extra] = raw.split('?');
+          const allowedQuery = query === undefined || ['commonjs-proxy', 'commonjs-es-import', 'commonjs-module', 'commonjs-exports'].includes(query);
+          if (!relative || !allowedQuery || extra.length || !/^[A-Za-z0-9@._+-]+(?:\/[A-Za-z0-9@._+-]+)*\.(?:js|mjs|cjs|ts|json)$/.test(relative) ||
+              relative.split('/').some(part => part === '.' || part === '..')) {
+            ownerModuleRecords.push({ publicFile: null, kind: 'unqualified', reason: 'unknown-public-module-id' });
+            continue;
+          }
+          const oldSubtree = ['lib/dom2/@intlify/core-base/', 'lib/dom2/@intlify/shared/', 'lib/dom2/vue-i18n/',
+            'lib/vapor/@vue/server-renderer/'].some(prefix => relative.startsWith(prefix));
+          if (oldSubtree || /^(?:lib\/(?:dom2|vapor)\/)/.test(relative) ||
+              /(?:^|\/)(?:node_modules|vendor|bundled|bundle)(?:\/|$)|\.min\./.test(relative)) {
+            ownerModuleRecords.push({ publicFile: relative, kind: 'unqualified', reason: oldSubtree ? 'old-vulnerable-subtree' : 'possible-embedded-bundle' });
+            continue;
+          }
+          try {
+            const physical = readBundleInput(resolve(ownerRoot, relative), 256 * 1024);
+            const info = this.getModuleInfo(id);
+            const transformed = info?.code;
+            const actual = emitted.modules[id];
+            if (!physical || !physical.length || typeof transformed !== 'string' ||
+                !transformed.length || Buffer.byteLength(transformed) > 256 * 1024 || !info ||
+                info.isExternal || !actual || !Number.isSafeInteger(actual.originalLength) ||
+                actual.originalLength < 0 || !Number.isSafeInteger(actual.renderedLength) || actual.renderedLength < 0) {
+              ownerModuleRecords.push({ publicFile: relative, kind: 'unqualified', reason: 'missing-source-or-transformed-evidence' });
+              continue;
+            }
+            const source = new TextDecoder('utf-8', { fatal: true }).decode(physical);
+            const imports = [...info.importedIds, ...info.dynamicallyImportedIds];
+            const examined = [source, transformed, ...imports.map(name => name.replace(/\\/g, '/'))];
+            const oldMarkerCount = oldMarkers.filter(marker => examined.some(text => text.includes(marker))).length;
+            const proof = { publicFile: relative, sourceBytes: physical.length, sourceSha256: hash(physical),
+              transformedBytes: Buffer.byteLength(transformed), transformedSha256: hash(transformed),
+              originalLength: actual.originalLength, renderedLength: actual.renderedLength, oldMarkerCount };
+            ownerModuleRecords.push({ ...proof,
+              kind: oldMarkerCount ? 'unqualified' : 'other-public-owner-module',
+              reason: oldMarkerCount ? 'old-coordinate-or-subtree-reference' : 'exact-file-and-transformed-module-bound' });
+          } catch {
+            ownerModuleRecords.push({ publicFile: relative, kind: 'unqualified', reason: 'public-module-source-unavailable' });
+          }
+        }
         if (['@dcloudio/uni-cli-shared', 'lib/dom2/', 'lib/vapor/'].some(marker => emitted.code.includes(marker))) directOwnerMarkers++;
         chunks.push({ file: emitted.fileName, bytes: Buffer.byteLength(emitted.code),
           sha256: hash(emitted.code), modules: ids.length });
@@ -112,7 +168,7 @@ function h5BundleOrigin(): Plugin {
         actualH5Output: true,
         actualAppXEnvironment: ['true', '1'].includes(process.env.UNI_APP_X || ''),
         manifestSha256: hash(manifest), packageSha256: hash(pkg),
-        chunks, moduleRecords, ownerModules, directOwnerMarkers, unboundJavaScript,
+        chunks, moduleRecords, ownerModules, ownerModuleRecords, directOwnerMarkers, unboundJavaScript,
         license: license ? { file: 'THIRD_PARTY_LICENSES.md', bytes: license.length,
           sha256: hash(license), oldCoordinateVersionMentions: oldMentions } : null,
         notUniversalAbsenceOfCompilerInfluence: true,
