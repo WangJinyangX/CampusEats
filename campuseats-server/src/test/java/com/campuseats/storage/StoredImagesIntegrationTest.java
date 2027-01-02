@@ -19,17 +19,13 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.testcontainers.junit.jupiter.*;
-import org.testcontainers.mysql.MySQLContainer;
+import com.campuseats.infra.NodeClusterFixture;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
-@Testcontainers
 class StoredImagesIntegrationTest {
-  @Container
-  static final MySQLContainer mysql =
-      new MySQLContainer("mysql:8.4")
-          .withDatabaseName("storage_test")
-          .withUsername("test")
-          .withPassword("test");
+  @RegisterExtension
+  static final NodeClusterFixture isolatedServices = NodeClusterFixture.mysqlOnly("storage_test", false);
+  static final NodeClusterFixture.Endpoint mysql = isolatedServices.mysql;
 
   @TempDir Path root;
   private Db db;

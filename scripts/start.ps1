@@ -1,6 +1,11 @@
-param([switch]$SkipVerify, [string]$ProjectName = 'campuseats-v1', [string]$EnvFile = '.env')
+param([switch]$SkipVerify, [switch]$CaptureCandidateInputs, [string]$ProjectName = 'campuseats-v1', [string]$EnvFile = '.env')
 $ErrorActionPreference = 'Stop'
 $taskRoot = Split-Path $PSScriptRoot -Parent
+if ($CaptureCandidateInputs -and ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or
+    $env:GITHUB_REPOSITORY -cne 'WangJinyangX/CampusEats' -or !$env:GITHUB_WORKSPACE -or
+    (Resolve-Path -LiteralPath $env:GITHUB_WORKSPACE).Path -cne $taskRoot)) {
+  throw 'CaptureCandidateInputs is not a local start mode. No local operations were started.'
+}
 $composeArgs = @('compose', '--env-file', $EnvFile, '-p', $ProjectName)
 . (Join-Path $PSScriptRoot 'operations-lock.ps1')
 . (Join-Path $PSScriptRoot 'operations-support.ps1')
@@ -74,10 +79,16 @@ try {
   }
   $revision = git rev-parse HEAD
   if ($LASTEXITCODE -ne 0) { $revision = 'unknown' }
-  & docker @composeArgs build --pull --build-arg "SOURCE_REVISION=$revision" --build-arg ('RUNTIME_REFRESH=' + [DateTimeOffset]::UtcNow.ToUnixTimeSeconds())
+  if ($CaptureCandidateInputs) {
+    & (Join-Path $PSScriptRoot 'build-candidate-stages.ps1') -Revision $revision
+  } else {
+    & docker @composeArgs build --pull --build-arg "SOURCE_REVISION=$revision" --build-arg ('RUNTIME_REFRESH=' + [DateTimeOffset]::UtcNow.ToUnixTimeSeconds())
+  }
   if ($LASTEXITCODE -ne 0) { throw 'Source image build failed; running containers were preserved.' }
   # Dependencies must be reachable even when the whole previous stack was stopped.
-  & docker @composeArgs up -d --wait --wait-timeout 180 mysql redis
+  $candidateUp = @()
+  if ($CaptureCandidateInputs) { $candidateUp = @("--no-build", "--pull", "never") }
+  & docker @composeArgs up @candidateUp -d --wait --wait-timeout 180 mysql redis
   if ($LASTEXITCODE -ne 0) { throw 'Cannot start database dependencies; application was not upgraded.' }
   $tableCount = 'SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name<>''flyway_schema_history'';' | & docker @composeArgs exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u campus sky_take_out -N'
   if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect existing database; deployment stopped.' }
@@ -138,7 +149,7 @@ try {
   $releaseRecord.outcome = 'starting'
   Write-OperationsJson -Path $releaseRecordPath -Value $releaseRecord
   try {
-    & docker @composeArgs up -d --wait --wait-timeout 300
+    & docker @composeArgs up @candidateUp -d --wait --wait-timeout 300
     if ($LASTEXITCODE -ne 0) { throw 'Candidate deployment did not become healthy.' }
     $releaseRecord.outcome = 'healthy'
     $releaseRecord.completedAt = [DateTimeOffset]::UtcNow.ToString('o')

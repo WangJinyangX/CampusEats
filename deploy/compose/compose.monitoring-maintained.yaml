@@ -1,0 +1,5 @@
+# Explicit optional support overlay; the core/legacy production Compose file is unchanged.
+services:
+  prometheus:
+    image: ${PROMETHEUS_SUPPORT_IMAGE:?Run scripts/load-verified-monitoring-support.ps1 first}
+    pull_policy: never

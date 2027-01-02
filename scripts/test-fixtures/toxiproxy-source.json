@@ -1,0 +1,301 @@
+{
+  "binary": {
+    "toxiproxy": {
+      "linked": {
+        "github.com/beorn7/perks": [
+          "v1.0.1",
+          "h1:VlbKKnNfV8bJzeqoa4cOKqO6bYr3WgKZxO8Z16+hsOM="
+        ],
+        "github.com/cespare/xxhash/v2": [
+          "v2.3.0",
+          "h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs="
+        ],
+        "github.com/gorilla/mux": [
+          "v1.8.1",
+          "h1:TuBL49tXwgrFYWhqrNgrUNEY92u81SPhu7sTdzQEiWY="
+        ],
+        "github.com/mattn/go-colorable": [
+          "v0.1.14",
+          "h1:9A9LHSqF/7dyVVX6g0U9cwm9pG3kP9gSzcuIPHPsaIE="
+        ],
+        "github.com/mattn/go-isatty": [
+          "v0.0.20",
+          "h1:xfD0iDuEKnDkl03q4limB+vH+GxLEtL/jb4xVJSWWEY="
+        ],
+        "github.com/munnerz/goautoneg": [
+          "v0.0.0-20191010083416-a7dc8b61c822",
+          "h1:C3w9PqII01/Oq1c1nUAm88MOHcQC9l5mIlSMApZMrHA="
+        ],
+        "github.com/prometheus/client_golang": [
+          "v1.24.1",
+          "h1:JnJkREXzWxUdCuPFpIWZiPispT9xVV59uiuyR2bPlnU="
+        ],
+        "github.com/prometheus/client_model": [
+          "v0.6.2",
+          "h1:oBsgwpGs7iVziMvrGhE53c/GrLUsZdHnqNwqPLxwZyk="
+        ],
+        "github.com/prometheus/common": [
+          "v0.70.1",
+          "h1:1HvjP4D5oL3t8RsPlwxA9onvvStjtIHYE5XuuwOi/PY="
+        ],
+        "github.com/prometheus/procfs": [
+          "v0.21.1",
+          "h1:GljZCt+zSTS+NZq88cyQ1LjZ+RCHp3uVuabBWA5+OJI="
+        ],
+        "github.com/rs/xid": [
+          "v1.6.0",
+          "h1:fV591PaemRlL6JfRxGDEPl69wICngIQ3shQtzfy2gxU="
+        ],
+        "github.com/rs/zerolog": [
+          "v1.35.1",
+          "h1:m7xQeoiLIiV0BCEY4Hs+j2NG4Gp2o2KPKmhnnLiazKI="
+        ],
+        "golang.org/x/sys": [
+          "v0.48.0",
+          "h1:bbX/i/6MgT9BVLM9RT1thmxL04yeTAhbEz4SyadbXoo="
+        ],
+        "google.golang.org/protobuf": [
+          "v1.36.11",
+          "h1:fV6ZwhNocDyBLK0dj+fg8ektcVegBBuEolpbTQyBNVE="
+        ],
+        "gopkg.in/tomb.v1": [
+          "v1.0.0-20141024135613-dd632973f1e7",
+          "h1:uRGJdciOHaEIrze2W8Q3AKkepLTh2hOroT7a+7czfdQ="
+        ]
+      },
+      "package": "github.com/Shopify/toxiproxy/v2/cmd/server",
+      "upstreamElfSha256": "bf529e8bb9a05cd293f45a3f1d0aa66ff9469680dcdca7e0ebeae21f1b83de89"
+    },
+    "toxiproxy-cli": {
+      "linked": {
+        "github.com/beorn7/perks": [
+          "v1.0.1",
+          "h1:VlbKKnNfV8bJzeqoa4cOKqO6bYr3WgKZxO8Z16+hsOM="
+        ],
+        "github.com/cespare/xxhash/v2": [
+          "v2.3.0",
+          "h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs="
+        ],
+        "github.com/cpuguy83/go-md2man/v2": [
+          "v2.0.7",
+          "h1:zbFlGlXEAKlwXpmvle3d8Oe3YnkKIK4xSRTd3sHPnBo="
+        ],
+        "github.com/gorilla/mux": [
+          "v1.8.1",
+          "h1:TuBL49tXwgrFYWhqrNgrUNEY92u81SPhu7sTdzQEiWY="
+        ],
+        "github.com/mattn/go-colorable": [
+          "v0.1.14",
+          "h1:9A9LHSqF/7dyVVX6g0U9cwm9pG3kP9gSzcuIPHPsaIE="
+        ],
+        "github.com/mattn/go-isatty": [
+          "v0.0.20",
+          "h1:xfD0iDuEKnDkl03q4limB+vH+GxLEtL/jb4xVJSWWEY="
+        ],
+        "github.com/munnerz/goautoneg": [
+          "v0.0.0-20191010083416-a7dc8b61c822",
+          "h1:C3w9PqII01/Oq1c1nUAm88MOHcQC9l5mIlSMApZMrHA="
+        ],
+        "github.com/prometheus/client_golang": [
+          "v1.24.1",
+          "h1:JnJkREXzWxUdCuPFpIWZiPispT9xVV59uiuyR2bPlnU="
+        ],
+        "github.com/prometheus/client_model": [
+          "v0.6.2",
+          "h1:oBsgwpGs7iVziMvrGhE53c/GrLUsZdHnqNwqPLxwZyk="
+        ],
+        "github.com/prometheus/common": [
+          "v0.70.1",
+          "h1:1HvjP4D5oL3t8RsPlwxA9onvvStjtIHYE5XuuwOi/PY="
+        ],
+        "github.com/prometheus/procfs": [
+          "v0.21.1",
+          "h1:GljZCt+zSTS+NZq88cyQ1LjZ+RCHp3uVuabBWA5+OJI="
+        ],
+        "github.com/rs/xid": [
+          "v1.6.0",
+          "h1:fV591PaemRlL6JfRxGDEPl69wICngIQ3shQtzfy2gxU="
+        ],
+        "github.com/rs/zerolog": [
+          "v1.35.1",
+          "h1:m7xQeoiLIiV0BCEY4Hs+j2NG4Gp2o2KPKmhnnLiazKI="
+        ],
+        "github.com/russross/blackfriday/v2": [
+          "v2.1.0",
+          "h1:JIOH55/0cWyOuilr9/qlrm0BSXldqnqwMsf35Ld67mk="
+        ],
+        "github.com/urfave/cli/v2": [
+          "v2.27.7",
+          "h1:bH59vdhbjLv3LAvIu6gd0usJHgoTTPhCFib8qqOwXYU="
+        ],
+        "github.com/xrash/smetrics": [
+          "v0.0.0-20240521201337-686a1a2994c1",
+          "h1:gEOO8jv9F4OT7lGCjxCBTO/36wtF6j2nSip77qHd4x4="
+        ],
+        "golang.org/x/sys": [
+          "v0.48.0",
+          "h1:bbX/i/6MgT9BVLM9RT1thmxL04yeTAhbEz4SyadbXoo="
+        ],
+        "golang.org/x/term": [
+          "v0.46.0",
+          "h1:3+OXuTbaKDgwk8jTi3aSLHRlmWqHEUDUtxnbFigO4YE="
+        ],
+        "google.golang.org/protobuf": [
+          "v1.36.11",
+          "h1:fV6ZwhNocDyBLK0dj+fg8ektcVegBBuEolpbTQyBNVE="
+        ],
+        "gopkg.in/tomb.v1": [
+          "v1.0.0-20141024135613-dd632973f1e7",
+          "h1:uRGJdciOHaEIrze2W8Q3AKkepLTh2hOroT7a+7czfdQ="
+        ]
+      },
+      "package": "github.com/Shopify/toxiproxy/v2/cmd/cli",
+      "upstreamElfSha256": "0cab3a7262ffed75dd4cadfbd69ecc3f0a80e8c10adbc925bac67552b620ced8"
+    }
+  },
+  "git": "ff428b0e2c46af894c55711c2a3e427fce6b1ef2",
+  "goModSum": "h1:MeXHdiGjtrmZqR8N1kR9++itfDm2FnzhdfQHOyKFfm8=",
+  "licenseSha256": "c305a1ef46fe6a38b357a943945191184df3cdef9ed833e171c5d811d560ad8f",
+  "module": "github.com/Shopify/toxiproxy/v2",
+  "sourceArchiveBytes": 120114,
+  "sourceArchiveSha256": "ad1e9c8ea06fc9b4410eb43de0f45915fce21d8cbb25f22700feb7ab417955e5",
+  "sourceSum": "h1:+SASZmq0GBNEc38gHzWvWkntJCk7olgfZr1sP6O/Bhk=",
+  "tool": {
+    "bytes": 70771336,
+    "sha256": "174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91",
+    "url": "https://dl.google.com/go/go1.27.5.linux-amd64.tar.gz",
+    "version": "go1.27.5"
+  },
+  "upstreamTests": {
+    "github.com/Shopify/toxiproxy/v2": [
+      "TestAddAndRemoveProxyFromCollection",
+      "TestAddConflictingToxic",
+      "TestAddConflictingToxicsMultistream",
+      "TestAddConflictingToxicsMultistreamDefaults",
+      "TestAddMultipleToxics",
+      "TestAddNoop",
+      "TestAddProxyAndStart",
+      "TestAddProxyToCollection",
+      "TestAddRemoveStubs",
+      "TestAddSlicerToxicWithInvalidAttributes",
+      "TestAddToxic",
+      "TestAddToxicWithToxicity",
+      "TestAddTwoProxiesToCollection",
+      "TestAuthTokenRequired",
+      "TestBrowserGets403",
+      "TestClosingProxyMultipleTimes",
+      "TestCreateAndGetProxy",
+      "TestCreateDisabledProxy",
+      "TestCreateDisabledProxyAndEnable",
+      "TestCreateProxyBlankName",
+      "TestCreateProxyBlankUpstream",
+      "TestCreateProxyNameConflict",
+      "TestCreateProxyPortConflict",
+      "TestCreateProxyWithSave",
+      "TestDeleteProxy",
+      "TestIndexWithNoProxies",
+      "TestInvalidStream",
+      "TestListProxies",
+      "TestListingProxies",
+      "TestListingToxics",
+      "TestNoDataDropped",
+      "TestNonBrowserGets200",
+      "TestPopulateAddToxic",
+      "TestPopulateDefaultEnabled",
+      "TestPopulateDisabledProxy",
+      "TestPopulateExistingProxy",
+      "TestPopulateProxy",
+      "TestPopulateProxyWithBadDataShouldReturnError",
+      "TestPopulateWithBadName",
+      "TestProxyBigMessage",
+      "TestProxyDiffers",
+      "TestProxyMetricsReceivedSentBytes",
+      "TestProxySimpleMessage",
+      "TestProxyToDownUpstream",
+      "TestProxyTwoPartMessage",
+      "TestProxyUpdate",
+      "TestProxyUpdateWithHostname",
+      "TestRemoveToxic",
+      "TestRemoveToxicDoesNotHangWhenDestinationDies",
+      "TestRemoveToxicDoesNotHangWhenNextToxicStopsReading",
+      "TestRemoveToxicWithBrokenConnection",
+      "TestRequestId",
+      "TestResetState",
+      "TestRestartFailedToStartProxy",
+      "TestRuntimeMetricsBuildInfo",
+      "TestStartTwoProxiesOnSameAddress",
+      "TestStateCreated",
+      "TestStopProxyBeforeStarting",
+      "TestStubInitializaation",
+      "TestStubInitializaationWithToxics",
+      "TestToxicity",
+      "TestToxicsAreLoaded",
+      "TestUpdateSlicerToxicWithInvalidAttributes",
+      "TestUpdateToxicJsonDoesNotShareStateWithLiveToxic",
+      "TestUpdateToxics",
+      "TestVersionEndpointReturnsVersion",
+      "TestWarnIfUnauthenticatedAndExposed",
+      "TestWriteClosesWriteDoneWhenDestinationDies"
+    ],
+    "github.com/Shopify/toxiproxy/v2/client": [
+      "TestClient_AuthToken",
+      "TestClient_Headers"
+    ],
+    "github.com/Shopify/toxiproxy/v2/stream": [
+      "TestBasicReadWrite",
+      "TestDirection_String",
+      "TestMultiReadWrite",
+      "TestMultiWriteWithCopy",
+      "TestParseDirection",
+      "TestReadLessThanWrite",
+      "TestReadMoreThanWrite",
+      "TestStream_ReadCorrectness",
+      "TestStream_ReadInterrupt"
+    ],
+    "github.com/Shopify/toxiproxy/v2/testhelper": [
+      "TestSimpleServer",
+      "TestTimeoutAfter"
+    ],
+    "github.com/Shopify/toxiproxy/v2/toxics": [
+      "TestBandwidthToxic",
+      "TestBandwidthToxicNonPositiveRate",
+      "TestDownstreamLatency",
+      "TestFullstreamLatencyBiasDown",
+      "TestFullstreamLatencyBiasUp",
+      "TestFullstreamLatencyEven",
+      "TestLatencyToxicBandwidth",
+      "TestLatencyToxicCloseRace",
+      "TestLimitDataToxicChunkBiggerThanLimit",
+      "TestLimitDataToxicChunkLengthMatchesLimit",
+      "TestLimitDataToxicChunkSmallerThanLimit",
+      "TestLimitDataToxicLimitIsSetToZero",
+      "TestLimitDataToxicMayBeInterrupted",
+      "TestLimitDataToxicMayBeRestarted",
+      "TestLimitDataToxicMultipleChunksMatchThanLimit",
+      "TestLimitDataToxicNilShouldClosePipe",
+      "TestLimitDataToxicSecondChunkWouldOverflowLimit",
+      "TestPacketLossToxicApproximateRate",
+      "TestPacketLossToxicFullLoss",
+      "TestPacketLossToxicIndependentConnections",
+      "TestPacketLossToxicNoLoss",
+      "TestPacketLossToxicPipeDrains",
+      "TestPersistentConnections",
+      "TestProxyLatency",
+      "TestResetToxicNoTimeout",
+      "TestResetToxicWithTimeout",
+      "TestResetToxicWithTimeoutDownstream",
+      "TestSlicerToxic",
+      "TestSlicerToxicDegenerateAttributesTerminate",
+      "TestSlicerToxicValidate",
+      "TestSlicerToxicZeroSizeVariation",
+      "TestTimeoutToxicClosesConnectionOnRemove",
+      "TestTimeoutToxicDoesNotCauseHang",
+      "TestToxicAddRemove",
+      "TestToxicStub_WriteOutput",
+      "TestTwoLatencyToxics",
+      "TestUpstreamLatency",
+      "TestZeroLatency"
+    ]
+  },
+  "version": "v2.13.0"
+}

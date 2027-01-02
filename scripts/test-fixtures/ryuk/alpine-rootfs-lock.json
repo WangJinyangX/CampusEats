@@ -1,0 +1,451 @@
+{
+  "distribution": "Alpine v3.25 stable main x86_64",
+  "baseReference": "sha256:4982316723c1242097cdb63f1362899011d8f95168da8a619a774453b7d9e1c1",
+  "sourceBaseline": "sha256:846446f1570e732233d3026bfa80b922f2b2dee4a2bc9f0bf57825171ef9bd49",
+  "trustKey": {
+    "signatureName": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "publicKeySha256": "207e4696d3c05f7cb05966aee557307151f1f00217af4143c1bcaf33b8df733f"
+  },
+  "signedIndexAtReview": "6a397b9061f1fde3bd7c37234761dbfdc1742f0e2fa96d63fd3f30618d2d422b",
+  "world": [
+    "alpine-baselayout",
+    "alpine-keys",
+    "alpine-release",
+    "apk-tools",
+    "busybox",
+    "musl-utils"
+  ],
+  "packages": [
+    {
+      "package": "alpine-baselayout",
+      "version": "3.8.0-r0",
+      "origin": "alpine-baselayout",
+      "arch": "x86_64",
+      "bytes": 8291,
+      "sha256": "63b5c249fa89dbcbe29a0aa1f01d963678b7002de4c00906b1c18f2c48eb30ab",
+      "signedIndexControlChecksum": "Q1fxg/t+GqwBxHOPY6LeAUU2u7fNI=",
+      "controlSha256": "57a25e6ade5c85b1d6a2a4f14d51944fc4d10cb14cce1fb03f546f6e5d50f65e",
+      "dataSha256": "2cef5183afbeeba5463c0c3962e5eeac2d222e68ed01c4567dea697a290e8342",
+      "license": "GPL-2.0-only",
+      "commit": "5b1304f9d08f9bd7f8780f7d0cf47f99518b6a65",
+      "scripts": [
+        ".post-install",
+        ".post-upgrade",
+        ".pre-install",
+        ".pre-upgrade"
+      ],
+      "role": "runtime candidate material",
+      "controlArch": "noarch"
+    },
+    {
+      "package": "alpine-baselayout-data",
+      "version": "3.8.0-r0",
+      "origin": "alpine-baselayout",
+      "arch": "x86_64",
+      "bytes": 10799,
+      "sha256": "3dbb28771844818821ac22a1fc99ebd5fcb99ce2ebc39a5e931773ecde8061c8",
+      "signedIndexControlChecksum": "Q1g+VjkMb0zFtt7b4/WzaSolH3rdo=",
+      "controlSha256": "8c4513547ae7052eee270735ff197a27435ae31846aab0706c6e735a78bfc763",
+      "dataSha256": "c4ee17c838b212f20a3ddf5e355bcbf379c40c81e392574cb20cebc66fd5eac1",
+      "license": "GPL-2.0-only",
+      "commit": "5b1304f9d08f9bd7f8780f7d0cf47f99518b6a65",
+      "scripts": [],
+      "role": "runtime candidate material",
+      "controlArch": "noarch"
+    },
+    {
+      "package": "alpine-keys",
+      "version": "2.6-r0",
+      "origin": "alpine-keys",
+      "arch": "x86_64",
+      "bytes": 12200,
+      "sha256": "7da53029da16114e6879e074b59ef3f5a8aab42c01865b91c35f3715d3fd6afb",
+      "signedIndexControlChecksum": "Q11s9gbLftwihYvzYEEaIBC4jXbeY=",
+      "controlSha256": "c1f0171b5a9a94523e97cc0736d5b5c5400ef18c4dd2b9fa73d0768a9e6f3ba4",
+      "dataSha256": "151eff56462768b7e59f5ba0fbfd132e0a08f194b15d8a4a4767b2a4854a3f65",
+      "license": "MIT",
+      "commit": "b9f23becced4d7b3ccc0fa0f28530243ccd314a0",
+      "scripts": [],
+      "role": "runtime candidate material",
+      "controlArch": "x86_64"
+    },
+    {
+      "package": "alpine-release",
+      "version": "3.25.1-r0",
+      "origin": "alpine-base",
+      "arch": "x86_64",
+      "bytes": 2090,
+      "sha256": "85ecb85cb10062c771184dbc3065f1c859df97ccf1de851188ca50d5ca618bfa",
+      "signedIndexControlChecksum": "Q1FY8KIsuboI9CUr7nj43mDWxGCjQ=",
+      "controlSha256": "1cf6b0222cfa2ffe542b2dc159473dabeeb1a8b49cc739387eabdbb34b2098d8",
+      "dataSha256": "2b0fffd1c2756b3864d8c43c48374dd4b4c4d735f87d02aed8142f580bf30814",
+      "license": "MIT",
+      "commit": "23591324c1a3658d08c79dbf8ddda4dec89627a4",
+      "scripts": [],
+      "role": "runtime candidate material",
+      "controlArch": "noarch"
+    },
+    {
+      "package": "apk-tools",
+      "version": "3.0.15-r0",
+      "origin": "apk-tools",
+      "arch": "x86_64",
+      "bytes": 57848,
+      "sha256": "7c8e7dbbcc09bb4fdfe4bebbb061fe8bbb707aa90e369c7c98f8a809a5ec8dfd",
+      "signedIndexControlChecksum": "Q1+Kg7cLG3G7R2qEGkk35TgU10eZI=",
+      "controlSha256": "ae9259dce64192e8139e46df386abb87f234bbeac0dcc8ecd4bcd93caf2d94dd",
+      "dataSha256": "71ac3c83d6b9892044b879c5b11ad77e43652f6c71c44cc40cf3fb47a677ab5d",
+      "license": "GPL-2.0-only",
+      "commit": "1ab06b81452f9ddca1beed16552c2244afe2fac1",
+      "scripts": [],
+      "role": "runtime candidate material",
+      "controlArch": "x86_64"
+    },
+    {
+      "package": "busybox",
+      "version": "1.38.0-r13",
+      "origin": "busybox",
+      "arch": "x86_64",
+      "bytes": 510490,
+      "sha256": "c052b732278c0ddae64ae49c1e1c0c0243a2657402a3dbd2028d6e75f24b1c8b",
+      "signedIndexControlChecksum": "Q1WsTQpK2oadSZMeBMM/nYCq+iZBo=",
+      "controlSha256": "4e07635801c5a246da03467ae495a353fa5d93b373212fbc2e0918b75d3f0371",
+      "dataSha256": "6699de5d72aac4f06a2d39a464f50d0f67597a1566451f7b561976927a77c1a3",
+      "license": "GPL-2.0-only",
+      "commit": "4d62dac8d4f41291a4424ce7bc29773a53d72336",
+      "scripts": [
+        ".post-install",
+        ".post-upgrade",
+        ".trigger"
+      ],
+      "role": "runtime candidate material",
+      "controlArch": "x86_64"
+    },
+    {
+      "package": "busybox-binsh",
+      "version": "1.38.0-r13",
+      "origin": "busybox",
+      "arch": "x86_64",
+      "bytes": 1569,
+      "sha256": "dff14c9e59422138bc9317b8a6eedaf23aae8ed05b82b02a7d3a1dbf12cad7a4",
+      "signedIndexControlChecksum": "Q1OScDrVcOQVjRnzLwt2I8y4Qpius=",
+      "controlSha256": "1374cc75f5227d2af4c10b5e439863088673575a2c37985a08f8a6c119db2e36",
+      "dataSha256": "5d3db9fdc2d15045c776be18493d45ef6a21f123b0af7881b163b933b82d0c86",
+      "license": "GPL-2.0-only",
+      "commit": "4d62dac8d4f41291a4424ce7bc29773a53d72336",
+      "scripts": [],
+      "role": "runtime candidate material",
+      "controlArch": "noarch"
+    },
+    {
+      "package": "ca-certificates-bundle",
+      "version": "20261020-r0",
+      "origin": "ca-certificates",
+      "arch": "x86_64",
+      "bytes": 107122,
+      "sha256": "71e9b0df65600594dd5d68b623990ac5fee3612d586baefbe77bdd71e9f91248",
+      "signedIndexControlChecksum": "Q1aBKfNNh3rvkqGkksdsyLXQ1x7vQ=",
+      "controlSha256": "024ec04542f8b42fa0cde409a526ba92cb91f63b50d568a92ea0f6b9526c6d3d",
+      "dataSha256": "ad970ff89e018afbe981ffee28ba47f517e6b1afdfcf0132d61cf1a3b8b33a38",
+      "license": "MPL-2.0 AND MIT",
+      "commit": "1c5642bff0a86736a8ae3a78f13977867add64ff",
+      "scripts": [],
+      "role": "runtime candidate material",
+      "controlArch": "noarch"
+    },
+    {
+      "package": "libapk",
+      "version": "3.0.15-r0",
+      "origin": "apk-tools",
+      "arch": "x86_64",
+      "bytes": 141364,
+      "sha256": "64d0d45298b94a2318bff815f45c721d981211feb4bae044e6c5612cd48aeb00",
+      "signedIndexControlChecksum": "Q1mwxCJ9ffRfrcYjfvXrKBmkfL1U0=",
+      "controlSha256": "477a707e523f9effe39ecc9e8b23f855b5762061c32fb123d3b0107739fa636b",
+      "dataSha256": "56d490be06bcddedaa48d298b23203f3cf40d02e04d55ba224c5b1cc614305aa",
+      "license": "GPL-2.0-only",
+      "commit": "1ab06b81452f9ddca1beed16552c2244afe2fac1",
+      "scripts": [],
+      "role": "runtime candidate material",
+      "controlArch": "x86_64"
+    },
+    {
+      "package": "libcrypto3",
+      "version": "3.5.10-r0",
+      "origin": "openssl",
+      "arch": "x86_64",
+      "bytes": 1981258,
+      "sha256": "9c3030ec11ed1e93de79ed2075e2621d3f40595581df91fe75935d70b68a7b1a",
+      "signedIndexControlChecksum": "Q1Rl8HLZ7bLqezeWb6m5/VnkRL9yg=",
+      "controlSha256": "859a7b4b610998439e6b0e2e30cec54f757fa479f083f57afdcc7fd9c948b843",
+      "dataSha256": "4526bc4f11e7ac9ee8c2d1dc7300c92be63627cbbd052cb7e14f8f446753ef5d",
+      "license": "Apache-2.0",
+      "commit": "50ad5d792191f346db948d0ca6614c561e3d3b4b",
+      "scripts": [],
+      "role": "runtime candidate material",
+      "controlArch": "x86_64"
+    },
+    {
+      "package": "libssl3",
+      "version": "3.5.10-r0",
+      "origin": "openssl",
+      "arch": "x86_64",
+      "bytes": 383412,
+      "sha256": "6a470f7a398d115425f2e0393408f5e13e6eba2eebb11091f488e51c91e5d5da",
+      "signedIndexControlChecksum": "Q1wi6e9Q2jwjyj9+MqJa30O2rHtO8=",
+      "controlSha256": "c064a125ae7c91d28f149fb02e82dda8b3cd558cfdb9f785c93fece4f2eea591",
+      "dataSha256": "e4d0940809d476f666c9852afda8b00ced4c6f13d45e867b3a53a8bf40fb8a90",
+      "license": "Apache-2.0",
+      "commit": "50ad5d792191f346db948d0ca6614c561e3d3b4b",
+      "scripts": [],
+      "role": "runtime candidate material",
+      "controlArch": "x86_64"
+    },
+    {
+      "package": "musl",
+      "version": "1.2.6-r9",
+      "origin": "musl",
+      "arch": "x86_64",
+      "bytes": 415514,
+      "sha256": "abd5638563409610d200098550575d482d8d8da2115052659beed0a4d905f688",
+      "signedIndexControlChecksum": "Q1vbbMKj1K7vo4MVpjBKiUDwU4SD4=",
+      "controlSha256": "24ffc920d38dc342d61d48fa76d39d5efcbbe256042c4210d6d3bb07c799cb63",
+      "dataSha256": "6130670f20c7d2765155049b49f80c3950cf69c248cfc76966a267197c8e2049",
+      "license": "MIT",
+      "commit": "f38c79623bcab99467ca6e99bc76a85f6bdd0ba7",
+      "scripts": [],
+      "role": "runtime candidate material",
+      "controlArch": "x86_64"
+    },
+    {
+      "package": "musl-utils",
+      "version": "1.2.6-r9",
+      "origin": "musl",
+      "arch": "x86_64",
+      "bytes": 13973,
+      "sha256": "c7346d4b4a56c11770566a65cfde730e7b4953eaa2236d00958063f6b8b3d880",
+      "signedIndexControlChecksum": "Q1hHRi+ufJoAtVnI0d7MjhM+RJiVQ=",
+      "controlSha256": "3388c6bc91a8948865e1fc8eed3a8ffb3f981ba7d8cae5e1d2d601eb02fefa14",
+      "dataSha256": "b2810e8c894ffb47c3f0e9e04223a4240e7ec27ac88efbf6be4024c20d6da738",
+      "license": "MIT AND BSD-2-Clause AND GPL-2.0-or-later",
+      "commit": "f38c79623bcab99467ca6e99bc76a85f6bdd0ba7",
+      "scripts": [],
+      "role": "runtime candidate material",
+      "controlArch": "x86_64"
+    },
+    {
+      "package": "scanelf",
+      "version": "1.3.11-r0",
+      "origin": "pax-utils",
+      "arch": "x86_64",
+      "bytes": 32372,
+      "sha256": "1815f8bd6e5ffbf41b00efe3c50ef9ea9072dd236d716343535662ada1fe2018",
+      "signedIndexControlChecksum": "Q1th6zC9Qgn66izg3QK0LyfAHBDnY=",
+      "controlSha256": "8c49e4e2b702fb242920e214f26a40c516569508c668f0e8d71db352d4e81da4",
+      "dataSha256": "807b8f8aa5e229c00eb3f0ee041dfd752d4cfe0a48d7b7e90884f8e8c14a10e2",
+      "license": "GPL-2.0-only",
+      "commit": "b52be3442ea62ff9338745ccac4792fd4c57ab46",
+      "scripts": [],
+      "role": "runtime candidate material",
+      "controlArch": "x86_64"
+    },
+    {
+      "package": "ssl_client",
+      "version": "1.38.0-r13",
+      "origin": "busybox",
+      "arch": "x86_64",
+      "bytes": 4684,
+      "sha256": "5933ae84f4ad0d1e60752ff39a8016e4a649f0e6817f3cb712f82234a7e97b0f",
+      "signedIndexControlChecksum": "Q1H6mJxzzOUEOThe3t5S4hJaPqwhM=",
+      "controlSha256": "fa53fc1690369e74db17e4c0494f0565b5fbfe233bf0f9dfaf635b18dc0dd6e8",
+      "dataSha256": "6edf2aca8c5920f8b2fec6816f935ae49d7089c38c127517ef285f2c012ff33e",
+      "license": "GPL-2.0-only",
+      "commit": "4d62dac8d4f41291a4424ce7bc29773a53d72336",
+      "scripts": [],
+      "role": "runtime candidate material",
+      "controlArch": "x86_64"
+    },
+    {
+      "package": "zlib",
+      "version": "1.4-r0",
+      "origin": "zlib",
+      "arch": "x86_64",
+      "bytes": 56759,
+      "sha256": "c81f2e580754a6bebb9b3a17034082d35cfa275723d5a27c47e8bfdfab18aca7",
+      "signedIndexControlChecksum": "Q1qDG2JUDatFRrLWszVx3sU+o38Qo=",
+      "controlSha256": "42b73e3eee7dd9dfdeb05c5b608b402743a907d35e480361d6d673a206d3f8e8",
+      "dataSha256": "770e5eadd4759c3a26aa8e5f55aa45084f435ce02ea3fbe7e3dbebb343c45533",
+      "license": "Zlib",
+      "commit": "b2950bb0ed4be3c96c018350a4d1848316bf211c",
+      "scripts": [],
+      "role": "runtime candidate material",
+      "controlArch": "x86_64"
+    }
+  ],
+  "bootstrapDynamic": {
+    "regular": {
+      "lib/ld-musl-x86_64.so.1": {
+        "bytes": 670312,
+        "interp": [],
+        "mode": 493,
+        "needed": [],
+        "provider": "musl",
+        "sha256": "881d01b57ec8c8ba8746ae0d005ff7e140316d6aac26c105c3409484c5ee0803",
+        "soname": [
+          "libc.musl-x86_64.so.1"
+        ],
+        "version": "1.2.6-r9"
+      },
+      "sbin/apk": {
+        "bytes": 119192,
+        "interp": [
+          "/lib/ld-musl-x86_64.so.1"
+        ],
+        "mode": 493,
+        "needed": [
+          "libapk.so.3.0.0",
+          "libc.musl-x86_64.so.1",
+          "libz.so.1"
+        ],
+        "provider": "apk-tools",
+        "sha256": "2bb08fbcd99f6e43627ad66638d3ac67e084b4a6940e72531d4a7399d9a9cfca",
+        "soname": [],
+        "version": "3.0.15-r0"
+      },
+      "usr/lib/libapk.so.3.0.0": {
+        "bytes": 293704,
+        "interp": [],
+        "mode": 493,
+        "needed": [
+          "libc.musl-x86_64.so.1",
+          "libcrypto.so.3",
+          "libssl.so.3",
+          "libz.so.1"
+        ],
+        "provider": "libapk",
+        "sha256": "2f2f1530ef56a2c49f6c3c3d48d77bda7e9b1b05e88562c0220da10612db310b",
+        "soname": [
+          "libapk.so.3.0.0"
+        ],
+        "version": "3.0.15-r0"
+      },
+      "usr/lib/libcrypto.so.3": {
+        "bytes": 4997904,
+        "interp": [],
+        "mode": 493,
+        "needed": [
+          "libc.musl-x86_64.so.1"
+        ],
+        "provider": "libcrypto3",
+        "sha256": "562391bace1db9f892b4c99fbba2d682b0035eb0374fe7e90e073c7189297c19",
+        "soname": [
+          "libcrypto.so.3"
+        ],
+        "version": "3.5.10-r0"
+      },
+      "usr/lib/libssl.so.3": {
+        "bytes": 851832,
+        "interp": [],
+        "mode": 493,
+        "needed": [
+          "libc.musl-x86_64.so.1",
+          "libcrypto.so.3"
+        ],
+        "provider": "libssl3",
+        "sha256": "8209a47c8a56c45ff5499e34b4e4a583520eb920ed3da76650bd3185ffe1b31c",
+        "soname": [
+          "libssl.so.3"
+        ],
+        "version": "3.5.10-r0"
+      },
+      "usr/lib/libz.so.1.4": {
+        "bytes": 108376,
+        "interp": [],
+        "mode": 493,
+        "needed": [
+          "libc.musl-x86_64.so.1"
+        ],
+        "provider": "zlib",
+        "sha256": "9995c2fe07ba436423709dd8ce6a186c2c6b3db7ac7719496a55554c4a95274e",
+        "soname": [
+          "libz.so.1"
+        ],
+        "version": "1.4-r0"
+      }
+    },
+    "links": {
+      "lib/libc.musl-x86_64.so.1": {
+        "mode": 511,
+        "provider": "musl",
+        "target": "ld-musl-x86_64.so.1"
+      },
+      "usr/lib/libz.so.1": {
+        "mode": 511,
+        "provider": "zlib",
+        "target": "libz.so.1.4"
+      }
+    }
+  },
+  "installationHelper": {
+    "provider": "busybox",
+    "version": "1.38.0-r13",
+    "sourceAPK": "busybox-1.38.0-r13.apk",
+    "sourceAPKSHA256": "c052b732278c0ddae64ae49c1e1c0c0243a2657402a3dbd2028d6e75f24b1c8b",
+    "sourceMember": "bin/busybox",
+    "contextMember": "bootstrap/install-busybox",
+    "bytes": 812800,
+    "sha256": "93c69241638bb5507938c9c6c60be12edfdc47aa94ed4292fb77264fb4ca140d",
+    "mode": 493,
+    "uid": 0,
+    "gid": 0,
+    "interp": [
+      "/lib/ld-musl-x86_64.so.1"
+    ],
+    "needed": [
+      "libc.musl-x86_64.so.1"
+    ],
+    "soname": [],
+    "license": "GPL-2.0-only",
+    "role": "read-only ephemeral install guard in fixture-materials RUN; never copied to final filesystem"
+  },
+  "installationDeviceContract": {
+    "upstream": "apk-tools v3.0.15",
+    "officialSourceURL": "https://distfiles.alpinelinux.org/distfiles/v3.25/apk-tools-v3.0.15.tar.gz",
+    "officialSourceSHA256": "98dc1c6b1dc502e720e8e083e55ec12729e72e218873f0fb1c586b94e6170fa5",
+    "officialSourceSHA512": "e9e386d41107cd06a4e43e5c5506f4b481a13a6fafbd41156c76e642a010bd8ebb50bfe2968261f9daf5dfd9bde9d2805382e422f48e759cbc1cf581b832b429",
+    "aportsCommit": "1ab06b81452f9ddca1beed16552c2244afe2fac1",
+    "member": "src/package.c",
+    "memberSHA256": "76ac11c419e96b92e937fe094c45357dc5cd2506dcb687902198bbc4c00f570c",
+    "function": "make_device_tree",
+    "nodes": {
+      "null": {
+        "major": 1,
+        "minor": 3,
+        "mode": 438
+      },
+      "zero": {
+        "major": 1,
+        "minor": 5,
+        "mode": 438
+      },
+      "random": {
+        "major": 1,
+        "minor": 8,
+        "mode": 438
+      },
+      "urandom": {
+        "major": 1,
+        "minor": 9,
+        "mode": 438
+      },
+      "console": {
+        "major": 5,
+        "minor": 1,
+        "mode": 384
+      }
+    },
+    "uid": 0,
+    "gid": 0,
+    "role": "five exact temporary nodes only, after original apk lifecycle before same RUN commit"
+  }
+}

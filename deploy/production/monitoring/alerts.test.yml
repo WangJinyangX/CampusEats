@@ -151,3 +151,31 @@ tests:
       - eval_time: 17m
         alertname: CampusEatsBackupVerificationMissing
         exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'campus_outbox_events{job="campuseats",instance="a",phase="failed"}'
+        values: '1 1 -1'
+      - series: 'campus_outbox_events{job="campuseats",instance="b",phase="failed"}'
+        values: '1 1 -1'
+      - series: 'campus_metrics_valid{job="campuseats",instance="a"}'
+        values: '1 1 0'
+      - series: 'campus_metrics_valid{job="campuseats",instance="b"}'
+        values: '1 1 0'
+    promql_expr_test:
+      - expr: campus:outbox_events:shared{phase="failed"}
+        eval_time: 1m
+        exp_samples:
+          - labels: 'campus:outbox_events:shared{job="campuseats",phase="failed"}'
+            value: 1
+      - expr: campus:outbox_events:shared{phase="failed"}
+        eval_time: 2m
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: CampusEatsOutboxTerminalFailure
+        exp_alerts:
+          - exp_labels: { job: campuseats, phase: failed, severity: warning }
+            exp_annotations: { summary: 'Outbox retries exhausted; inspect before manual retry' }
+      - eval_time: 2m
+        alertname: CampusEatsOutboxTerminalFailure
+        exp_alerts: []

@@ -1,0 +1,493 @@
+{
+  "default": "unknown or changed identity remains open; never ignore a POM by extension",
+  "descriptors": [
+    {
+      "advisories": [
+        "GHSA-72hv-8253-57qq",
+        "GHSA-7hhh-6rmp-j9qf",
+        "GHSA-p6pp-m3f8-5c89",
+        "GHSA-r7wm-3cxj-wff9"
+      ],
+      "bytes": 10012,
+      "central": "https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-core/2.18.3/jackson-core-2.18.3.pom",
+      "package": "com.fasterxml.jackson.core:jackson-core",
+      "path": "com/fasterxml/jackson/core/jackson-core/2.18.3/jackson-core-2.18.3.pom",
+      "sha256": "37dc6b8f6391a4709ac215ca98fa2341c6dd65613c2277d96a4fd82a2f50e3c9",
+      "version": "2.18.3"
+    },
+    {
+      "advisories": [
+        "GHSA-72hv-8253-57qq",
+        "GHSA-7hhh-6rmp-j9qf",
+        "GHSA-p6pp-m3f8-5c89",
+        "GHSA-r7wm-3cxj-wff9"
+      ],
+      "bytes": 9732,
+      "central": "https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-core/2.20.1/jackson-core-2.20.1.pom",
+      "package": "com.fasterxml.jackson.core:jackson-core",
+      "path": "com/fasterxml/jackson/core/jackson-core/2.20.1/jackson-core-2.20.1.pom",
+      "sha256": "16e049ab248f82aa6cb048f04d52ef3ee1f54c80da1d263af24fbe50cf6e797e",
+      "version": "2.20.1"
+    },
+    {
+      "advisories": [
+        "GHSA-3pjw-73gf-8qr5",
+        "GHSA-5gvw-p9qm-jgwh",
+        "GHSA-5jmj-h7xm-6q6v",
+        "GHSA-cxp5-3px4-pw24",
+        "GHSA-gx83-3vf8-gh7j",
+        "GHSA-hgj6-7826-r7m5",
+        "GHSA-j3rv-43j4-c7qm",
+        "GHSA-mhm7-754m-9p8w",
+        "GHSA-q4xh-88c3-wmh7",
+        "GHSA-rmj7-2vxq-3g9f",
+        "GHSA-vvgp-rfg2-7rr6",
+        "GHSA-wjgm-6hv5-3cvf",
+        "GHSA-wv8q-qhhj-9h54"
+      ],
+      "bytes": 20999,
+      "central": "https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.18.3/jackson-databind-2.18.3.pom",
+      "package": "com.fasterxml.jackson.core:jackson-databind",
+      "path": "com/fasterxml/jackson/core/jackson-databind/2.18.3/jackson-databind-2.18.3.pom",
+      "sha256": "e58f48ac14e4dbd48595d69e20bad35019ec1281514ef7ef155e18072ada617f",
+      "version": "2.18.3"
+    },
+    {
+      "advisories": [
+        "GHSA-3pjw-73gf-8qr5",
+        "GHSA-5gvw-p9qm-jgwh",
+        "GHSA-5jmj-h7xm-6q6v",
+        "GHSA-cxp5-3px4-pw24",
+        "GHSA-gx83-3vf8-gh7j",
+        "GHSA-hgj6-7826-r7m5",
+        "GHSA-j3rv-43j4-c7qm",
+        "GHSA-q4xh-88c3-wmh7",
+        "GHSA-rmj7-2vxq-3g9f",
+        "GHSA-vvgp-rfg2-7rr6",
+        "GHSA-wjgm-6hv5-3cvf",
+        "GHSA-wv8q-qhhj-9h54"
+      ],
+      "bytes": 22907,
+      "central": "https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.20.1/jackson-databind-2.20.1.pom",
+      "package": "com.fasterxml.jackson.core:jackson-databind",
+      "path": "com/fasterxml/jackson/core/jackson-databind/2.20.1/jackson-databind-2.20.1.pom",
+      "sha256": "bcfdf278253232b683ab51de2dcbc8f98f20f47738c111ecfd2c85c41b131cec",
+      "version": "2.20.1"
+    },
+    {
+      "advisories": [
+        "GHSA-3cqm-mf7h-prrj"
+      ],
+      "bytes": 2469,
+      "central": "https://repo.maven.apache.org/maven2/com/squareup/okhttp3/okhttp/3.12.13/okhttp-3.12.13.pom",
+      "package": "com.squareup.okhttp3:okhttp",
+      "path": "com/squareup/okhttp3/okhttp/3.12.13/okhttp-3.12.13.pom",
+      "sha256": "ae2cae0aaefda1c8a4d835113c7c2db569aebff52b4590df23bfb8d426a76ea6",
+      "version": "3.12.13"
+    },
+    {
+      "advisories": [
+        "GHSA-78wr-2p64-hpwj"
+      ],
+      "bytes": 19729,
+      "central": "https://repo.maven.apache.org/maven2/commons-io/commons-io/2.11.0/commons-io-2.11.0.pom",
+      "package": "commons-io:commons-io",
+      "path": "commons-io/commons-io/2.11.0/commons-io-2.11.0.pom",
+      "sha256": "2e016fd7e3244b5f2c20acad834d93aa4790486ee1e4564641361a3e831eef59",
+      "version": "2.11.0"
+    },
+    {
+      "advisories": [
+        "GHSA-vx9q-rhv9-3jvg"
+      ],
+      "bytes": 5752,
+      "central": "https://repo.maven.apache.org/maven2/io/airlift/aircompressor/0.27/aircompressor-0.27.pom",
+      "package": "io.airlift:aircompressor",
+      "path": "io/airlift/aircompressor/0.27/aircompressor-0.27.pom",
+      "sha256": "5aacda89be38563bdf3bfac79333616c0802ca617070dea66ba649507c994441",
+      "version": "0.27"
+    },
+    {
+      "advisories": [
+        "GHSA-j288-q9x7-2f5v"
+      ],
+      "bytes": 30894,
+      "central": "https://repo.maven.apache.org/maven2/org/apache/commons/commons-lang3/3.14.0/commons-lang3-3.14.0.pom",
+      "package": "org.apache.commons:commons-lang3",
+      "path": "org/apache/commons/commons-lang3/3.14.0/commons-lang3-3.14.0.pom",
+      "sha256": "110438863bad37c28f906bf87016e38c7a8c758ba321e09d11dc5a2363a8e79e",
+      "version": "3.14.0"
+    },
+    {
+      "advisories": [
+        "GHSA-j288-q9x7-2f5v"
+      ],
+      "bytes": 31259,
+      "central": "https://repo.maven.apache.org/maven2/org/apache/commons/commons-lang3/3.16.0/commons-lang3-3.16.0.pom",
+      "package": "org.apache.commons:commons-lang3",
+      "path": "org/apache/commons/commons-lang3/3.16.0/commons-lang3-3.16.0.pom",
+      "sha256": "e280383956c2e72c1deb3a307b3b75f05ee43649b7d43f0215f7b6c7b15eea2c",
+      "version": "3.16.0"
+    },
+    {
+      "advisories": [
+        "GHSA-6fmv-xxpf-w3cw"
+      ],
+      "bytes": 8768,
+      "central": "https://repo.maven.apache.org/maven2/org/codehaus/plexus/plexus-utils/3.5.1/plexus-utils-3.5.1.pom",
+      "package": "org.codehaus.plexus:plexus-utils",
+      "path": "org/codehaus/plexus/plexus-utils/3.5.1/plexus-utils-3.5.1.pom",
+      "sha256": "94ff68edeb48204d12c99189c767164d3a9f778a1372d1dce11a41462e6236f2",
+      "version": "3.5.1"
+    },
+    {
+      "advisories": [
+        "GHSA-6fmv-xxpf-w3cw"
+      ],
+      "bytes": 7634,
+      "central": "https://repo.maven.apache.org/maven2/org/codehaus/plexus/plexus-utils/3.6.0/plexus-utils-3.6.0.pom",
+      "package": "org.codehaus.plexus:plexus-utils",
+      "path": "org/codehaus/plexus/plexus-utils/3.6.0/plexus-utils-3.6.0.pom",
+      "sha256": "6138300481471c7fe6aeb115f912961f886e1a46ee9c2bd2841b65184824da28",
+      "version": "3.6.0"
+    },
+    {
+      "advisories": [
+        "GHSA-jr6h-r7vg-f9mc"
+      ],
+      "bytes": 34601,
+      "central": "https://repo.maven.apache.org/maven2/org/ini4j/ini4j/0.5.4/ini4j-0.5.4.pom",
+      "package": "org.ini4j:ini4j",
+      "path": "org/ini4j/ini4j/0.5.4/ini4j-0.5.4.pom",
+      "sha256": "5cc6149112683efc9b51b9fd937877d3b3503df6e805d3071ce4db39be35998f",
+      "version": "0.5.4"
+    }
+  ],
+  "format": "campuseats-maven-descriptor-scope-r1",
+  "observedBinaryFamilies": [
+    {
+      "compiled": [
+        {
+          "gav": "com.fasterxml.jackson.core:jackson-core@2.21.9",
+          "sha256": "755ce7fe06e54a8d61ce52f91d39324da17a854ff8debbb0c553912a8c304a00"
+        },
+        {
+          "gav": "com.fasterxml.jackson.core:jackson-core@2.23.1",
+          "sha256": "1c12e69c46a89eef0d503b7e34bf9c9571e7e1d1b01e700b64bfea6f09c9b0c2"
+        }
+      ],
+      "family": "com.fasterxml.jackson.core:jackson-core"
+    },
+    {
+      "compiled": [
+        {
+          "gav": "com.fasterxml.jackson.core:jackson-databind@2.21.9",
+          "sha256": "ab80cc1fca4635a0bfc2406b0abe147cf2407f94fbba9d2d1e04827c96721904"
+        },
+        {
+          "gav": "com.fasterxml.jackson.core:jackson-databind@2.23.1",
+          "sha256": "cf26cec378c03dd1608031508327240b1c639d12d0a9d1570120ce4c5e3cfb14"
+        }
+      ],
+      "family": "com.fasterxml.jackson.core:jackson-databind"
+    },
+    {
+      "compiled": [
+        {
+          "gav": "com.squareup.okhttp3:okhttp@4.10.0",
+          "sha256": "7580f14fa1691206e37081ad3f92063b1603b328da0bb316f2fef02e0562e7ec"
+        },
+        {
+          "gav": "com.squareup.okhttp3:okhttp@4.12.0",
+          "sha256": "b1050081b14bb7a3a7e55a4d3ef01b5dcfabc453b4573a4fc019767191d5f4e0"
+        }
+      ],
+      "family": "com.squareup.okhttp3:okhttp"
+    },
+    {
+      "compiled": [
+        {
+          "gav": "commons-io:commons-io@2.16.1",
+          "sha256": "f41f7baacd716896447ace9758621f62c1c6b0a91d89acee488da26fc477c84f"
+        },
+        {
+          "gav": "commons-io:commons-io@2.20.0",
+          "sha256": "df90bba0fe3cb586b7f164e78fe8f8f4da3f2dd5c27fa645f888100ccc25dd72"
+        },
+        {
+          "gav": "commons-io:commons-io@2.21.0",
+          "sha256": "7d643a2afea8b058b762aa6fb90e5b256f6c729739f8b3784c3370ddc609e88d"
+        },
+        {
+          "gav": "commons-io:commons-io@2.22.0",
+          "sha256": "2b9a7b1f726fb86216dbd2c8321eabe0221dbd5b1be81c18e1cb53811b104758"
+        }
+      ],
+      "family": "commons-io:commons-io"
+    },
+    {
+      "compiled": [],
+      "family": "io.airlift:aircompressor"
+    },
+    {
+      "compiled": [
+        {
+          "gav": "org.apache.commons:commons-lang3@3.18.0",
+          "sha256": "4eeeae8d20c078abb64b015ec158add383ac581571cddc45c68f0c9ae0230720"
+        },
+        {
+          "gav": "org.apache.commons:commons-lang3@3.19.0",
+          "sha256": "32733ab4bc90b45b63eb72677d886961003fd4ed113e07b1028f9877cb2ac735"
+        },
+        {
+          "gav": "org.apache.commons:commons-lang3@3.20.0",
+          "sha256": "69e5c9fa35da7a51a5fd2099dfe56a2d8d32cf233e2f6d770e796146440263f4"
+        },
+        {
+          "gav": "org.apache.commons:commons-lang3@3.22.0",
+          "sha256": "2ea88052c8662bf51874f4159467ba24b040b22dfd54d2596e11936896c76192"
+        }
+      ],
+      "family": "org.apache.commons:commons-lang3"
+    },
+    {
+      "compiled": [
+        {
+          "gav": "org.codehaus.plexus:plexus-utils@3.6.1",
+          "sha256": "05a63effd67e2d6b9d610cc82e2bd7473289d34802e57a529b28110f28af5679"
+        },
+        {
+          "gav": "org.codehaus.plexus:plexus-utils@3.7.0",
+          "sha256": "89f182529e4919ff6206481b42a6f36984ef8368c2c9fbb2f0b729d72cbe0c2b"
+        },
+        {
+          "gav": "org.codehaus.plexus:plexus-utils@4.0.3",
+          "sha256": "421ff6ed146c53a9d4eaade8f629b52b12af7187101f1bd06c2c64e904019f3c"
+        }
+      ],
+      "family": "org.codehaus.plexus:plexus-utils"
+    },
+    {
+      "compiled": [],
+      "family": "org.ini4j:ini4j"
+    }
+  ],
+  "overlappingNamespaces": [
+    {
+      "absentClass": "okhttp3/internal/tls/OkHostnameVerifier",
+      "classCount": 8,
+      "classPathsSha256": "f963ec86186c221f1c1b966b407e477ce1af0ec9e34af3d46c260258ce02b6f2",
+      "container": "com.squareup.okhttp3:logging-interceptor@4.12.0",
+      "family": "com.squareup.okhttp3:okhttp",
+      "officialFix": "https://github.com/square/okhttp/commit/f574ea2f5259d9040f264ddeb582fb1ce563f10c",
+      "onlyPrefix": "okhttp3/logging/",
+      "sha256": "f3e8d5f0903c250c2b55d2f47fcfe008e80634385da8385161c7a63aaed0c74c"
+    },
+    {
+      "absentClass": "okhttp3/internal/tls/OkHostnameVerifier",
+      "classCount": 23,
+      "classPathsSha256": "e98e7495e372183e305363341afe293cd58c61132b916b2b93269fbd244325e8",
+      "container": "io.micrometer:micrometer-core@1.17.4",
+      "family": "com.squareup.okhttp3:okhttp",
+      "officialFix": "https://github.com/square/okhttp/commit/f574ea2f5259d9040f264ddeb582fb1ce563f10c",
+      "onlyPrefix": "io/micrometer/core/instrument/binder/okhttp3/",
+      "sha256": "338775be98591ea3ef830260397eb5eedaecb3bbb577921456ce326b6b5885a3"
+    },
+    {
+      "absentClass": "org/codehaus/plexus/util/Expand",
+      "classCount": 25,
+      "classPathsSha256": "cef5c8d44cf38f4537e87ecd0a4c49a573d51589a76871a086fba3f9f55ca6b0",
+      "container": "org.codehaus.plexus:plexus-xml@3.0.1",
+      "family": "org.codehaus.plexus:plexus-utils",
+      "officialFix": "https://github.com/codehaus-plexus/plexus-utils/commit/6d780b3378829318ba5c2d29547e0012d5b29642",
+      "onlyPrefix": "org/codehaus/plexus/util/xml/",
+      "sha256": "c1a510a87a62bd2d74ac1472dd31c3f9e9b0b8b8568f37d77c0f135415bebd05"
+    }
+  ],
+  "publishedAdvisories": {
+    "GHSA-3cqm-mf7h-prrj": {
+      "applicability": "Compiled library implementation; an Apache Maven Project Object Model is not that implementation.",
+      "componentBehavior": "TLS identity verification code",
+      "modified": "2026-09-10T03:49:29.393060511Z",
+      "queryModified": "2026-09-10T03:49:29.393060Z",
+      "rawOfficialRecordSha256": "4cdcd52a73ba353d50a709aab83c5317f6897840daedbdbe297f91a00c45b319",
+      "upstream": "https://osv.dev/vulnerability/GHSA-3cqm-mf7h-prrj"
+    },
+    "GHSA-3pjw-73gf-8qr5": {
+      "applicability": "Compiled library implementation; an Apache Maven Project Object Model is not that implementation.",
+      "componentBehavior": "record property naming/ignore handling",
+      "modified": "2026-09-10T03:51:10.312389083Z",
+      "queryModified": "2026-09-10T03:51:10.312389Z",
+      "rawOfficialRecordSha256": "2c8d90cccb3363fc96a21772ff41951fe97c1a3207e2dc3f1b19447747ee5649",
+      "upstream": "https://osv.dev/vulnerability/GHSA-3pjw-73gf-8qr5"
+    },
+    "GHSA-5gvw-p9qm-jgwh": {
+      "applicability": "Compiled library implementation; an Apache Maven Project Object Model is not that implementation.",
+      "componentBehavior": "unwrapped view deserialization",
+      "modified": "2026-10-19T19:45:04.650428177Z",
+      "queryModified": "2026-10-19T19:45:04.650428Z",
+      "rawOfficialRecordSha256": "9691c978af6d9aad599ea594411301942980bdc6398e610309974cc261db2be1",
+      "upstream": "https://osv.dev/vulnerability/GHSA-5gvw-p9qm-jgwh"
+    },
+    "GHSA-5jmj-h7xm-6q6v": {
+      "applicability": "Compiled library implementation; an Apache Maven Project Object Model is not that implementation.",
+      "componentBehavior": "case-insensitive property filter handling",
+      "modified": "2026-09-10T03:51:08.069993966Z",
+      "queryModified": "2026-09-10T03:51:08.069993Z",
+      "rawOfficialRecordSha256": "f31992cb825ddc13f5f8fe539d655d1aef13b539c42e3c285f9889044f357e13",
+      "upstream": "https://osv.dev/vulnerability/GHSA-5jmj-h7xm-6q6v"
+    },
+    "GHSA-6fmv-xxpf-w3cw": {
+      "applicability": "Compiled library implementation; an Apache Maven Project Object Model is not that implementation.",
+      "componentBehavior": "archive entry extraction",
+      "modified": "2026-09-10T03:50:37.828087615Z",
+      "queryModified": "2026-09-10T03:50:37.828087Z",
+      "rawOfficialRecordSha256": "cb9f838f7f0d1ec2e24c269d16a6c58d842de495fbceeb8b4abe51e861ce7fe7",
+      "upstream": "https://osv.dev/vulnerability/GHSA-6fmv-xxpf-w3cw"
+    },
+    "GHSA-72hv-8253-57qq": {
+      "applicability": "Compiled library implementation; an Apache Maven Project Object Model is not that implementation.",
+      "componentBehavior": "asynchronous numeric input length checks",
+      "modified": "2026-09-10T03:50:34.318297905Z",
+      "queryModified": "2026-09-10T03:50:34.318297Z",
+      "rawOfficialRecordSha256": "6891ae6b7f62faac11690955f98c18e65b47636cb97e0dd45c55923f4fbd629e",
+      "upstream": "https://osv.dev/vulnerability/GHSA-72hv-8253-57qq"
+    },
+    "GHSA-78wr-2p64-hpwj": {
+      "applicability": "Compiled library implementation; an Apache Maven Project Object Model is not that implementation.",
+      "componentBehavior": "XML character-stream reader",
+      "modified": "2026-09-10T03:50:19.619589743Z",
+      "queryModified": "2026-09-10T03:50:19.619589Z",
+      "rawOfficialRecordSha256": "0ec8f64402929cb5ce5a43d7935b23a24d2f837f6df01f535ede70187163f760",
+      "upstream": "https://osv.dev/vulnerability/GHSA-78wr-2p64-hpwj"
+    },
+    "GHSA-7hhh-6rmp-j9qf": {
+      "applicability": "Compiled library implementation; an Apache Maven Project Object Model is not that implementation.",
+      "componentBehavior": "UTF-8 parser token reporting",
+      "modified": "2026-10-01T15:30:05.552671898Z",
+      "queryModified": "2026-10-01T15:30:05.552671Z",
+      "rawOfficialRecordSha256": "adb3c53cbe019feed11b853f576e2ecf9d554e6ecb72442cdc3d847704d17834",
+      "upstream": "https://osv.dev/vulnerability/GHSA-7hhh-6rmp-j9qf"
+    },
+    "GHSA-cxp5-3px4-pw24": {
+      "applicability": "Compiled library implementation; an Apache Maven Project Object Model is not that implementation.",
+      "componentBehavior": "forward-reference completion",
+      "modified": "2026-09-30T15:46:18.051343022Z",
+      "queryModified": "2026-09-30T15:46:18.051343Z",
+      "rawOfficialRecordSha256": "e2e55149422e501a98999a465311597bcf76ef14ba534207f68c8cc719aae5e3",
+      "upstream": "https://osv.dev/vulnerability/GHSA-cxp5-3px4-pw24"
+    },
+    "GHSA-gx83-3vf8-gh7j": {
+      "applicability": "Compiled library implementation; an Apache Maven Project Object Model is not that implementation.",
+      "componentBehavior": "polymorphic type validation",
+      "modified": "2026-09-28T21:00:05.608227628Z",
+      "queryModified": "2026-09-28T21:00:05.608227Z",
+      "rawOfficialRecordSha256": "5a2189e8970ab1c5803b7174b33209c062e02e3d0f0982b0a01faa1c1d25d22c",
+      "upstream": "https://osv.dev/vulnerability/GHSA-gx83-3vf8-gh7j"
+    },
+    "GHSA-hgj6-7826-r7m5": {
+      "applicability": "Compiled library implementation; an Apache Maven Project Object Model is not that implementation.",
+      "componentBehavior": "socket address deserialization",
+      "modified": "2026-11-10T19:45:35.335928286Z",
+      "queryModified": "2026-11-10T19:45:35.335928Z",
+      "rawOfficialRecordSha256": "507faab400da8a897b7c83197a83ffca2226e8a4a2c698e0bf9700dfdf7fa7b6",
+      "upstream": "https://osv.dev/vulnerability/GHSA-hgj6-7826-r7m5"
+    },
+    "GHSA-j288-q9x7-2f5v": {
+      "applicability": "Compiled library implementation; an Apache Maven Project Object Model is not that implementation.",
+      "componentBehavior": "reflective class-name processing",
+      "modified": "2026-09-10T03:50:26.176912270Z",
+      "queryModified": "2026-09-10T03:50:26.176912Z",
+      "rawOfficialRecordSha256": "5dafc9303ee7b342c98b0ed8e6217e020a5207e2fb3f3166c3e29ce81d8c08f4",
+      "upstream": "https://osv.dev/vulnerability/GHSA-j288-q9x7-2f5v"
+    },
+    "GHSA-j3rv-43j4-c7qm": {
+      "applicability": "Compiled library implementation; an Apache Maven Project Object Model is not that implementation.",
+      "componentBehavior": "polymorphic subtype validation",
+      "modified": "2026-10-28T10:56:49.472327085Z",
+      "queryModified": "2026-10-28T10:56:49.472327Z",
+      "rawOfficialRecordSha256": "987378ed278abec4a2f19038b8d5f7f68f697553163d1c992bb057ea049ea677",
+      "upstream": "https://osv.dev/vulnerability/GHSA-j3rv-43j4-c7qm"
+    },
+    "GHSA-jr6h-r7vg-f9mc": {
+      "applicability": "Compiled library implementation; an Apache Maven Project Object Model is not that implementation.",
+      "componentBehavior": "INI document profile parsing",
+      "modified": "2025-06-09T18:35:25Z",
+      "queryModified": "2025-06-09T18:35:25Z",
+      "rawOfficialRecordSha256": "cd1ea3cf1dffde06112cdd93efd6f75110b4170d6a0ba00dd2048f3fd745db24",
+      "upstream": "https://osv.dev/vulnerability/GHSA-jr6h-r7vg-f9mc"
+    },
+    "GHSA-mhm7-754m-9p8w": {
+      "applicability": "Compiled library implementation; an Apache Maven Project Object Model is not that implementation.",
+      "componentBehavior": "creator property views",
+      "modified": "2026-09-10T03:50:52.852212609Z",
+      "queryModified": "2026-09-10T03:50:52.852212Z",
+      "rawOfficialRecordSha256": "0df6ac199c7924033822c9b5911e7157439fe1864024b5b97d697cb6fe37f943",
+      "upstream": "https://osv.dev/vulnerability/GHSA-mhm7-754m-9p8w"
+    },
+    "GHSA-p6pp-m3f8-5c89": {
+      "applicability": "Compiled library implementation; an Apache Maven Project Object Model is not that implementation.",
+      "componentBehavior": "number parsing",
+      "modified": "2026-10-01T15:30:13.452657713Z",
+      "queryModified": "2026-10-01T15:30:13.452657Z",
+      "rawOfficialRecordSha256": "71997e21af55e1f9690e548d93532b7ba0c55e9b7f6f51d0ef011f26432927d6",
+      "upstream": "https://osv.dev/vulnerability/GHSA-p6pp-m3f8-5c89"
+    },
+    "GHSA-q4xh-88c3-wmh7": {
+      "applicability": "Compiled library implementation; an Apache Maven Project Object Model is not that implementation.",
+      "componentBehavior": "XML duration or date adapter",
+      "modified": "2026-09-28T20:30:05.315085978Z",
+      "queryModified": "2026-09-28T20:30:05.315085Z",
+      "rawOfficialRecordSha256": "b4979b8f25ad9c3209480653837e2be0d433718dbfc491e0285e5289931364f8",
+      "upstream": "https://osv.dev/vulnerability/GHSA-q4xh-88c3-wmh7"
+    },
+    "GHSA-r7wm-3cxj-wff9": {
+      "applicability": "Compiled library implementation; an Apache Maven Project Object Model is not that implementation.",
+      "componentBehavior": "non-blocking numeric parser",
+      "modified": "2026-10-02T23:15:06.853935725Z",
+      "queryModified": "2026-10-02T23:15:06.853935Z",
+      "rawOfficialRecordSha256": "45e5b1b98a763aa70ef91dd92e1445ad982c472da7ab9e9a3b9cb0ec4357ff49",
+      "upstream": "https://osv.dev/vulnerability/GHSA-r7wm-3cxj-wff9"
+    },
+    "GHSA-rmj7-2vxq-3g9f": {
+      "applicability": "Compiled library implementation; an Apache Maven Project Object Model is not that implementation.",
+      "componentBehavior": "array subtype validation",
+      "modified": "2026-09-11T15:45:08.499771763Z",
+      "queryModified": "2026-09-11T15:45:08.499771Z",
+      "rawOfficialRecordSha256": "75fbc01799426f5a64c293da635e5a6f7c4ecdf46b82f089ce673df4c7d07265",
+      "upstream": "https://osv.dev/vulnerability/GHSA-rmj7-2vxq-3g9f"
+    },
+    "GHSA-vvgp-rfg2-7rr6": {
+      "applicability": "Compiled library implementation; an Apache Maven Project Object Model is not that implementation.",
+      "componentBehavior": "network address deserialization",
+      "modified": "2026-09-28T20:30:05.324367371Z",
+      "queryModified": "2026-09-28T20:30:05.324367Z",
+      "rawOfficialRecordSha256": "079135d9acf76ba60f5921fbe4e1996005b6c6e3fbe8e9971b014239ceca4fbc",
+      "upstream": "https://osv.dev/vulnerability/GHSA-vvgp-rfg2-7rr6"
+    },
+    "GHSA-vx9q-rhv9-3jvg": {
+      "applicability": "Compiled library implementation; an Apache Maven Project Object Model is not that implementation.",
+      "componentBehavior": "binary decompression",
+      "modified": "2026-09-10T03:50:32.261397070Z",
+      "queryModified": "2026-09-10T03:50:32.261397Z",
+      "rawOfficialRecordSha256": "772d97a73e9fe68d5a57c6343662363a6aed769ba6c952740ed0b465dc4fb33d",
+      "upstream": "https://osv.dev/vulnerability/GHSA-vx9q-rhv9-3jvg"
+    },
+    "GHSA-wjgm-6hv5-3cvf": {
+      "applicability": "Compiled library implementation; an Apache Maven Project Object Model is not that implementation.",
+      "componentBehavior": "path value deserialization",
+      "modified": "2026-09-28T20:30:05.331167692Z",
+      "queryModified": "2026-09-28T20:30:05.331167Z",
+      "rawOfficialRecordSha256": "675691970cca2ed4ddb1b0755affc55c78a7c8b637a61e1fd548d9ec706553b8",
+      "upstream": "https://osv.dev/vulnerability/GHSA-wjgm-6hv5-3cvf"
+    },
+    "GHSA-wv8q-qhhj-9h54": {
+      "applicability": "Compiled library implementation; an Apache Maven Project Object Model is not that implementation.",
+      "componentBehavior": "type identifier tracking",
+      "modified": "2026-09-30T15:46:18.451708212Z",
+      "queryModified": "2026-09-30T15:46:18.451708Z",
+      "rawOfficialRecordSha256": "e3788242a3a2a90d90fc16d5b98d7a3631daefe7df71a08b95dfe973d9bc41bb",
+      "upstream": "https://osv.dev/vulnerability/GHSA-wv8q-qhhj-9h54"
+    }
+  }
+}

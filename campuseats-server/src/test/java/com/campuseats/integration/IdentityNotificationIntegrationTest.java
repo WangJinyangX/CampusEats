@@ -1,5 +1,8 @@
 package com.campuseats.integration;
 
+import org.junit.jupiter.api.extension.RegisterExtension;
+import com.campuseats.infra.NodeClusterFixture;
+
 import static com.campuseats.TestIds.requireId;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -31,9 +34,6 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.*;
 import org.springframework.web.client.RestClient;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.junit.jupiter.*;
-import org.testcontainers.mysql.MySQLContainer;
 
 @SpringBootTest(
     properties = {
@@ -57,20 +57,13 @@ import org.testcontainers.mysql.MySQLContainer;
       "campus.notifications.wechat.templates.ORDER_READY=ready-template",
       "campus.notifications.wechat.fields.ORDER_READY={\"thing1\":\"summary\",\"character_string2\":\"orderNumber\"}"
     })
-@Testcontainers
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class IdentityNotificationIntegrationTest {
-  @Container
-  static final MySQLContainer mysql =
-      new MySQLContainer("mysql:8.4")
-          .withDatabaseName("identity_test")
-          .withUsername("test")
-          .withPassword("test")
-          .withCreateContainerCmdModifier(c -> c.getHostConfig().withMemory(768L * 1024 * 1024));
+  @RegisterExtension
+  static final NodeClusterFixture isolatedServices = new NodeClusterFixture("identity_test");
+  static final NodeClusterFixture.Endpoint mysql = isolatedServices.mysql;
 
-  @Container
-  static final GenericContainer<?> redisContainer =
-      new GenericContainer<>("redis:7.4-alpine").withExposedPorts(6379);
+  static final NodeClusterFixture.Endpoint redisContainer = isolatedServices.redis;
 
   static final HttpServer server;
   static final AtomicReference<String> smsBody = new AtomicReference<>(),

@@ -1,0 +1,239 @@
+{
+  "actualParentRangesSHA256": "7dd81cf1367a72ff99d0c4f31fa0791161044f8e823ff5df3fb03b0e7de510a3",
+  "actualReview": {
+    "allAdvisoryTuplesExact": true,
+    "attempt": 1,
+    "fixedPublicProjectionSHA256": "143c749ca60e4d47a39a1e5fefa4994c013aa4c73cc91e926391c0cc992afc30",
+    "head": "70de824dd64c575f1e1f995abbb8d573bcfecd7d",
+    "run": 52776254444,
+    "samePreAndPostPhysicalIdentity": true,
+    "workflowSource": "9546111c3de784ff23518f9a032b8cf7c9d26b5a"
+  },
+  "currentDiagnosticRoleTreeRebinding": {
+    "currentRoleTreeSHA256": "b8b5110cee63fdd156e730d72a8866352c24bfae78d468f9450b22cdacefa8f8",
+    "newBlob": "1fe05a99b5f20855a862a58b7e6ec9a81a68f3b1",
+    "newSourceSHA256": "582640f628bae3d4e3a813c5b10f6586928ea73a4df63f46e39e206fc1f11cd1",
+    "onlyChangedRoleTreePath": "scripts/audit-resolved-inputs.ps1",
+    "previousBlob": "05edf3016c047357292a2005737dbd75a89259b5",
+    "previousRoleTreeSHA256": "92be00da08a7d85905f5b257ac8f737e8bd5c272091812881a947e12ebc87d55",
+    "roleTreeBlobCount": 173,
+    "scope": "Only source-only safe public diagnostic of the existing original failing admin/client audit, preserving its nonzero gate and raw reports. No stock physical tool/invocation change; next actual role checks all original inputs and exact new role tree."
+  },
+  "currentReviewedRawAdvisoryPairs": 42,
+  "currentStockGlobExtension": {
+    "actualCurrentFiveCoordinateMetadataSHA256": "e08041cef3436b2ed223833c322a8564e009c631d7b941746361fe78d612da6a",
+    "actualCurrentOfficialNpmTwoWholeRoleMetadataSHA256": "ce69ec99f115135a754649d2f0d101079c6bb510b38382f03dfe3dfedb3bbdcb",
+    "actualExactOld40Current42DeltaSHA256": "5c96542cc9f0a69a2e4137da87659488314329ec3106a46d7d8dd7e38d0fd704",
+    "actualOfficialGlobAdvisoryDetailMetadataSHA256": "1e3ea95f9654fd56c469d5789d5e7a68746ca43ec65e8cd657ae4d28eab8b985",
+    "actualReviewedAtUtc": "2027-01-01T14:57:18.434038+00:00",
+    "currentCIReportedCountsNotExactHistoricalIDs": true,
+    "currentObservedRawPairs": 42,
+    "exactAdditionalPairs": [
+      [
+        "glob",
+        "13.0.6",
+        "GHSA-ph72-6qx5-m2gq",
+        "2026-12-30T21:45:09.336738Z"
+      ],
+      [
+        "glob",
+        "13.0.6",
+        "GHSA-w4g8-mp59-hhc3",
+        "2026-12-31T00:45:47.294594Z"
+      ]
+    ],
+    "exactBundledGlobManifest": {
+      "name": "glob",
+      "path": "node_modules/glob/package.json",
+      "sha256": "5a28ef9a1f5252feb47ffe288a6350fe99b18311462e6a9cdacbdd0bb4be6be9",
+      "version": "13.0.6"
+    },
+    "fixedVersions": {
+      "GHSA-ph72-6qx5-m2gq": "15.0.5",
+      "GHSA-w4g8-mp59-hhc3": "15.0.14"
+    },
+    "originalRaw40Preserved": true,
+    "scope": "The exact official hosted stock npm CLI v11 tool role only. Current official five previously affected public coordinates retained all 40 original tuples including modified timestamps; the only two newly observed tuples are exact glob 13.0.6. The reviewed official npm11 and npm12 whole distribution metadata still declare bundled glob ^13.0.6; both fixed versions are excluded by that major. No compatible whole released repair was identified in the current official reviewed releases. This is not old exact CI IDs, not permission to alter vendor bundles, not a waiver for other roles, new/changed tuples, or a changed official release; the next CI must independently verify the entire original actual role, raw reports, physical inputs, current role tree, and current official tags.",
+    "wholeOfficialNpmRootGlobRanges": {
+      "11.21.3": "^13.0.6",
+      "12.2.3": "^13.0.6"
+    }
+  },
+  "fixedPublicMaterialSHA256": "bb69e877c30ee0d1eab4d4d2b09bc6dd39b2dc6a16985fe3ee9e31ae859ac04b",
+  "fixtureLedgerInputRebinding": {
+    "changedSources": {
+      ".gitattributes": {
+        "newBlob": "c009c2325f43bd4fdb7fa8b18bd4094feab4ab3a",
+        "oldBlob": "650672bec4d630d1e7bb05415e83a0ff6d8afcae"
+      },
+      "scripts/test-fixtures/toxiproxy-maintained-history.sum": {
+        "newBlob": "8dc0ced939641203cae013cb719ad9ba71e8c2c5",
+        "oldBlob": null
+      },
+      "scripts/test-fixtures/toxiproxy-maintained.sum": {
+        "newBlob": "d4c550108642b712159c97c281891be768a91583",
+        "oldBlob": "8dc0ced939641203cae013cb719ad9ba71e8c2c5"
+      },
+      "scripts/test-fixtures/toxiproxy-maintenance.json": {
+        "newBlob": "0c0bec71117c53a61b0852a4ff3f3b7443d013c0",
+        "oldBlob": "ba6f46b0257e2846b80f4f60bebfb02306ec1206"
+      }
+    },
+    "currentActualRolesRevalidatedByNextCI": true,
+    "currentGoLockReceiptSHA256": "dec05e97abba3f2c11d0301a42eee984c1782b8ae568da5ad53f6385c539524c",
+    "currentRoleTreeBlobCount": 173,
+    "currentRoleTreeSHA256": "92be00da08a7d85905f5b257ac8f737e8bd5c272091812881a947e12ebc87d55",
+    "previousActualAcceptedRiskPairs": 40,
+    "previousActualAttempt": 1,
+    "previousActualPublicProjectionSHA256": "59d30989a1b23327ab914624564ab883ac2f4023850539c1f8bcb1c227cdb760",
+    "previousActualRawExit": 1,
+    "previousActualRawPairs": 40,
+    "previousActualRun": 52783785599,
+    "previousActualWorkflowSource": "cdb2f75f2c25e7006561d3726804a76f0539a0cd",
+    "previousReviewedHead": "5ccbbda60898c545c77af27df559d2468993e000",
+    "previousRoleTreeBlobCount": 172,
+    "previousRoleTreeSHA256": "b7b85116a36b3f23115790918db298bca462d4f1820bb57c8c0392b5225d0cbb",
+    "reviewBasis": "Only public Toxiproxy fixture-checksum ledger inputs and their exact LF declaration changed. No npm executable, physical input, invocation or workflow changed. Exact current role and current official versions still required."
+  },
+  "frontendCompatiblePatchRoleTreeRebinding": {
+    "actualOnlyChangedRoleTreePaths": {
+      "frontend/admin/package-lock.json": {
+        "newBlob": "af707aa2c9113ef79583421b00c90d9fb8b3d3c3",
+        "oldBlob": "7d52162275ed8a01882fb2a1eb863fcee9d3b0d7"
+      },
+      "frontend/admin/package.json": {
+        "newBlob": "d119fcab7fa2d0def57095cf23236a6787104d8f",
+        "oldBlob": "8e1018b2f69fcd1d50f185acca075271932ce795"
+      },
+      "frontend/client/package-lock.json": {
+        "newBlob": "5376689b8f26c396dc821de7eef96271feb47a7f",
+        "oldBlob": "ac6d5bb4983e2e9fb8ebb7ae0cc0070c384bf6f9"
+      },
+      "frontend/client/package.json": {
+        "newBlob": "e35efd9af70dabb75c745c284469c1f451db4796",
+        "oldBlob": "9495dc098cd622931dae959299c23b2e198e477e"
+      },
+      "scripts/node-verified-install/frontend_materialize.py": {
+        "newBlob": "9cda883df7ec45c6e4b658b64850e6b120779f37",
+        "oldBlob": "fdfb724f63541e7db2dd012f01b4c3926f765656"
+      },
+      "scripts/node-verified-install/frontend_plan.cjs": {
+        "newBlob": "80409cb7749f410a08c4277ed0c015c749226080",
+        "oldBlob": "e49c7843c080342a6913d25b55a4c53f2bea87a2"
+      }
+    },
+    "currentRoleTreeSHA256": "f9d80ab78c9373ca503b6cc371ec4c585d6064ed69fb85e18b8b6d6891afb2d3",
+    "previousRoleTreeSHA256": "b8b5110cee63fdd156e730d72a8866352c24bfae78d468f9450b22cdacefa8f8",
+    "roleTreeBlobCount": 173,
+    "scope": "Only the exact reviewed frontend scoped compatible package-lock/override fixes and the original verified installer canonical lock-byte pins. No stock npm CLI physical artifact, invocation, raw audit, reviewed current42 exact tuples, official distribution metadata, or workflow change. Actual original role tree and exact current stock raw/physical evidence still required in the next CI."
+  },
+  "goHelperWorkflowRebinding": {
+    "currentWorkflowSHA256": "f18f589cbef1c4dda37af0df1fb3ec3b2b6c530e5bdd6703c6bc5355871aeb50",
+    "previousActualAcceptedRiskPairs": 40,
+    "previousActualHead": "32ab8a71994a37c2edeccdef36acdf6be5c71298",
+    "previousActualSafeProjectionSHA256": "316333c1134ded0a8273cb5b17e0930ebbf520d2a69473883bcca7b666c301a1",
+    "previousActualStockRawPairs": 40,
+    "previousActualVerifyRun": 52798900310,
+    "previousWorkflowSHA256": "ea6ef84c003737cb3c5376038d6ec538af64488db5b70b2851e2efb4dfe499c4",
+    "scope": "Only disposable Go helper exact-scope validation after original Go advisory audit and its pure test were added. Original stock npm actual role, invocation, official freshness and all other gates unchanged and still checked."
+  },
+  "maintainedDBFixtureAtomicReceiptRoleRebinding": {
+    "currentGitBlob": "a40ea54f1e69c5a1cb5eda40c35a527c48a073e7",
+    "currentRoleTreeSHA256": "83745fb126e3a7d23d3a284197a9de30ad81e70816d2f1bc18c446ace7776f68",
+    "onlyChangedRoleTreePath": "scripts/test-fixtures/cluster-worker.cjs",
+    "previousGitBlob": "3166d597ddec83b5672ab2ee7c138086e8ba56ec",
+    "previousRoleTreeSHA256": "ef910e9a304371ab734447e27f627b2a509b674b8503c518c6ed08536a98561f",
+    "roleTreeBlobCount": 173,
+    "scope": "Only the exact same-FD bounded maintained fixture receipt race correction. Original current stock npm CLI physical identity, invocation, 42 reviewed exact tuples/modified metadata, raw audit, current official tags and other gates are unchanged. No new risk or actual gate success asserted.",
+    "workflowSHA256Unchanged": "a2a7547e52187da1329c613aadce9f90fd17a1a890eb738d801cc194b3487976"
+  },
+  "maintainedDBFixtureWorkflowAndRoleTreeRebinding": {
+    "currentGitBlob": "3166d597ddec83b5672ab2ee7c138086e8ba56ec",
+    "currentRoleTreeSHA256": "ef910e9a304371ab734447e27f627b2a509b674b8503c518c6ed08536a98561f",
+    "currentWorkflowSHA256": "a2a7547e52187da1329c613aadce9f90fd17a1a890eb738d801cc194b3487976",
+    "onlyChangedRoleTreePath": "scripts/test-fixtures/cluster-worker.cjs",
+    "previousGitBlob": "fb74fcc5f956fa85cfae97ed0c5aaa6b2fb1a8a9",
+    "previousRoleTreeSHA256": "f9d80ab78c9373ca503b6cc371ec4c585d6064ed69fb85e18b8b6d6891afb2d3",
+    "previousWorkflowSHA256": "1a907751c219b3e8050c6b7e4275c98821fc277825c8e5beae552ce7e449ebfa",
+    "roleTreeBlobCount": 173,
+    "scope": "Only the exact reviewed hosted maintained MySQL/Redis fixture role selection and original candidate-stage early DB/late application build orchestration. Local developer stock fixtures remain unchanged. Same actual stock npm physical CLI, invocation, full original raw audit, exact current forty-two reviewed tuples and official release freshness remain required in the next original hosted CI. No new accepted risk or actual passing result asserted."
+  },
+  "maintainedMysqlFailedHealthDiagnosticRoleTreeRebinding": {
+    "currentRoleTreeSHA256": "ce4d0cdd21b581af8502fedc10688021b4366dc04aa42fe38c2bf5560117c178",
+    "onlyChangedRoleTreePaths": {
+      "scripts/test-fixtures/cluster-worker.cjs": {
+        "newBlob": "e667f12fc4b546223dfc3d23a3ca1b0217ac2f1f",
+        "oldBlob": "a40ea54f1e69c5a1cb5eda40c35a527c48a073e7"
+      },
+      "scripts/test-fixtures/cluster-worker.test.cjs": {
+        "newBlob": "593a2d2aa28a845c8b995ceac1d97b3d3871caf2",
+        "oldBlob": "ab2a731af863342cdec3ac452377badf0d3ef924"
+      }
+    },
+    "previousRoleTreeSHA256": "83745fb126e3a7d23d3a284197a9de30ad81e70816d2f1bc18c446ace7776f68",
+    "roleTreeBlobCount": 173,
+    "scope": "Mechanical exact owned fixture input binding for one failed-owned MySQL safe health diagnostic and direct tests. Original full actual stock CLI physical identity, raw audit, exact42 reviewed tuple/modified metadata and current official freshness/risk remain unchanged.",
+    "workflowSHA256Unchanged": "a2a7547e52187da1329c613aadce9f90fd17a1a890eb738d801cc194b3487976"
+  },
+  "officialFreshness": {
+    "requiredTags": {
+      "latest": "12.2.3",
+      "next-11": "11.21.3",
+      "next-12": "12.2.3"
+    },
+    "url": "https://registry.npmjs.org/-/package/npm/dist-tags"
+  },
+  "officialTwelve": {
+    "actualCLICompatibilityNotTestedBecauseNoSecurityImprovement": true,
+    "archiveSHA256": "fa0711dd513fa1386bbad3962a292cb813461cb57dedf07d6eb7efe76dffe897",
+    "declaredNode24Support": true,
+    "fullPhysicalPublicOSVSHA256": "2b1b8f701eae56954d155cb3c2b75201001a1cabc3ef5c18d9561a8485d3fcb5",
+    "newNameAdvisoryPairs": 0,
+    "oldNameAdvisoryPairsAbsent": 0,
+    "physicalManifestPaths": 148,
+    "physicalRegularFiles": 1943,
+    "rawAdvisoryPairs": 40,
+    "sameNameAdvisoryPairsRetained": 40,
+    "uniqueCoordinates": 145,
+    "version": "12.2.3"
+  },
+  "originalOfficialEleven": {
+    "publicInventorySHA256": "ed623f28b9488dd7086a7bafc251ac7d59d891e63c577c87085926b2435968aa",
+    "publicQuerySHA256": "157a514e637418cbbe3e08d1473d631bdfda59db638773660d2a48307534daf2",
+    "version": "11.21.3"
+  },
+  "originalRawAdvisoryPairs": 40,
+  "originalRawScannerExit": 1,
+  "prior40ReviewBasis": "Only the exact official stock npm CLI tool role in the hosted verifier. The current official v11 release and latest official v12 release retain the same forty public advisory identities; v12 declares compatible Node support but offers no security improvement. Three individual same-major package updates exist, but they are not a published whole CLI repair, and a manually modified vendor bundle is not the reviewed official CLI. Retain the raw forty findings and original exit 1; actual exact package/advisory versions and modified dates, physical inputs, hosted role and current official release tags must still match. No application, maintained installer, Docker stage, runtime, Go, or other report is covered.",
+  "reviewBasis": "The historical exact forty stock tool findings remain as reviewed; the current stock tool role adds exactly two validated glob 13.0.6 advisory tuples described by currentStockGlobExtension. Current raw count 42 is retained, not zero. Other roles and unknown or changed findings remain blocked. No historical result or current hosted physical success is manufactured.",
+  "reviewedCoordinates": 144,
+  "reviewedPhysicalFiles": 1927,
+  "roleTreeBlobCount": 173,
+  "roleTreeInputs": [
+    ".gitattributes",
+    "deploy/docker/web.Dockerfile",
+    "frontend/admin",
+    "frontend/client",
+    "frontend/contracts",
+    "frontend/shared",
+    "scripts/audit-resolved-inputs.ps1",
+    "scripts/build-frontends.ps1",
+    "scripts/node-verified-install",
+    "scripts/test-fixtures",
+    "scripts/verification/check-client-audit.mjs",
+    "scripts/verification/fixture_install_coverage.py",
+    "scripts/verification/npm_launcher_inventory.py",
+    "scripts/verification/shadow_frontend_business.py",
+    "scripts/verification/shadow_npm_readers.py"
+  ],
+  "roleTreeSHA256": "3ed4a767377d993d69e41651b0c2c7e7cfc783fb3c4b52361a4cd49353f296b2",
+  "sameMajorComponentComparisonSHA256": "48e1f522b0569a3771a262d8717325ee88af7efb1b297b06b834e6edb3c757a3",
+  "schema": "campuseats-npm-stock-reviewed-role-risk-v1",
+  "scope": "github-hosted-verify-stock-npm-cli",
+  "verifiedInstallerWorkflowRebinding": {
+    "currentWorkflowSHA256": "1a907751c219b3e8050c6b7e4275c98821fc277825c8e5beae552ce7e449ebfa",
+    "previousWorkflowSHA256": "f18f589cbef1c4dda37af0df1fb3ec3b2b6c530e5bdd6703c6bc5355871aeb50",
+    "scope": "Only the distinct verified installer audit caller now classifies its exact reviewed current glob role. Original stock npm role/tree/audit invocation/official freshness/risk scope unchanged. Next CI must independently verify the original actual stock role. No historical re-verification claimed."
+  },
+  "verifyWorkflowSHA256": "a2a7547e52187da1329c613aadce9f90fd17a1a890eb738d801cc194b3487976"
+}

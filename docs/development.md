@@ -69,7 +69,7 @@ Java 包名为 `com.campuseats`，应用入口为 `CampusEatsApplication`。模�
 
 ## 本地构建与前端开发
 
-首次 Docker 体验需要 Git、PowerShell 7、Docker 与 Compose，无需宿主 Java/Node。宿主开发按组件安装 Java 21、Maven 3.9.9 或 Node.js 24.22.3，使用 lockfile 安装前端依赖。此前宿主 Java 的实际验证环境是 Windows、Java 21、PowerShell 7.6.9；Linux 宿主 Java、macOS 和其他架构未逐项验证。
+首次 Docker 体验需要 Git、PowerShell 7、Docker 与 Compose，无需宿主 Java/Node。宿主开发按组件安装 Java 21、Maven 3.9.9 或 Node.js 24.24.0，使用 lockfile 安装前端依赖。此前宿主 Java 的实际验证环境是 Windows、Java 21、PowerShell 7.6.9；Linux 宿主 Java、macOS 和其他架构未逐项验证。
 
 <a id="host-source"></a>
 
@@ -238,8 +238,14 @@ Maven 打包后服务模块的可运行 JAR 固定为 `campuseats-server/target/
 
 例如，仅在修改账务和履约运营时选择相关测试类，实际执行仍按改动决定，不默认全量运行：
 
+先按[容器集成测试的准备步骤](verification.md#容器集成测试的运行与验收)设置 Node 24.24.0 的绝对路径并准备隔离夹具。下面的 Maven 命令只选择用例，不会安装这个夹具。
+
 ```powershell
 mvn -B -ntp -pl campuseats-server -am '-Dtest=FinanceIntegrationTest,OperationsIntegrationTest' -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
 页面模拟传输测试覆盖乱序响应等组件边界，角色体验通过真实服务与浏览器验证。真实体验使用独立浏览器会话和真实服务；API只准备基础夹具及核对结果，新增或修改的关键业务动作从页面操作，保留脱敏证据。未修改的其它全量流程、恢复和安全门禁交给对应SHA的CI；源码测试、真实页面、制品来源和日常部署核验分别记录。当前进度和已获得的证据见[当前版本验证与维护记录](verification.md)。
+
+### Maven 工具本身也是构建输入
+
+正式验证和服务端构建统一使用 Apache Maven 3.10.3 / Java 21。CI 在临时目录解压 Apache 官方分发包，不覆盖机器上的 Maven；本机正式复验也可用该独立发行包。每次正式验证既扫描本轮真正解析的项目、插件与父 POM，也单独核实并扫描真实执行的 Maven 发行包 `boot/`、`lib/` 全部 JAR。宿主 CI 和镜像构建各留自己的原件，只有版本号相同不算已验证。

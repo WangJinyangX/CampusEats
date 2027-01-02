@@ -10,57 +10,18 @@ $taskRoot = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'lib/tool-download.ps1')
 $outputRoot = [IO.Path]::GetFullPath($OutputDirectory, $taskRoot)
 [void][IO.Directory]::CreateDirectory($outputRoot)
+. (Join-Path $PSScriptRoot 'lib/pinned-trivy.ps1')
 $version = '0.76.0'
-if (!$TrivyExecutable) {
-  if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne [Runtime.InteropServices.Architecture]::X64) {
-    throw 'Pinned Trivy bootstrap supports x64 Windows/Linux only; provide a verified executable on other platforms.'
-  }
-  $tools = Join-Path $taskRoot ('.local/tools/trivy/' + $version + $(if ($IsWindows) {
-        '-windows'
-      } else {
-        '-linux'
-      }))
-  [void][IO.Directory]::CreateDirectory($tools)
-  $asset = if ($IsWindows) {
-    "trivy_${version}_windows-64bit.zip"
-  } elseif ($IsLinux) {
-    "trivy_${version}_Linux-64bit.tar.gz"
-  } else {
-    throw 'Provide a verified Trivy executable on this platform.'
-  }
-  $expected = if ($IsWindows) {
-    '7b4762a5a5326cb4b83dfd2bb5d9aaf15a1ed867c75cad7dd8b38840a28e7be6'
-  } else {
-    'e24b1c51293c1b15e4ba8d45bbc7891ba053f90278ec2698f3562c993e145fe7'
-  }
-  $archive = Join-Path $tools $asset
-  # Always verify the pinned archive before extracting, including cached installations.
-  Receive-PinnedToolArchive -Uri "https://github.com/aquasecurity/trivy/releases/download/v$version/${asset}?download=1" -Path $archive -ExpectedSha256 $expected
-  if ($IsWindows) {
-    Expand-Archive -LiteralPath $archive -DestinationPath $tools -Force
-    $TrivyExecutable = Join-Path $tools 'trivy.exe'
-  }
-  else {
-    & tar -xzf $archive -C $tools trivy
-    if ($LASTEXITCODE -ne 0) {
-      throw 'Cannot extract pinned Trivy.'
-    }
-    $TrivyExecutable = Join-Path $tools 'trivy'
-  }
-}
-$detected = & $TrivyExecutable --version 2>&1
-if ($LASTEXITCODE -ne 0 -or ($detected -join "`n") -notmatch ('(?m)^Version:\s*' + [regex]::Escape($version) + '\s*$')) {
-  throw 'The scanner must be the pinned Trivy version.'
-}
+$TrivyExecutable = Get-PinnedProjectTrivy $taskRoot $TrivyExecutable
 $cache = Join-Path $taskRoot '.local/trivy-cache'
-function Invoke-VulnerabilityScan([string]$Kind, [string]$Target, [string]$Report, [string]$Log) {
+function Invoke-VulnerabilityScan([string]$Kind, [string]$Target, [string]$Report, [string]$Log, [switch]$MaintainedMysqlFull) {
   for ($attempt = 1; $attempt -le 2; $attempt++) {
     $repositories = if ($attempt -eq 1) {
       'ghcr.io/aquasecurity/trivy-db:2,mirror.gcr.io/aquasec/trivy-db:2'
     } else {
       'mirror.gcr.io/aquasec/trivy-db:2,ghcr.io/aquasecurity/trivy-db:2'
     }
-    $packages = if ($Kind -eq 'image') { 'os' } else { 'library' }
+    $packages = if ($Kind -eq 'image' -and $MaintainedMysqlFull) { 'os,library' } elseif ($Kind -eq 'image') { 'os' } else { 'library' }
     & $TrivyExecutable $Kind --cache-dir $cache --timeout 5m --no-progress --scanners vuln --pkg-types $packages --list-all-pkgs --db-repository $repositories --format json --output $Report $Target *>> $Log
     $code = $LASTEXITCODE
     if ($code -eq 0) { return 0 }
@@ -68,41 +29,22 @@ function Invoke-VulnerabilityScan([string]$Kind, [string]$Target, [string]$Repor
   return $code
 }
 
-function Test-VulnerabilityGate([string]$Report, [string]$Gate, [string]$ExpectedClass) {
-  $data = Get-Content -LiteralPath $Report -Raw | ConvertFrom-Json
-  if ($null -eq $data.Results -or !@($data.Results | Where-Object { $_.Class -eq $ExpectedClass }).Count) {
-    throw 'Required package class is missing from the full scan report.'
-  }
-  if ($ExpectedClass -eq 'os-pkgs' -and !@($data.Results | Where-Object Class -EQ 'os-pkgs' | ForEach-Object { $_.Packages } | Where-Object { $null -ne $_ }).Count) {
-    throw 'Required OS package inventory is missing from the full scan report.'
-  }
-  $findings = @(foreach ($result in $data.Results) { foreach ($finding in @($result.Vulnerabilities)) {
-        if ($finding -and ($finding -is [string] -or !$finding.VulnerabilityID -or $finding.Severity -notin @('UNKNOWN', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL'))) {
-          throw 'Invalid vulnerability record.'
-        }
-        if ($finding) {
-          [ordered]@{target = $result.Target; class = $result.Class; type = $result.Type; id = $finding.VulnerabilityID; package = $finding.PkgName; severity = $finding.Severity; installedVersion = $finding.InstalledVersion; fixedVersion = $finding.FixedVersion }
-        }
-      }
-      # Upstream still lists all Expat releases as affected; some distribution feeds omit this CVE.
-      foreach ($package in @($result.Packages)) {
-        if ($result.Class -eq 'os-pkgs' -and $package.Name -in @('expat', 'libexpat', 'libexpat1') -and !@($result.Vulnerabilities | Where-Object VulnerabilityID -CEQ 'CVE-2025-66382').Count) {
-          [ordered]@{target = $result.Target; class = $result.Class; type = $result.Type; id = 'CVE-2025-66382'; package = $package.Name; severity = 'MEDIUM'; installedVersion = $package.Version; fixedVersion = ''; source = 'https://github.com/libexpat/libexpat/issues/1076' }
-        }
-      } })
-  [ordered]@{policy = 'All reported vulnerabilities, including unfixed, plus unresolved Expat CVE-2025-66382 inventory'; count = $findings.Count; findings = $findings } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $Gate -Encoding utf8
-  if ($findings.Count) {
-    return 1
-  }
-  return 0
-}
+. (Join-Path $PSScriptRoot 'lib/vulnerability-gate.ps1')
+. (Join-Path $PSScriptRoot 'lib/helper-fixture-public-scope.ps1')
+. (Join-Path $PSScriptRoot 'lib/maintained-mysql-reviewed-scope.ps1')
+. (Join-Path $PSScriptRoot 'lib/input-scan-public-diagnostic.ps1')
+. (Join-Path $PSScriptRoot 'lib/input-role-exact-review.ps1')
 
 function Export-ImageRuntimeBom([string]$ImageId, [string]$Log) {
   $containerId = $null
   $bom = Join-Path $outputRoot 'server-runtime-sbom.cdx.json'
-  $jar = Join-Path $outputRoot ('.runtime-jar-' + [guid]::NewGuid().ToString('N'))
+  # Runtime JAR bytes are temporary hash-verification input, not a sealed
+  # report. Linux ephemeral cleanup retains them until runner disposal.
+  $jarScratch = Join-Path $taskRoot ('.local/build-inputs/runtime-jar-' + [guid]::NewGuid().ToString('N'))
+  $jar = Join-Path $jarScratch 'app.jar'
   $manifest = Join-Path $outputRoot 'server-runtime-manifest.sha256'
   try {
+    [void](New-SecureDirectory -Path $jarScratch)
     # create never starts a process. The exact resolved image ID and unique label bind all copies.
     $containerId = (& docker create --name ('campuseats-sbom-' + [guid]::NewGuid().ToString('N')) --label campuseats.purpose=sbom-extract --network none --entrypoint /bin/true $ImageId 2>> $Log) -join ''
     if ($LASTEXITCODE -ne 0 -or $containerId -notmatch '^[a-f0-9]{64}$') {
@@ -137,7 +79,7 @@ function Export-ImageRuntimeBom([string]$ImageId, [string]$Log) {
     [ordered]@{imageId = $ImageId; appJarSha256 = $hashes['app.jar']; sbomSha256 = $hashes['sbom.cdx.json']; mavenComponents = $maven.Count; source = 'BOM and JAR extracted from the same non-running image container' } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $outputRoot 'server-runtime-provenance.json') -Encoding utf8
     return $bom
   } finally {
-    if (Test-Path -LiteralPath $jar) { Move-ProjectFileToRecycleBin -Path $jar }
+    if (Test-Path -LiteralPath $jarScratch) { Move-ProjectFileToRecycleBin -Path $jarScratch }
     if ($containerId -match '^[a-f0-9]{64}$') {
       $label = (& docker inspect --format '{{index .Config.Labels "campuseats.purpose"}}' $containerId 2>> $Log) -join ''
       if ($LASTEXITCODE -eq 0 -and $label -ceq 'sbom-extract') {
@@ -156,6 +98,7 @@ if ($RedisImage) { $images += @{name = 'redis'; image = $RedisImage } }
 foreach ($item in $images) {
   if ($Service -ne 'Both' -and $item.name -ine $Service) { continue }
   $name = $item.name
+  $maintainedMysqlScope=($name -ceq 'mysql' -and (Test-HostedMaintainedMysqlReviewScope $taskRoot))
   $log = Join-Path $outputRoot ($name + '-scan.log')
   $record = [ordered]@{service = $name; image = $item.image; imageId = $null; scannerVersion = $version; osScanExit = -1; osSbomExit = -1; osGateExit = -1; javaScanExit = $(if ($name -eq 'server') {
         -1
@@ -166,6 +109,8 @@ foreach ($item in $images) {
       } else {
         $null
       }); status = 'failed' }
+  $osReport=$null;$javaReport=$null;$runtimeBom=$null
+  if(Test-HostedMaintainedMysqlReviewScope $taskRoot){$record.sourceRevision=$env:GITHUB_SHA;$record.run=$env:GITHUB_RUN_ID;$record.attempt=$env:GITHUB_RUN_ATTEMPT}
   try {
     $imageId = (& docker image inspect --format '{{.Id}}' $item.image 2>> $log) -join ''
     if ($LASTEXITCODE -ne 0 -or $imageId -notmatch '^sha256:[a-f0-9]{64}$') {
@@ -173,11 +118,19 @@ foreach ($item in $images) {
     }
     $record.imageId = $imageId
     $osReport = Join-Path $outputRoot ($name + '-os-vulnerabilities.json')
-    $record.osScanExit = Invoke-VulnerabilityScan -Kind 'image' -Target $imageId -Report $osReport -Log $log
+    $record.osScanExit = Invoke-VulnerabilityScan -Kind 'image' -Target $imageId -Report $osReport -Log $log -MaintainedMysqlFull:$maintainedMysqlScope
     if ($record.osScanExit -eq 0) {
       & $TrivyExecutable convert --format cyclonedx --output (Join-Path $outputRoot ($name + '-os-sbom.cdx.json')) $osReport *>> $log
       $record.osSbomExit = $LASTEXITCODE
       $record.osGateExit = Test-VulnerabilityGate -Report $osReport -Gate (Join-Path $outputRoot ($name + '-os-gate.json')) -ExpectedClass 'os-pkgs'
+      if($maintainedMysqlScope){
+        $record.mysqlReviewedGateExit=1
+        $proof=Get-SameTestedMaintainedMysqlFinalProof $taskRoot $imageId
+        $data=Get-Content -LiteralPath $osReport -Raw|ConvertFrom-Json
+        $review=Test-ExactMysqlVendorResidualReview $taskRoot $proof $data (Join-Path $outputRoot ($name+'-os-gate.json')) $record.osGateExit (Join-Path $outputRoot ($name+'-reviewed-vendor-residuals.json'))
+        $record.mysqlReviewedGateExit=if($review.actualAccepted){0}else{1}
+        $record.mysqlVendorResidualReview=[ordered]@{actualAccepted=$review.actualAccepted;originalGateExit=$record.osGateExit;rawCount=$review.rawCount;reviewedCount=$review.reviewedCount;unresolvedCount=$review.unresolvedCount;actualExpectedNotObserved=$review.actualExpectedNotObserved;notRawZero=$review.notRawZero;reason=$review.reason}
+      }
     }
     # Java scanning is mandatory for server, even when the OS gate fails. A missing BOM is failure.
     if ($name -eq 'server') {
@@ -188,17 +141,35 @@ foreach ($item in $images) {
         $record.javaGateExit = Test-VulnerabilityGate -Report $javaReport -Gate (Join-Path $outputRoot 'server-java-gate.json') -ExpectedClass 'lang-pkgs'
       }
     }
-    if ($record.osScanExit -eq 0 -and $record.osSbomExit -eq 0 -and $record.osGateExit -eq 0 -and ($name -ne 'server' -or ($record.javaScanExit -eq 0 -and $record.javaGateExit -eq 0))) {
+    $osAccepted=if($maintainedMysqlScope){$record.mysqlReviewedGateExit -eq 0}else{$record.osGateExit -eq 0}
+    if ($record.osScanExit -eq 0 -and $record.osSbomExit -eq 0 -and $osAccepted -and ($name -ne 'server' -or ($record.javaScanExit -eq 0 -and $record.javaGateExit -eq 0))) {
       $record.status = 'passed'
     }
   } catch {
     'Image resolution, required SBOM extraction, report validation or scan failed; inspect local evidence.' | Add-Content -LiteralPath $log
   }
-  if ($record.status -ne 'passed') { $failed = $true }
+  if ($record.status -ne 'passed') {
+    $failed = $true
+    # Only project the already-written failed final scanner report's safe public
+    # coordinates, never an arbitrary path, raw target, private JAR or exception.
+    if(Test-HostedMaintainedMysqlReviewScope $taskRoot){
+      foreach($scan in @(@{kind='image';path=$osReport;exit=$record.osScanExit;gate=$record.osGateExit},@{kind='sbom';path=$javaReport;exit=$record.javaScanExit;gate=$record.javaGateExit})){
+        if($scan.exit -ne 0 -or !$scan.path -or !(Test-Path -LiteralPath $scan.path -PathType Leaf)){continue}
+        try{
+          $identity=@{config=$record.imageId}
+          if($scan.kind -ceq 'sbom'){$identity.runtimeBomSha256=(Get-FileHash -LiteralPath $runtimeBom -Algorithm SHA256).Hash.ToLowerInvariant()}
+          $failedData=Get-Content -LiteralPath $scan.path -Raw|ConvertFrom-Json
+          Write-InputScanPublicDiagnostic 'Finals' $name $scan.kind $identity $failedData $record 'original-vulnerability-gate' $scan.gate
+        }catch{Write-Host '{"schema":"campuseats-final-scan-safe-diagnostic-v1","projectionAvailable":false,"originalGateUnchanged":true}'}
+      }
+    }
+  }
   $summary.Add($record)
 }
 $summary | ConvertTo-Json -Depth 7 | Set-Content -LiteralPath (Join-Path $outputRoot 'summary.json') -Encoding utf8
 if ($failed) {
   throw 'Image security validation failed; full OS/Java findings and scanner status are retained in the output directory.'
 }
+# Do not turn diagnostic-only parent/stage continuation into a passing PR.
+Assert-InputDiagnosticFinalClear $taskRoot
 Write-Host 'Selected images passed required OS and Java runtime dependency gates; full findings and CycloneDX inventories were retained.'

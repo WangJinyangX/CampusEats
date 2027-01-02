@@ -8,6 +8,11 @@ RUN test -n "$RUNTIME_REFRESH" && apk upgrade --no-cache \
     && addgroup -S -g 1000 redis && adduser -S -G redis -u 999 redis \
     && mkdir /data && chown redis:redis /data
 COPY --from=upstream /usr/local/bin/ /usr/local/bin/
+# The upstream entrypoint requires /usr/bin/setpriv; Alpine ships /bin/setpriv.
+RUN test -x /bin/setpriv \
+    && test ! -e /usr/bin/setpriv && test ! -L /usr/bin/setpriv \
+    && ln -s /bin/setpriv /usr/bin/setpriv \
+    && /usr/bin/setpriv --version
 RUN redis-server --version && redis-cli --version
 ADD --checksum=sha256:abffee3703161c0a6a0cd7f635b2c1ebb3b81bd199e9d18ea89652d678ae4287 \
     https://raw.githubusercontent.com/redis/redis/7.4.12/LICENSE.txt /usr/local/share/licenses/redis/LICENSE.txt

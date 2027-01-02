@@ -304,3 +304,22 @@ docker compose --env-file $config -p $project stop -t 60
 ```
 
 历史数据仅在核验归属的隔离库生成：分布于过去90天，80%集中在热店，包含已完成自取订单、明细、支付流水、模拟支付凭据及已消耗配额。30个账号集中历史订单以测试读取成本，SQL 夹具与本轮 HTTP 成功交易分别计数。增长只增加数据，不删除或复制日常数据，不创建备份、不启用调度。历史容量结果及适用范围见[当前版本记录](verification.md)。
+
+## Outbox 指标的读法
+
+`campus_outbox_backlog` 延续原口径：共享数据库中所有非成功事件，包含最终失败。`campus_outbox_oldest_wait_seconds` 只计算 REQUESTED/PROCESSING 从创建起的最大等待秒数。因此队列只剩最终失败时，积压可大于零、最长等待为零；不能据此判断毫无异常。
+
+`campus_outbox_events{phase=…}` 的每个事件只归入一个阶段，各阶段来自同一条数据库查询：
+
+| phase | 可操作的含义 |
+|---|---|
+| ready / backoff | REQUESTED 且已到期可取，或下次尝试时间仍在未来 |
+| processing / lease_expired | PROCESSING 且租约有效，或已经到期可由新持有者接管；与工作线程一样，恰等于租约截止时尚不接管 |
+| failed | 五次失败后停止自动尝试；管理员确认后手动重试 |
+| unclassified | 不符合已知状态契约（例如处理中的事件缺少租约）；不能当作可执行 |
+
+无有效采样（含尚未采集）时队列指标为 -1，`campus_metrics_valid=0`；不是零积压。各节点观察同一数据库，不要对队列 gauges 跨节点求和。示例规则 `campus:outbox_events:shared` 取同一 job、cluster 和 phase 的有效节点最大值；节点采样可能相差一个周期。若多套独立数据库共用 Prometheus，请配置彼此不同的 job 或 cluster 标签。
+
+`campus_outbox_attempt_seconds_{count,sum,max}` 是工作节点本地的单次处理计时（从成功取得租约到处理结束），不含排队等待。可按节点统计计数与时长；重试是另一次尝试，不是又一个独立事件。action 为 cache/publish；outcome 为 accepted、backoff、terminal、lease_lost 或 unknown；reason 仅区分 none、business 或 execution，不含异常正文及业务 ID。用 sum(rate(…_sum)) / sum(rate(…_count)) 计算一段时间的按尝试加权均值，计数不随时长单位换算。accepted 表示本地适配器接受且当前持有者已更新数据库，**不是客户端收到、外部通知成功或真实资金回执**。租约移交后旧持有者不能把一次工作重新确认为成功。
+
+日常任务开关和启停应按实际原配置恢复。故障、重试耗尽、租约接管仅用隔离合成环境，不要用真实待办做演练。

@@ -11,8 +11,9 @@ public class OperationalMetrics {
   private final Db db;
   private final StringRedisTemplate redis;
   private final AtomicLong degraded = new AtomicLong(),
-      refundFailures = new AtomicLong(),
-      outboxBacklog = new AtomicLong();
+      refundFailures = new AtomicLong(-1);
+  private final OutboxQueueMetrics outbox;
+  private final java.time.Clock clock;
   private final AtomicLong valid = new AtomicLong();
   private final AtomicLong notificationFailed = new AtomicLong(-1),
       notificationUnknown = new AtomicLong(-1),
@@ -26,7 +27,6 @@ public class OperationalMetrics {
   private final AtomicLong evictedKeys = new AtomicLong(-1);
   private final AtomicLong openExceptions = new AtomicLong(-1),
       oldestRefund = new AtomicLong(-1),
-      oldestOutbox = new AtomicLong(-1),
       uploadBytes = new AtomicLong(-1);
   private final java.nio.file.Path uploads;
   private long nextDiskSample;
@@ -34,25 +34,21 @@ public class OperationalMetrics {
   private final RuntimeOperations operations;
 
   public OperationalMetrics(
-      Db db, StringRedisTemplate redis, MeterRegistry registry, RuntimeOperations operations) {
-    this(db, redis, registry, operations, ".local/uploads");
-  }
-
-  @org.springframework.beans.factory.annotation.Autowired
-  public OperationalMetrics(
       Db db,
       StringRedisTemplate redis,
       MeterRegistry registry,
       RuntimeOperations operations,
+      java.time.Clock clock,
       @org.springframework.beans.factory.annotation.Value("${campus.uploads}") String uploads) {
     this.db = db;
+    this.clock = clock;
+    this.outbox = new OutboxQueueMetrics(registry);
     this.redis = redis;
     this.registry = registry;
     this.operations = operations;
     this.uploads = java.nio.file.Path.of(uploads);
     registry.gauge("campus.redis.degraded", degraded);
     registry.gauge("campus.refund.failed", refundFailures);
-    registry.gauge("campus.outbox.backlog", outboxBacklog);
     registry.gauge("campus.metrics.valid", valid);
     registry.gauge("campus.notification.failed", notificationFailed);
     registry.gauge("campus.notification.unknown", notificationUnknown);
@@ -61,7 +57,6 @@ public class OperationalMetrics {
     registry.gauge("campus.redis.evicted.keys", evictedKeys);
     registry.gauge("campus.order.exceptions.open", openExceptions);
     registry.gauge("campus.refund.oldest.wait.seconds", oldestRefund);
-    registry.gauge("campus.outbox.oldest.wait.seconds", oldestOutbox);
     registry.gauge("campus.upload.bytes", uploadBytes);
     registry.gauge("campus.upload.unknown", unknownImages);
   }
@@ -90,10 +85,9 @@ public class OperationalMetrics {
     }
     try {
       refundFailures.set(db.count("SELECT COUNT(*) FROM refund_request WHERE state='FAILED'"));
-      outboxBacklog.set(db.count("SELECT COUNT(*) FROM outbox_event WHERE state<>'SUCCEEDED'"));
+      outbox.sample(db, java.time.LocalDateTime.now(clock));
       openExceptions.set(db.count("SELECT COUNT(*) FROM order_exception WHERE state<>'RESOLVED'"));
       oldestRefund.set(age("refund_request"));
-      oldestOutbox.set(age("outbox_event"));
       notificationFailed.set(
           db.count("SELECT COUNT(*) FROM notification_delivery WHERE state='FAILED'"));
       notificationUnknown.set(
@@ -133,7 +127,10 @@ public class OperationalMetrics {
     } catch (Exception ex) {
       valid.set(0);
       refundFailures.set(-1);
-      outboxBacklog.set(-1);
+      outbox.invalidate();
+      oldestRefund.set(-1);
+      openExceptions.set(-1);
+      unknownImages.set(-1);
       notificationFailed.set(-1);
       notificationUnknown.set(-1);
       notificationBacklog.set(-1);

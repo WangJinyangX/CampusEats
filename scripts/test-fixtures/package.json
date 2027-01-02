@@ -1,0 +1,12 @@
+{
+  "private": true,
+  "engines": {
+    "node": "24.24.0"
+  },
+  "version": "0.0.0",
+  "devDependencies": {
+    "@testcontainers/mysql": "12.2.4",
+    "testcontainers": "12.2.4"
+  },
+  "name": "campuseats-fixture-adapter-assessment"
+}

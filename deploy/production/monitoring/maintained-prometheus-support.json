@@ -1,0 +1,59 @@
+{
+  "schema": "campuseats-maintained-prometheus-support/v1",
+  "enabled": true,
+  "repository": "WangJinyangX/CampusEats",
+  "releaseTag": "monitoring-support-prometheus-3.13.7-r1",
+  "source": {
+    "campusInputCommit": "60b140ac6fd0cf6f58aa279806e99d17f0aa9d54",
+    "upstreamPrometheusCommit": "8d4afb1da02452495817b84b30206c3ef13415e2",
+    "officialMaintenanceCommit": "1b65056982c6b4b580395b9cd9ec66510dfd12b9",
+    "sourceFirstPublicReadbackVerified": true,
+    "assets": [
+      {
+        "name": "monitoring-support-source-manifest.json",
+        "id": 983610864,
+        "bytes": 2046,
+        "sha256": "8bf8afb63fb20960e7a1e3ed8d471ede5600ea75b680b5137efe4c14e4d87feb"
+      },
+      {
+        "name": "prometheus-3.13.7-campuseats-monitoring-sources.tar.gz",
+        "id": 983610862,
+        "bytes": 20457595,
+        "sha256": "f017dc49b0744118c6e27b6179d73213eb6a81c5655445d65769d9584ecfb6dd"
+      }
+    ],
+    "supportReleaseCommit": "38f2755d07fb483dca90d0cc96658d5253dd21e0",
+    "supportReleaseId": 506447294
+  },
+  "archive": {
+    "assetName": "prometheus-3.13.7-campuseats-monitoring-linux-amd64.tar",
+    "bytes": 111970304,
+    "sha256": "14019263cf442373d1009ce4660f4a63a4ef882edb7570d3df0ab6762137f940",
+    "format": "docker-save-oci",
+    "archiveTag": "campuseats-prometheus-monitoring-maintained:3.13.7-r1",
+    "releaseAssetId": 983853587,
+    "publicReadbackVerified": true
+  },
+  "image": {
+    "engineId": "sha256:187b8d095cb060bff255555f9c38f2c8c2e4df527b4267313ec9653c054f5220",
+    "configDigest": "sha256:ea979e597877b9773493b39c44164dda11aadfc731ff55e806aa25a6ebf9c852",
+    "rootDigest": "sha256:187b8d095cb060bff255555f9c38f2c8c2e4df527b4267313ec9653c054f5220",
+    "platformManifestDigest": "sha256:187b8d095cb060bff255555f9c38f2c8c2e4df527b4267313ec9653c054f5220",
+    "diffIds": [
+      "sha256:e62977696f38c8b7ab25317ff9319f14aa069f9c0fedcf80fcc2871dc22d1267",
+      "sha256:d64c9cd2e8fb259f192227f6f15a77d80a319233921e015a91521214e7c9946a",
+      "sha256:0ee8f6277b6e03965129e3548ee1ba319981ba1d8efc29ea39e425adb15c3409",
+      "sha256:bbe92faaa40bb3fb3127ab2ae54defc60d295b3ee22b3a82f9deb43ad497a5ca",
+      "sha256:00f7ea731e6577229be8466657ce95533fc92871b8858560d02c57e8e3fcdeed",
+      "sha256:b27fbda113714363c8897e72af3fb3a72d7801df60a30789d5c15489078d4bc5",
+      "sha256:f1d341bba1b92c0b7be9ad5054ef22bcadc6be005f9ade51a04974157e6d83a9",
+      "sha256:c7d044ec12b9677d175a4a5e0903b793771efa62dd08d678e793ffccc2dd3d87",
+      "sha256:a023becad050eb8364be23ec4d83b3f58f7d861e5ffab16af9ff26de15851689",
+      "sha256:419008ffbb9fbf8634b67791f8b8c95a0c9efcf1f3a7e7f785f5ecb0f13b9a6e",
+      "sha256:c8fece5b06b7aec5c12c2d3704e7a8e902872e86988d399f9ddb6324381b43c6",
+      "sha256:920fdd0fdfa430d8cc4f118eabba06083272bef060de8516188e29ecad377835"
+    ],
+    "os": "linux",
+    "architecture": "amd64"
+  }
+}

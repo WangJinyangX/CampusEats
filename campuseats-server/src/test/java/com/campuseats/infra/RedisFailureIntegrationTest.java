@@ -11,6 +11,7 @@ import java.net.http.*;
 import java.time.*;
 import java.util.*;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.*;
@@ -22,13 +23,6 @@ import org.springframework.core.env.Environment;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.*;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.Network;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
-import org.testcontainers.toxiproxy.ToxiproxyContainer;
-import org.testcontainers.utility.DockerImageName;
 import tools.jackson.databind.*;
 
 @SpringBootTest(
@@ -42,40 +36,18 @@ import tools.jackson.databind.*;
       "campus.rate.catalog-per-minute=16",
       "campus.rate.search-per-minute=3"
     })
-@Testcontainers
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class RedisFailureIntegrationTest {
   private static final String REDIS_PASSWORD = "redis-test-only";
-  private static final Network network = Network.newNetwork();
-
-  @Container
-  static final MySQLContainer mysql =
-      new MySQLContainer("mysql:8.4")
-          .withDatabaseName("redis_failure_test")
-          .withCreateContainerCmdModifier(c -> c.getHostConfig().withMemory(768L * 1024 * 1024));
-
-  @Container static final GenericContainer<?> control = redis("control");
-  @Container static final GenericContainer<?> cache = redis("cache");
-
-  @Container
-  static final ToxiproxyContainer proxy =
-      new ToxiproxyContainer(
-              DockerImageName.parse(
-                      "ghcr.io/shopify/toxiproxy@sha256:927c797a2115a193ae3a527e5a36782b938419904ac6706ca0efa029ebea58cb")
-                  .asCompatibleSubstituteFor("shopify/toxiproxy"))
-          .withNetwork(network)
-          .dependsOn(control, cache);
+  @RegisterExtension
+  static final NodeClusterFixture isolatedServices = NodeClusterFixture.redisFaultNetwork();
+  static final NodeClusterFixture.Endpoint mysql = isolatedServices.mysql;
+  static final NodeClusterFixture.LinkedRedis control = isolatedServices.control;
+  static final NodeClusterFixture.LinkedRedis cache = isolatedServices.cache;
+  static final NodeClusterFixture.LinkedProxy proxy = isolatedServices.proxy;
 
   private static Proxy controlLink;
   private static Proxy cacheLink;
-
-  private static GenericContainer<?> redis(String alias) {
-    return new GenericContainer<>("redis:7.4-alpine")
-        .withNetwork(network)
-        .withNetworkAliases(alias)
-        .withExposedPorts(6379)
-        .withCommand("redis-server", "--requirepass", REDIS_PASSWORD);
-  }
 
   @DynamicPropertySource
   static void properties(DynamicPropertyRegistry registry) throws IOException {
@@ -295,8 +267,8 @@ class RedisFailureIntegrationTest {
         Duration.ofNanos(System.nanoTime() - start).toMillis());
   }
 
-  private static String redisCommand(GenericContainer<?> redis, String command) throws Exception {
-    var result = redis.execInContainer("env", "REDISCLI_AUTH=" + REDIS_PASSWORD, "redis-cli", command);
+  private static String redisCommand(NodeClusterFixture.LinkedRedis redis, String command) throws Exception {
+    var result = redis.command(command);
     assertEquals(0, result.getExitCode(), result.getStderr());
     return result.getStdout().strip();
   }

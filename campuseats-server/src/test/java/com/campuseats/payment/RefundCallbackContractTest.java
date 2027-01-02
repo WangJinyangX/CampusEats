@@ -13,18 +13,14 @@ import org.junit.jupiter.api.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.*;
 import org.springframework.mock.env.MockEnvironment;
-import org.testcontainers.junit.jupiter.*;
-import org.testcontainers.mysql.MySQLContainer;
+import com.campuseats.infra.NodeClusterFixture;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 /** Uses the service-provider notification shape, which intentionally has no amount.currency. */
-@Testcontainers
 class RefundCallbackContractTest {
-  @Container
-  static final MySQLContainer mysql =
-      new MySQLContainer("mysql:8.4")
-          .withDatabaseName("refund_contract_test")
-          .withUsername("test")
-          .withPassword("test");
+  @RegisterExtension
+  static final NodeClusterFixture isolatedServices = NodeClusterFixture.mysqlOnly("refund_contract_test", false);
+  static final NodeClusterFixture.Endpoint mysql = isolatedServices.mysql;
 
   static final PaymentIntegrationTest.Fixture fixture = new PaymentIntegrationTest.Fixture();
   private Db db;

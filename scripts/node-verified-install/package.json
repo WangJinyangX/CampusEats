@@ -1,0 +1,13 @@
+{
+  "name": "campuseats-managed-install-assessment",
+  "private": true,
+  "version": "0.0.1",
+  "dependencies": {
+    "@npmcli/arborist": "10.0.5",
+    "@npmcli/run-script": "11.0.1"
+  },
+  "overrides": {
+    "minimatch": "11.0.31",
+    "tar": "8.2.3"
+  }
+}

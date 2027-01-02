@@ -36,3 +36,6 @@
 *.jpeg binary
 *.gif binary
 *.xlsx binary
+scripts/test-fixtures/toxiproxy-maintained.mod text eol=lf
+scripts/test-fixtures/toxiproxy-maintained.sum text eol=lf
+scripts/test-fixtures/toxiproxy-maintained-history.sum text eol=lf

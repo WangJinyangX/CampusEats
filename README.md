@@ -6,7 +6,7 @@
 
 学生在不同校区选餐，一次付款。每家店只处理自己的备餐、配送或自取订单，售后可以按商品退款。CampusEats 把学生点餐、商户履约、配送和平台对账放在同一套应用中。
 
-**[获取正式版](https://github.com/WangJinyangX/CampusEats/releases/latest)** · 本页说明 v1.2.4 的功能。正式版本以 Releases 为准，安装时使用对应标签的配置和镜像摘要。默认演示使用模拟支付和退款，不发生真实扣款。
+**[获取正式版](https://github.com/WangJinyangX/CampusEats/releases/latest)** · 本页说明当前检出的功能；Release 链接只指向已发布版本。正式版本以 Releases 为准，安装时使用对应标签的配置和镜像摘要。默认演示使用模拟支付和退款，不发生真实扣款。
 
 [启动正式版](#前置条件) · [首次点餐](#首次使用) · [角色与权限](#可以完成什么) · [架构与源码](#架构与源码入口) · [验证记录](#验收与维护)
 
@@ -151,6 +151,7 @@ docker @composeArgs stop --timeout 60
 ## 验收与维护
 
 - [核验发布内容与业务场景](docs/verification.md)　从标签、成功构建和镜像摘要确认应用身份，区分真实页面操作与模拟资金流程。
+- [后台队列指标](docs/operations.md#outbox-指标的读法)　区分待执行、退避和最终失败；两台工作节点观察的是同一张表。适配器接受任务不代表用户已收到通知。
 - [备份与独立恢复](docs/operations.md#检查与备份)　先验证原数据和上传文件，再升级。v1.2.4 已纳入 [#17](https://github.com/WangJinyangX/CampusEats/pull/17) 和 [#19](https://github.com/WangJinyangX/CampusEats/pull/19) 的宿主工具修复。仅拉取镜像不会更新脚本。
 - [升级或回退](docs/platform-deployment.md#ghcr-演示升级)　沿用原项目名、配置和持久卷。旧版本按原部署方式选择对应步骤。
 

@@ -34,13 +34,13 @@ function Read-VerifiedReleaseBundle {
     throw 'Release manifest hash does not match the trusted CI result.'
   }
   $record = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
-  if ($record.schemaVersion -notin @(1, 2, 3, 4) -or $record.repository -cne 'WangJinyangX/CampusEats' -or $record.sourceSha -cne $ExpectedSourceSha -or [string]$record.runId -cne $ExpectedRunId -or $record.runAttempt -lt 1 -or $record.platform -cne 'linux/amd64' -or $record.migrationHashFormat -cne 'utf8-lf-v1') {
+  if ($record.schemaVersion -notin @(1, 2, 3, 4, 5) -or $record.repository -cne 'WangJinyangX/CampusEats' -or $record.sourceSha -cne $ExpectedSourceSha -or [string]$record.runId -cne $ExpectedRunId -or $record.runAttempt -lt 1 -or $record.platform -cne 'linux/amd64' -or $record.migrationHashFormat -cne 'utf8-lf-v1') {
     throw 'Release bundle provenance or migration hash format differs from the requested CI run.'
   }
   if ($record.schemaVersion -ge 2 -and $record.imageIdentityFormat -cne 'oci-uncompressed-v1') {
     throw 'Unsupported release image identity format.'
   }
-  $expectedServices = if ($record.schemaVersion -eq 4) {
+  $expectedServices = if ($record.schemaVersion -ge 4) {
     @('mysql', 'redis', 'server', 'web')
   } elseif ($record.schemaVersion -eq 3) {
     @('mysql', 'server', 'web')
@@ -77,8 +77,19 @@ function Read-VerifiedReleaseBundle {
   if (!$files.ContainsKey('application-images.tar') -or !$files.ContainsKey('security/summary.json') -or !$files.ContainsKey('security/server-runtime-sbom.cdx.json')) {
     throw 'Required image archive or security evidence is missing.'
   }
+  if ($record.schemaVersion -eq 5) {
+    $allow=@('application-images.tar','runtime-sources.tar.gz','security/evidence.json','security/summary.json','security/server-runtime-sbom.cdx.json')
+    if ($files.Count -ne $allow.Count -or @($allow|Where-Object { !$files.ContainsKey($_) }).Count) { throw 'Unexpected/incomplete public manifest file allowlist.' }
+    $onDisk=@(Get-ChildItem -LiteralPath $directoryPath -Recurse -Force -File | ForEach-Object {
+      Assert-NoSecurePathLinks -Path $_.FullName
+      [IO.Path]::GetRelativePath($directoryPath,$_.FullName).Replace('\','/')
+    })
+    if (@(Compare-Object @($allow+'release-manifest.json') $onDisk -CaseSensitive).Count) { throw 'Unlisted on-disk release artifact member.' }
+    $pub=Get-Content -LiteralPath (Join-Path $directoryPath 'security/evidence.json') -Raw | ConvertFrom-Json
+    if ($pub.format -cne 'campuseats-public-evidence-v1' -or $pub.source -cne $ExpectedSourceSha -or [string]$pub.run -cne $ExpectedRunId -or [int]$pub.attempt -ne $record.runAttempt -or $pub.state -cne 'success') { throw 'Public gate receipt is not bound to this exact candidate.' }
+  }
   # Version 1 is accepted only by deriving identities from its hash-verified OCI graph.
-  # Versions 2 through 4 must declare exactly the same identities; no revision-only fallback exists.
+  # Versions 2 through 5 must declare exactly the same identities; no revision-only fallback exists.
   $graph = @(Read-ReleaseImageGraph -Archive (Join-Path $directoryPath $record.archive) -SourceSha $ExpectedSourceSha -ExpectedServices $expectedServices)
   $scan = @(Get-Content -LiteralPath (Join-Path $directoryPath 'security/summary.json') -Raw | ConvertFrom-Json)
   $normalized = @()

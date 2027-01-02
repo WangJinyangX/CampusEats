@@ -1,0 +1,7 @@
+"use strict";
+const {test}=require("node:test"),assert=require("node:assert/strict"),{compare,checkEdge,TOOL}=require("./npm_core_sbom.cjs");
+const source={bomFormat:"CycloneDX",specVersion:"1.5",serialNumber:"urn:uuid:00000001-0001-4001-8001-000000000001",metadata:{timestamp:"2026-12-29T10:00:00.000Z",tools:[{vendor:"npm",name:"cli",version:"11.21.3"}]},components:[{name:"dep",scope:"optional",version:"1.0.0",hashes:[{alg:"SHA-512",content:"a".repeat(128)}]}],dependencies:[{ref:"root",dependsOn:["dep@1.0.0"]}]};
+function pair(){const v=structuredClone(source);v.metadata.tools=[TOOL];v.metadata.timestamp="2026-12-30T11:01:02.123Z";v.serialNumber="urn:uuid:00000002-0002-4002-8002-000000000002";return v;}
+test("accept only proven distinct generator fields",()=>{compare(source,pair());for(const amend of [v=>v.metadata.tools[0]={name:"unknown"},v=>v.metadata.timestamp="x",v=>v.serialNumber="x"]){const v=pair();amend(v);assert.throws(()=>compare(source,v));}});
+test("missing edges, hash mismatches, optional status and extra records never normalize away",()=>{for(const amend of [v=>v.dependencies[0].dependsOn=[],v=>v.components[0].hashes=[],v=>v.components[0].scope="required",v=>v.components.push({name:"extra"})]){const v=pair();amend(v);assert.throws(()=>compare(source,v));}});
+test("only absent optional edges may be omitted",()=>{checkEdge({missing:true,type:"optional"});checkEdge({missing:true,type:"peerOptional"});assert.throws(()=>checkEdge({missing:true,type:"prod"}));assert.throws(()=>checkEdge({invalid:true,type:"optional"}));});
