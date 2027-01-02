@@ -209,6 +209,81 @@ def exact_aliases(review, policy, spec, directory):
     return result
 
 
+def ognl_public_diagnostic(v, result, physical, scope):
+    # Strictly diagnostic: never participates in the reviewed descriptor gate.
+    # The exact public GitHub advisory maps this CVE to ognl:ognl (GHSA-
+    # crwc-vw2r-qr6m, metadata updated 2026-12-28). Unknown strings are withheld.
+    if (v.get("VulnerabilityID")!="CVE-2026-113730" or v.get("Severity")!="MEDIUM"
+            or (v.get("DataSource") or {}).get("ID")!="ghsa" or v.get("Status")!="fixed"):
+        return None
+    name=v.get("PkgName");version=v.get("InstalledVersion")
+    if not isinstance(version,str) or not re.fullmatch(r"[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}",version):
+        return {"publicCoordinateObserved":False,"notRiskAcceptance":True}
+    parts=tuple(map(int,version.split(".")))
+    if (3,4,0)<=parts<=(3,4,12):fixed="3.4.13"
+    elif parts<=(3,3,5):fixed="3.3.6"
+    else:
+        return {"publicCoordinateObserved":False,"notRiskAcceptance":True}
+    purl="pkg:maven/ognl/ognl@"+version
+    def known_purl(p):
+        return p==purl
+    reported=(v.get("PkgIdentifier") or {}).get("PURL")
+    same=[p for p in (result.get("Packages") or []) if isinstance(p,dict)
+          and (p.get("Name"),p.get("Version"))==(name,version)]
+    inventory_public=any(known_purl((q.get("Identifier") or {}).get("PURL")) for q in same)
+    name_public=name=="ognl:ognl"
+    if not same or not (name_public or known_purl(reported) or inventory_public):
+        return {"publicCoordinateObserved":False,"notRiskAcceptance":True}
+    response={"publicCoordinateObserved":True,"package":"ognl:ognl","purl":purl,
+              "installedVersion":version,"officialFixedVersion":fixed,
+              "scannerFixedVersionMatchesOfficial":v.get("FixedVersion")==fixed,
+              "exactNameVersionInventoryMatches":len(same),
+              "rawPublicNameMatches":name_public,"rawPublicPurlMatches":known_purl(reported),
+              "inventoryPublicPurlMatches":inventory_public,
+              "reportedContainerArtifactObserved":False,"notRiskAcceptance":True}
+    # Only a scanner-reported, already physically known container file is
+    # projected, never the raw path. This is not proof of shaded class presence.
+    def public_container(path):
+        if not isinstance(path,str):
+            return None
+        rel=path.removeprefix("/")
+        owner=physical.get(rel)
+        if owner is None:
+            app="workspace/campuseats-server/target/campuseats-server.jar"
+            nested=scope["application"]["index"]["nested"]
+            members=scope["packagedInputs"]["ordinary"]
+            hits=[]
+            for n in nested:
+                if rel not in (app+"/"+n["path"],app+":"+n["path"]):
+                    continue
+                coord=members.get(n["sha256"])
+                if isinstance(coord,list) and len(coord)==2:
+                    hits.append({"family":coord[0],"version":coord[1],"sha256":n["sha256"]})
+            if len(hits)==1:owner=hits[0]
+        if (owner and isinstance(owner.get("family"),str)
+                and re.fullmatch(r"[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+",owner["family"])
+                and not owner["family"].startswith("com.campuseats:")
+                and isinstance(owner.get("version"),str)
+                and re.fullmatch(r"[A-Za-z0-9_.+-]{1,80}",owner["version"])
+                and isinstance(owner.get("sha256"),str) and HEX.fullmatch(owner["sha256"])):
+            return {k:owner[k] for k in ("family","version","sha256")}
+        return None
+
+    # Bounded exact same-name/version inventory: candidates remain separate
+    # from a single raw finding's own location, never assert shaded ownership.
+    if len(same)<=8:
+        candidates={canonical(c):c for q in same if (c:=public_container(q.get("FilePath")))}
+        response["reportedInventoryContainerArtifacts"]=[candidates[k] for k in sorted(candidates)]
+    path=v.get("PkgPath")
+    if isinstance(path,str) and any(q.get("FilePath")==path for q in same):
+        owner=public_container(path)
+        if owner:
+            response.update(reportedContainerArtifactObserved=True,
+                            reportedContainerArtifact=owner["family"],
+                            reportedContainerVersion=owner["version"],
+                            reportedContainerSha256=owner["sha256"])
+    return response
+
 def trivy_jar_join(report, gate, baked_boms, review, aliases, scope, stage):
     # Keep all other OS/Go findings untouched. Only these exactly observed two
     # rows may be classified here, never all JAR findings or an ID globally.
@@ -285,6 +360,8 @@ def trivy_jar_join(report, gate, baked_boms, review, aliases, scope, stage):
                  "exact":exact}
             if purl:
                 row.update(package=key[0],version=key[1],purl=purl)
+            supplemental=ognl_public_diagnostic(v,result,physical,scope)
+            if supplemental is not None:row["officialOgnlDiagnostic"]=supplemental
             rows.append(row)
     original=[r for r in gate["findings"] if r.get("class")=="lang-pkgs" and r.get("type")=="jar"]
     require(len(rows)==len(gate_rows)==len(original)==2

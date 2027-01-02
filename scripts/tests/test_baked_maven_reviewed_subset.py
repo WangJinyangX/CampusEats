@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"verification"))
-from baked_maven_reviewed_subset import (Mismatch, copy_identity, material_rows,
+from baked_maven_reviewed_subset import (Mismatch, copy_identity, material_rows, ognl_public_diagnostic,
                                         physical_subset, trivy_jar_join)
 
 
@@ -73,6 +73,32 @@ class BakedExactTests(unittest.TestCase):
         copy_identity(data,STAGE,FINAL,APP)
         rows[0]["fileSha256"]="c"*64
         with self.assertRaises(Mismatch):copy_identity(data,STAGE,FINAL,APP)
+
+    def test_known_ognl_diagnostic_only(self):
+        purl="pkg:maven/ognl/ognl@3.4.12"
+        ownerpath="workspace/build-evidence/repository/public/example/owner/1.2.3/owner-1.2.3.jar"
+        identity={"VulnerabilityID":"CVE-2026-113730","Severity":"MEDIUM","DataSource":{"ID":"ghsa"},
+                  "Status":"fixed","PkgName":"ognl:ognl","InstalledVersion":"3.4.12",
+                  "FixedVersion":"3.4.13","PkgIdentifier":{"PURL":purl},"PkgPath":ownerpath}
+        result={"Packages":[{"Name":"ognl:ognl","Version":"3.4.12","FilePath":ownerpath,
+                             "Identifier":{"PURL":purl}}]}
+        physical={ownerpath:{"family":"public.example:owner","version":"1.2.3","sha256":"a"*64}}
+        scope={"application":{"index":{"nested":[]}},"packagedInputs":{"ordinary":{}}}
+        proof=ognl_public_diagnostic(identity,result,physical,scope)
+        self.assertTrue(proof["publicCoordinateObserved"] and proof["notRiskAcceptance"])
+        self.assertEqual(proof["reportedContainerArtifact"],"public.example:owner")
+        self.assertEqual(proof["officialFixedVersion"],"3.4.13")
+        self.assertEqual(proof["reportedInventoryContainerArtifacts"],
+                         [{"family":"public.example:owner","version":"1.2.3","sha256":"a"*64}])
+        unknown_path=ognl_public_diagnostic(dict(identity,PkgPath=None),result,physical,scope)
+        self.assertFalse(unknown_path["reportedContainerArtifactObserved"])
+        self.assertEqual(unknown_path["reportedInventoryContainerArtifacts"],
+                         proof["reportedInventoryContainerArtifacts"])
+        self.assertNotIn("exact",proof)
+        self.assertFalse(ognl_public_diagnostic(dict(identity,PkgName="other"),result,physical,scope)["publicCoordinateObserved"])
+        self.assertIsNone(ognl_public_diagnostic(dict(identity,VulnerabilityID="CVE-2026-111111"),result,physical,scope))
+        self.assertFalse(ognl_public_diagnostic(identity,result,{},scope)["reportedContainerArtifactObserved"])
+        self.assertFalse(ognl_public_diagnostic(dict(identity,InstalledVersion="not-public"),result,physical,scope)["publicCoordinateObserved"])
 
     def test_jar_two_actual_distinct_inventory_bindings(self):
         _,new,scope,_=sample()

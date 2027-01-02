@@ -13462,5 +13462,133 @@
     ]
   },
   "noNewUnknownAcceptance": true,
-  "requiresActualFinalPassedSameRunAllFour": true
+  "requiresActualFinalPassedSameRunAllFour": true,
+  "webStageSpecificInheritedMultiplicity": {
+    "actualTypedEvidenceSha256": "637d4cf09513ad9ed51f7bc84dd9e28d4a0b6c9eeef9fe8a9681f9678ba47eb1",
+    "actualReviewedHead": "b4e64ca2",
+    "actualCurrentWebStageIdentity": {
+      "finalConfig": "sha256:70534b3fd40fee2ff516d01215a607d22a9f014360060c95ef5c1635e24fccfc",
+      "inputConfig": "sha256:882a5763bee3f2e2cb02967b5aae76df97bfe2524176f8d947f45526d67970bb",
+      "kind": "image",
+      "linkedStage": "build",
+      "platform": "linux/amd64",
+      "recipeSha256": "E96B4E225EE9AF537045CDD638600104507CFC30E9A9F6A00C5E0CA32F470DF1",
+      "role": "web",
+      "stageArchiveSha256": "6DC0EABC2C64ACE04213BDB8D81A8A26146C9D4FDFE7A56067034DB7EB91C178"
+    },
+    "actualCurrentParentIdentity": {
+      "config": "sha256:98f9bb5782a822b7a796239bc6f7d3d649566e92eaa07bdd0ba0abbd7539b634",
+      "kind": "image",
+      "parent": "node:24.24.0-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202",
+      "platform": "linux/amd64",
+      "recipeSha256": "E96B4E225EE9AF537045CDD638600104507CFC30E9A9F6A00C5E0CA32F470DF1",
+      "role": "web-parent-0",
+      "selectedManifest": "sha256:1e2a191da7ef812346099744c3eabe9206ad21fdde53e9c2f5d2eaa76aeb60e0"
+    },
+    "adminLockSha256": "e7b62665075e5c23c65d87e5a4092640ae950b471b267dc4361a7472430c3c09",
+    "clientLockSha256": "b908d44f9bd158d56e01222d63481f9cfe5bc38ca38e380d47233815f80436c4",
+    "stockNpmVersion": "11.21.3",
+    "threeExactRows": [
+      {
+        "parentTuple": [
+          "lang-pkgs",
+          "node-pkg",
+          "minimatch",
+          "10.2.5",
+          "CVE-2026-118764",
+          "MEDIUM",
+          "11.0.1",
+          "reported",
+          "fixed",
+          "pkg:npm/minimatch@10.2.5",
+          1,
+          1,
+          "10.2.5"
+        ],
+        "stageTuple": [
+          "lang-pkgs",
+          "node-pkg",
+          "minimatch",
+          "10.2.5",
+          "CVE-2026-118764",
+          "MEDIUM",
+          "11.0.1",
+          "reported",
+          "fixed",
+          "pkg:npm/minimatch@10.2.5",
+          3,
+          1,
+          "10.2.5"
+        ],
+        "stockPath": "/usr/local/lib/node_modules/npm/node_modules/minimatch/package.json"
+      },
+      {
+        "parentTuple": [
+          "lang-pkgs",
+          "node-pkg",
+          "minimatch",
+          "10.2.5",
+          "CVE-2026-140006",
+          "MEDIUM",
+          "11.0.8",
+          "reported",
+          "fixed",
+          "pkg:npm/minimatch@10.2.5",
+          1,
+          1,
+          "10.2.5"
+        ],
+        "stageTuple": [
+          "lang-pkgs",
+          "node-pkg",
+          "minimatch",
+          "10.2.5",
+          "CVE-2026-140006",
+          "MEDIUM",
+          "11.0.8",
+          "reported",
+          "fixed",
+          "pkg:npm/minimatch@10.2.5",
+          3,
+          1,
+          "10.2.5"
+        ],
+        "stockPath": "/usr/local/lib/node_modules/npm/node_modules/minimatch/package.json"
+      },
+      {
+        "parentTuple": [
+          "lang-pkgs",
+          "node-pkg",
+          "postcss-selector-parser",
+          "7.1.6",
+          "CVE-2026-144684",
+          "MEDIUM",
+          "6.1.6, 7.1.8",
+          "reported",
+          "fixed",
+          "pkg:npm/postcss-selector-parser@7.1.6",
+          1,
+          1,
+          "7.1.6"
+        ],
+        "stageTuple": [
+          "lang-pkgs",
+          "node-pkg",
+          "postcss-selector-parser",
+          "7.1.6",
+          "CVE-2026-144684",
+          "MEDIUM",
+          "6.1.6, 7.1.8",
+          "reported",
+          "fixed",
+          "pkg:npm/postcss-selector-parser@7.1.6",
+          3,
+          1,
+          "7.1.6"
+        ],
+        "stockPath": "/usr/local/lib/node_modules/npm/node_modules/postcss-selector-parser/package.json"
+      }
+    ],
+    "scope": "Only the three exact inherited stock npm findings with inventory name multiplicity 1 to 3, exact old version count remains 1, actual same-stage exact stock npm physical package manifests and source lock identity required. Other duplicate or new rows reject; four unexpected old application coordinates are diagnostic only, not accepted."
+  }
 }

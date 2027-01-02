@@ -1,6 +1,6 @@
 # Exact public, non-distributed input roles or pre-maintenance ancestors from one
 # observed complete original scan. This classification never replaces final gates.
-$script:InputRoleReviewPolicySHA='c45ad66259e8e0e1adcaded979c865aa7de10135d29cf1a6d8fa1518f1ffdc86'
+$script:InputRoleReviewPolicySHA='0d8ace1035efdf81b408c8a3337d9edf6035988e764da6ee3b35d736fecb67ca'
 function Get-ExactInputRolePolicy([string]$Root) {
   $p=Join-Path $Root 'scripts/verification/input-role-exact-review-r1.json'
   if((Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash -cne $script:InputRoleReviewPolicySHA.ToUpperInvariant()){throw 'Exact input role policy identity differs.'}
@@ -30,6 +30,18 @@ function Get-ExactInputCopyProof([string]$Out,[string]$Name,$Identity,$Policy) {
   foreach($edge in $edges){$matches=@($copy.copies|Where-Object {$_.source -ceq $edge[0] -and $_.destination -ceq $edge[1]});if($matches.Count -ne 1 -or $matches[0].entries -le 0 -or $matches[0].sha256 -cnotmatch '^[a-f0-9]{64}$'){return $null}}
   return ((Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant())
 }
+function Get-WebStageStockMultiplicityProof([string]$Root,[string]$Out,$Identity,$Policy) {
+  $p=Join-Path $Out 'web-old-package-ownership.json';if(!(Test-Path -LiteralPath $p -PathType Leaf)){return $null}
+  $proof=Get-Content -LiteralPath $p -Raw|ConvertFrom-Json
+  if($proof.schema -cne 'campuseats-web-stage-old-public-package-ownership-v1' -or $proof.source -cne $env:GITHUB_SHA -or [string]$proof.run -cne $env:GITHUB_RUN_ID -or [string]$proof.attempt -cne $env:GITHUB_RUN_ATTEMPT -or $proof.stage -cne $Identity.inputConfig -or $proof.final -cne $Identity.finalConfig -or $proof.archiveSha256 -cne $Identity.archiveSha256 -or $proof.recipeSha256 -cne $Identity.recipeSha256 -or $proof.actualThreeExactInheritedStockPhysical -isnot [bool] -or !$proof.actualThreeExactInheritedStockPhysical -or $proof.notRiskAcceptanceOfOldCoordinates -ne $true -or $proof.originalGateUnchanged -ne $true){return $null}
+  if((Get-FileHash -LiteralPath (Join-Path $Out 'web.json') -Algorithm SHA256).Hash.ToLowerInvariant() -cne $proof.rawReportSha256 -or (Get-FileHash -LiteralPath (Join-Path $Out 'web-findings.json') -Algorithm SHA256).Hash.ToLowerInvariant() -cne $proof.gateSha256){return $null}
+  $stocks=$Policy.webStageSpecificInheritedMultiplicity
+  foreach($row in $stocks.threeExactRows){
+    $name=$row.stageTuple[2];$v=$row.stageTuple[3];$actual=$proof.stockPackages.$name
+    if($actual.path -cne $row.stockPath -or $actual.manifest.name -cne $name -or $actual.manifest.version -cne $v -or $actual.manifest.bytes -le 0 -or $actual.manifest.sha256 -cnotmatch '^[a-f0-9]{64}$' -or $actual.npmOwnerManifest.name -cne 'npm' -or $actual.npmOwnerManifest.version -cne $stocks.stockNpmVersion -or $actual.npmOwnerManifest.sha256 -cnotmatch '^[a-f0-9]{64}$'){return $null}
+  }
+  return ((Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant())
+}
 function Get-ExactInputRoleReview([string]$Root,[string]$Out,[string]$Scope,[string]$Name,[string]$Kind,$Identity,$Data,$Entry,$Gate) {
   if(!(Test-HostedMaintainedMysqlReviewScope $Root) -or $Scope -cnotin @('Parents','Stages') -or $Gate -ne 1){return $null}
   $policy=Get-ExactInputRolePolicy $Root
@@ -57,7 +69,8 @@ function Get-ExactInputRoleReview([string]$Root,[string]$Out,[string]$Scope,[str
   if($original.count -ne ($s.rawVulnerabilityRecords+@($d.supplemental).Count) -or @($original.findings).Count -ne $original.count){return $null}
   $known=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
   foreach($t in $expected.tuples){if(!$known.Add((Get-InputRoleTupleKey $t))){return $null}}
-  $matched=0;$pendingJar=0
+  $matched=0;$pendingJar=0;$webMultiplicityRows=0;$webMultiplicityProof=$null
+  if($Scope -ceq 'Stages' -and $Name -ceq 'web'){$webMultiplicityProof=Get-WebStageStockMultiplicityProof $Root $Out $Identity $policy}
   foreach($r in $d.rows){
     if($r.coordinateWithheld){
       # Only the two previously observed server JAR records may be held pending;
@@ -66,11 +79,19 @@ function Get-ExactInputRoleReview([string]$Root,[string]$Out,[string]$Scope,[str
     }
     if($r.inventoryExactVersionMatches -ne 1 -or !$r.package -or !$r.advisoryID){return $null}
     $key=Get-InputRoleTupleKey @(foreach($field in $policy.tupleFields){$r.$field})
-    if(!$known.Remove($key)){return $null};$matched++
+    if(!$known.Remove($key)){
+      # Exactly three observed inherited stock npm tuples, with only the
+      # name multiplicity 1->3 changed, the version still unique and actual
+      # fixed stock npm package manifests bound to this same scan and stage.
+      if(!$webMultiplicityProof){return $null}
+      $variant=@($policy.webStageSpecificInheritedMultiplicity.threeExactRows|Where-Object {(Get-InputRoleTupleKey $_.stageTuple) -ceq $key})
+      if($variant.Count -ne 1 -or !$known.Remove((Get-InputRoleTupleKey $variant[0].parentTuple))){return $null}
+      $webMultiplicityRows++
+    };$matched++
   }
   if($Scope -ceq 'Parents' -and ($known.Count -ne 0 -or $pendingJar -ne 0)){return $null}
   if($Scope -ceq 'Stages' -and ($pendingJar -notin @(0,2) -or $pendingJar -ne $s.withheldCoordinateRows)){return $null}
-  return [ordered]@{schema='campuseats-exact-input-role-scope-v1';policySha256=$script:InputRoleReviewPolicySHA;classification=if($Scope -ceq 'Parents'){$expected.classification}else{'linked-stage-input'};parentRole=$role;rawCount=$s.rawVulnerabilityRecords;matchedKnownRows=$matched;pendingBakedJarRows=$pendingJar;supplementalCount=@($d.supplemental).Count;originalGateExit=1;rawReportSha256=(Get-FileHash -LiteralPath $reportPath -Algorithm SHA256).Hash.ToLowerInvariant();gateSha256=(Get-FileHash -LiteralPath $gatePath -Algorithm SHA256).Hash.ToLowerInvariant();copyIdentitySha256=$copySha;actualAccepted=($Scope -ceq 'Parents');notRawZero=$true;requiresActualFinalQualification=$true;noClaimOfNoCompatibleFix=$true}
+  return [ordered]@{schema='campuseats-exact-input-role-scope-v1';policySha256=$script:InputRoleReviewPolicySHA;classification=if($Scope -ceq 'Parents'){$expected.classification}else{'linked-stage-input'};parentRole=$role;rawCount=$s.rawVulnerabilityRecords;matchedKnownRows=$matched;pendingBakedJarRows=$pendingJar;webStockMultiplicityRows=$webMultiplicityRows;webStockMultiplicityProofSha256=if($webMultiplicityRows){$webMultiplicityProof}else{$null};supplementalCount=@($d.supplemental).Count;originalGateExit=1;rawReportSha256=(Get-FileHash -LiteralPath $reportPath -Algorithm SHA256).Hash.ToLowerInvariant();gateSha256=(Get-FileHash -LiteralPath $gatePath -Algorithm SHA256).Hash.ToLowerInvariant();copyIdentitySha256=$copySha;actualAccepted=($Scope -ceq 'Parents');notRawZero=$true;requiresActualFinalQualification=$true;noClaimOfNoCompatibleFix=$true}
 }
 function Complete-ExactInputStageReview([string]$Root,[string]$Out,$Entry) {
   $r=$Entry.inputScopeReview;if($null -eq $r -or $r.classification -cne 'linked-stage-input' -or $Entry.originalRawGateExit -ne 1){return}

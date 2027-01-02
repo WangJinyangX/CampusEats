@@ -47,7 +47,7 @@ def public_bom(raw):
 def write_new(path,value):
     with path.open("x",encoding="utf-8") as f:json.dump(value,f,sort_keys=True,separators=(",",":"));f.write("\n")
 
-INPUT_REVIEW_SHA="c45ad66259e8e0e1adcaded979c865aa7de10135d29cf1a6d8fa1518f1ffdc86"
+INPUT_REVIEW_SHA="0d8ace1035efdf81b408c8a3337d9edf6035988e764da6ee3b35d736fecb67ca"
 INPUT_REVIEW_CLASS={"server-parent-0":"nondistributed-build-parent","web-parent-0":"nondistributed-build-parent",
                     "server-parent-1":"pre-maintenance-runtime-parent","web-parent-1":"pre-maintenance-runtime-parent",
                     "mysql-parent-0":"pre-maintenance-runtime-parent","redis-parent-0":"pre-maintenance-copied-binary-source-parent",
@@ -76,6 +76,8 @@ def exact_input_review(scope,row):
             or r.get("classification")!="linked-stage-input" or r.get("parentRole")!=LINKED_PARENT[role]
             or not isinstance(r.get("copyIdentitySha256"),str) or not INPUT_HEX.fullmatch(r["copyIdentitySha256"])
             or r.get("originalBakedAndCopyGatesCompleted") is not True or type(r.get("actualBakedJarRows")) is not int):return False
+        web_count=r.get("webStockMultiplicityRows",0)
+        if type(web_count) is not int or not 0<=web_count<=3 or (web_count and (role!="web" or not isinstance(r.get("webStockMultiplicityProofSha256"),str) or not INPUT_HEX.fullmatch(r["webStockMultiplicityProofSha256"]))):return False
         jar=r["actualBakedJarRows"]
         return (r["rawCount"]==r["matchedKnownRows"]+jar and r["pendingBakedJarRows"]==jar
                 and (jar==0 or (role=="server" and jar==2 and isinstance(r.get("bakedJarReviewSha256"),str)
@@ -127,6 +129,23 @@ def require_input_reviews_final(stages,parents,stage_rows,source,run,attempt):
             if exact_input_review("stages",row):
                 review=row["inputScopeReview"]
                 if digest(copy_path)!=review["copyIdentitySha256"] or review["matchedKnownRows"]>expected["rawCount"] or review["supplementalCount"]>len(expected["supplemental"]):raise ValueError("Exact linked input review changed")
+                if review.get("webStockMultiplicityRows",0):
+                    stock_path=stages/"stages"/"web-old-package-ownership.json"
+                    stock=read(stock_path); exact=policy["webStageSpecificInheritedMultiplicity"]
+                    if (digest(stock_path)!=review["webStockMultiplicityProofSha256"] or stock.get("schema")!="campuseats-web-stage-old-public-package-ownership-v1"
+                        or stock.get("source")!=source or str(stock.get("run"))!=str(run) or str(stock.get("attempt"))!=str(attempt)
+                        or stock.get("stage")!=ident["inputConfig"] or stock.get("final")!=ident["finalConfig"]
+                        or stock.get("archiveSha256")!=ident["archiveSha256"] or stock.get("recipeSha256")!=ident["recipeSha256"]
+                        or stock.get("actualThreeExactInheritedStockPhysical") is not True or stock.get("originalGateUnchanged") is not True
+                        or stock.get("notRiskAcceptanceOfOldCoordinates") is not True
+                        or stock.get("rawReportSha256")!=review["rawReportSha256"] or stock.get("gateSha256")!=review["gateSha256"]):raise ValueError("Actual exact Web stock multiplicity evidence differs")
+                    for known in exact["threeExactRows"]:
+                        name,version=known["stageTuple"][2:4]; found=stock.get("stockPackages",{}).get(name,{})
+                        manifest=found.get("manifest",{}); owner=found.get("npmOwnerManifest",{})
+                        if (found.get("path")!=known["stockPath"] or (manifest.get("name"),manifest.get("version"))!=(name,version)
+                            or not INPUT_HEX.fullmatch(manifest.get("sha256","")) or type(manifest.get("bytes")) is not int or manifest["bytes"]<=0
+                            or (owner.get("name"),owner.get("version"))!=("npm",exact["stockNpmVersion"])
+                            or not INPUT_HEX.fullmatch(owner.get("sha256",""))):raise ValueError("Actual stock npm manifest evidence differs")
                 if review["actualBakedJarRows"]:
                     proof_path=stages/"stages"/"baked-server-trivy-reviewed-jar-applicability.json"
                     proof=read(proof_path)

@@ -106,6 +106,11 @@ function Invoke-InputScan([string]$Name, [string]$Kind, [array]$Source, [hashtab
       $reviewedMysql=$review
     }
     if ($Scope -cin @('Parents','Stages') -and $gate -eq 1) {
+      if($Scope -ceq 'Stages' -and $Name -ceq 'web' -and (Test-HostedMaintainedMysqlReviewScope $root)){
+        # Fixed old public coordinates only. Diagnostic consumes the same
+        # existing scan and current verified stage, never changes raw gate.
+        & python3 -B scripts/verification/web_stage_public_ownership.py --source $Revision --stage $Identity.inputConfig --final $Identity.finalConfig --archive-sha $Identity.archiveSha256 --recipe-sha $Identity.recipeSha256
+      }
       $entry.inputScopeReview=Get-ExactInputRoleReview $root $out $Scope $Name $Kind $Identity $data $entry $gate
       if($Scope -ceq 'Parents' -and $null -ne $entry.inputScopeReview -and $entry.inputScopeReview.actualAccepted){
         $entry.status='reviewed-exact-'+$entry.inputScopeReview.classification
@@ -318,9 +323,56 @@ try {
       $installed = Join-Path $work 'rpm-input-root'
       [void][IO.Directory]::CreateDirectory($installed)
       $rpms = Join-Path $work 'scratch-rpms'
-      $shell = 'set -eu; rpm --checksig /inputs/*.rpm /inputs/mysql-shell-vendor/mysql-shell-26.10.0.1-1.el9.x86_64.rpm; mkdir -p /out/etc /out/var/lib/rpm; cp -L /etc/os-release /out/etc/os-release; rpm --dbpath /out/var/lib/rpm --initdb; for key in /etc/pki/rpm-gpg/RPM-GPG-KEY*; do if test -f "$key"; then rpm --dbpath /out/var/lib/rpm --import "$key"; fi; done; rpm --dbpath /out/var/lib/rpm -i --justdb --noscripts --notriggers --nodeps /inputs/*.rpm /inputs/mysql-shell-vendor/mysql-shell-26.10.0.1-1.el9.x86_64.rpm; rpm --dbpath /out/var/lib/rpm -qa --qf "%{NAME} %{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n"'
-      & docker run --rm --network none --read-only --tmpfs /tmp --label campuseats.purpose=inspect-scratch-rpms --user 0 --mount "type=bind,src=$installed,dst=/out" --mount "type=bind,src=$rpms,dst=/inputs,readonly" --entrypoint /bin/sh $row.finalConfig -c $shell *> (Join-Path $out 'mysql-rpm-query.txt')
-      if ($LASTEXITCODE -ne 0) { throw 'The actual RPM inventory/signature check failed.' }
+      $rpmQueryLog = Join-Path $out 'mysql-rpm-query.txt'
+      # The original checks remain mandatory. The EXIT marker contains only
+      # a fixed phase and numeric return code, never package/log text or paths.
+      $shell = @'
+set -eu
+phase=shell-entered
+trap 'rc=$?; trap - EXIT; printf "\nCAMPUSEATS_RPM_STAGE_PHASE_V1 %s %s\n" "$phase" "$rc" >&2; exit "$rc"' EXIT
+phase=baseos-signatures
+rpm --checksig /inputs/*.rpm
+phase=vendor-signature
+rpm --checksig /inputs/mysql-shell-vendor/mysql-shell-26.10.0.1-1.el9.x86_64.rpm
+phase=create-advisory-root
+mkdir -p /out/etc /out/var/lib/rpm
+phase=copy-os-release
+cp -L /etc/os-release /out/etc/os-release
+phase=init-advisory-rpmdb
+rpm --dbpath /out/var/lib/rpm --initdb
+phase=import-advisory-rpmdb-keys
+for key in /etc/pki/rpm-gpg/RPM-GPG-KEY*; do if test -f "$key"; then rpm --dbpath /out/var/lib/rpm --import "$key"; fi; done
+phase=install-advisory-inventory
+rpm --dbpath /out/var/lib/rpm -i --justdb --noscripts --notriggers --nodeps /inputs/*.rpm /inputs/mysql-shell-vendor/mysql-shell-26.10.0.1-1.el9.x86_64.rpm
+phase=query-advisory-inventory
+rpm --dbpath /out/var/lib/rpm -qa --qf "%{NAME} %{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n"
+phase=complete
+'@
+      & docker run --rm --network none --read-only --tmpfs /tmp --label campuseats.purpose=inspect-scratch-rpms --user 0 --mount "type=bind,src=$installed,dst=/out" --mount "type=bind,src=$rpms,dst=/inputs,readonly" --entrypoint /bin/sh $row.finalConfig -c $shell *> $rpmQueryLog
+      $rpmQueryExit = $LASTEXITCODE
+      if ($rpmQueryExit -ne 0) {
+        $phase = 'container-or-log-unavailable'; $innerExit = $null
+        try {
+          $item = Get-Item -LiteralPath $rpmQueryLog -ErrorAction Stop
+          if (!$item.PSIsContainer -and $item.Length -le 1MB) {
+            $markerPattern = '^CAMPUSEATS_RPM_STAGE_PHASE_V1 (shell-entered|baseos-signatures|vendor-signature|create-advisory-root|copy-os-release|init-advisory-rpmdb|import-advisory-rpmdb-keys|install-advisory-inventory|query-advisory-inventory|complete) ([0-9]{1,3})$'
+            $markers = @(Get-Content -LiteralPath $rpmQueryLog -Tail 12 -ErrorAction Stop | ForEach-Object {
+              $m = [regex]::Match($_, $markerPattern)
+              if ($m.Success -and [int]$m.Groups[2].Value -le 255) {
+                [pscustomobject]@{phase=$m.Groups[1].Value; commandExit=[int]$m.Groups[2].Value}
+              }
+            })
+            if ($markers.Count -eq 1 -and $markers[0].phase -cne 'complete' -and $markers[0].commandExit -eq $rpmQueryExit) {
+              $phase = $markers[0].phase; $innerExit = $markers[0].commandExit
+            }
+          }
+        } catch {
+          # Retain the protected original; never output its parsing errors.
+        }
+        $projection = [ordered]@{schema='campuseats-rpm-stage-public-phase-diagnostic-v1'; scope='Stages'; role='mysql'; phase=$phase; dockerExit=$rpmQueryExit; commandExit=$innerExit; originalGateUnchanged=$true}
+        Write-Host ($projection | ConvertTo-Json -Compress)
+        throw 'The actual RPM inventory/signature check failed.'
+      }
       Invoke-InputScan 'mysql' rootfs @($installed) $id
     }
   }
