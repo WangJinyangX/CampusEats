@@ -9,7 +9,7 @@ import hashlib, json, os, re, stat, subprocess, sys, urllib.request
 from pathlib import Path
 
 PIN="bb69e877c30ee0d1eab4d4d2b09bc6dd39b2dc6a16985fe3ee9e31ae859ac04b"
-POLICY_PIN="001e066980aef38a60fdd84f3a841bed301f43dff5f850b18d64a01c38bf5237"
+POLICY_PIN="b284864595458ab76a17b753e8ef78c3652f2dc6848ba5c12830aa610e89fd4b"
 CURRENT_ADDITIONAL_PAIRS=[['glob', '13.0.6', 'GHSA-ph72-6qx5-m2gq', '2026-12-30T21:45:09.336738Z'], ['glob', '13.0.6', 'GHSA-w4g8-mp59-hhc3', '2026-12-31T00:45:47.294594Z']]
 CURRENT_REVIEWED_PAIR_COUNT=42
 ROLE_PATHS=('.gitattributes', 'deploy/docker/web.Dockerfile', 'frontend/admin', 'frontend/client', 'frontend/contracts', 'frontend/shared', 'scripts/audit-resolved-inputs.ps1', 'scripts/build-frontends.ps1', 'scripts/node-verified-install', 'scripts/test-fixtures', 'scripts/verification/check-client-audit.mjs', 'scripts/verification/fixture_install_coverage.py', 'scripts/verification/npm_launcher_inventory.py', 'scripts/verification/shadow_frontend_business.py', 'scripts/verification/shadow_npm_readers.py')
@@ -79,12 +79,39 @@ def safe_member(root,name):
         p=p/part;ordinary(p,stat.S_ISDIR)
     return root.joinpath(*parts)
 
+def ordinary_pull_request(env):
+    # Only the actual same-repository, master-target merge context. A numeric
+    # ref by itself is not a proof of its repository or branch. The official
+    # runner event is read once per binding, never printed or retained.
+    ref=env.get("GITHUB_REF"); head_ref=env.get("GITHUB_HEAD_REF")
+    match=re.fullmatch(r"refs/pull/([1-9][0-9]{0,15})/merge",ref) if isinstance(ref,str) else None
+    need(match is not None and int(match[1])<=2**53-1 and env.get("GITHUB_BASE_REF")=="master"
+         and type(head_ref) is str and bool(head_ref))
+    event_path=env.get("GITHUB_EVENT_PATH")
+    need(type(event_path) is str and bool(event_path))
+    doc=strict(bounded(Path(event_path),2*1024**2))
+    need(isinstance(doc,dict) and type(doc.get("number")) is int and doc["number"]==int(match[1])
+         and isinstance(doc.get("repository"),dict) and doc["repository"].get("full_name")==env["GITHUB_REPOSITORY"])
+    pr=doc.get("pull_request")
+    need(isinstance(pr,dict) and type(pr.get("number")) is int and pr["number"]==doc["number"])
+    for role,branch in (("base","master"),("head",head_ref)):
+        row=pr.get(role)
+        need(isinstance(row,dict) and row.get("ref")==branch and
+             isinstance(row.get("repo"),dict) and row["repo"].get("full_name")==env["GITHUB_REPOSITORY"] and
+             type(row.get("sha")) is str and SHA1.fullmatch(row["sha"]))
+    # The actual test-merge source is GITHUB_SHA, not the PR branch-tip SHA.
+    # binding and main still require that source, then the real checkout HEAD.
+
+
 def binding(env,git_head):
     required={"GITHUB_ACTIONS":"true","RUNNER_ENVIRONMENT":"github-hosted","RUNNER_OS":"Linux",
               "GITHUB_REPOSITORY":"WangJinyangX/CampusEats","GITHUB_JOB":"verify"}
-    need(all(env.get(k)==v for k,v in required.items()) and
-         (env.get("GITHUB_EVENT_NAME"),env.get("GITHUB_REF")) in
-         (("pull_request","refs/pull/26/merge"),("push","refs/heads/master")))
+    need(all(env.get(k)==v for k,v in required.items()))
+    event=env.get("GITHUB_EVENT_NAME")
+    if event=="pull_request":
+        ordinary_pull_request(env)
+    else:
+        need(event=="push" and env.get("GITHUB_REF")=="refs/heads/master")
     rev,run,attempt=(env.get(k,"") for k in ("GITHUB_SHA","GITHUB_RUN_ID","GITHUB_RUN_ATTEMPT"))
     need(type(rev) is str and SHA1.fullmatch(rev) and rev==git_head and type(run) is str and
          re.fullmatch(r"[1-9][0-9]{0,15}",run) and type(attempt) is str and re.fullmatch(r"[1-9][0-9]{0,3}",attempt))

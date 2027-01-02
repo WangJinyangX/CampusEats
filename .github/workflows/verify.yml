@@ -192,7 +192,7 @@ jobs:
             frontend/admin/package-lock.json
             frontend/client/package-lock.json
       - name: Observe exact official stock npm before original work (diagnostic only)
-        if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.number == 26) || (github.event_name == 'push' && github.ref == 'refs/heads/master') }}
+        if: ${{ (github.event_name == 'pull_request' && github.base_ref == 'master' && github.event.pull_request.base.ref == 'master' && github.event.pull_request.base.repo.full_name == github.repository && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.number > 0 && github.ref == format('refs/pull/{0}/merge', github.event.pull_request.number)) || (github.event_name == 'push' && github.ref == 'refs/heads/master') }}
         shell: bash
         run: |
           python3 -B scripts/verification/stock_public_role.py pre 2>/dev/null || printf '%s\n' '{"schema":"campuseats-stock-npm-public-role-preview-v1","phase":"pre","projectionAvailable":false,"reason":"invalid-or-unavailable-fixed-shape","originalAuditGatePreserved":true,"riskAccepted":false}'
@@ -503,7 +503,7 @@ jobs:
               echo "Reviewed stock npm role did not match; original stock audit remains blocking."
               gate=1
             fi
-          elif [[ ( "$GITHUB_EVENT_NAME" == pull_request && "$GITHUB_REF" == refs/pull/26/merge ) || ( "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/master ) ]]; then
+          elif [[ "${{ (github.event_name == 'pull_request' && github.base_ref == 'master' && github.event.pull_request.base.ref == 'master' && github.event.pull_request.base.repo.full_name == github.repository && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.number > 0 && github.ref == format('refs/pull/{0}/merge', github.event.pull_request.number)) || (github.event_name == 'push' && github.ref == 'refs/heads/master') }}" == true ]]; then
             python3 -B scripts/verification/stock_public_role.py post 2>/dev/null || printf '%s\n' '{"schema":"campuseats-stock-npm-public-role-preview-v1","phase":"post","projectionAvailable":false,"reason":"invalid-or-unavailable-fixed-shape","originalAuditGatePreserved":true,"riskAccepted":false}'
           fi
           exit "$gate"
