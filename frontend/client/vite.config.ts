@@ -2,8 +2,67 @@ import { defineConfig, type Plugin } from 'vite';
 import uni from '@dcloudio/vite-plugin-uni';
 import { demoImage } from '../shared/vite-demo-image.mts';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, fsyncSync, openSync, readSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+
+// Open once; inspect and read that descriptor, never a path previously checked.
+function readBundleInput(path: string, limit: number, optional = false): Buffer | null {
+  let fd: number;
+  try {
+    fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+  } catch (error) {
+    if (optional && (error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
+  }
+  try {
+    const before = fstatSync(fd, { bigint: true });
+    const size = Number(before.size);
+    if (!before.isFile() || !Number.isSafeInteger(size) || size < 0 || size > limit) {
+      throw new Error('Invalid H5 bundle provenance input');
+    }
+    const content = Buffer.alloc(size);
+    let offset = 0;
+    while (offset < size) {
+      const count = readSync(fd, content, offset, size - offset, null);
+      if (!count) throw new Error('Truncated H5 bundle provenance input');
+      offset += count;
+    }
+    const extra = Buffer.alloc(1);
+    const trailing = readSync(fd, extra, 0, 1, null);
+    const after = fstatSync(fd, { bigint: true });
+    if (trailing !== 0 || before.dev !== after.dev ||
+        before.ino !== after.ino || before.size !== after.size ||
+        before.mtimeNs !== after.mtimeNs || before.ctimeNs !== after.ctimeNs) {
+      throw new Error('Changed H5 bundle provenance input');
+    }
+    return content;
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function writeBundleEvidence(path: string, record: object): void {
+  // Exclusive ordinary file: no existence check followed by an overwrite.
+  // A repeated output cannot qualify and must not change the earlier receipt.
+  const fd = openSync(path, constants.O_WRONLY | constants.O_CREAT |
+    constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
+  try {
+    const before = fstatSync(fd, { bigint: true });
+    const content = Buffer.from(JSON.stringify(record));
+    if (!before.isFile() || Number(before.nlink) !== 1 || Number(before.size) !== 0) {
+      throw new Error('Invalid H5 bundle provenance output');
+    }
+    writeFileSync(fd, content);
+    fsyncSync(fd);
+    const after = fstatSync(fd, { bigint: true });
+    if (before.dev !== after.dev || before.ino !== after.ino ||
+        Number(after.nlink) !== 1 || Number(after.size) !== content.length) {
+      throw new Error('Changed H5 bundle provenance output');
+    }
+  } finally {
+    closeSync(fd);
+  }
+}
 
 // Only the existing isolated H5 builder writes this small provenance record.
 // Bind the emitted chunks to the subsequently checked stage/final COPY bytes;
@@ -19,12 +78,8 @@ function h5BundleOrigin(): Plugin {
       const out = resolve(cwd, 'dist/build/h5');
       const evidence = '/workspace/build-evidence';
       if (cwd !== '/workspace/frontend/client' || !output.dir ||
-          resolve(cwd, output.dir) !== out || !existsSync(evidence)) return;
+          resolve(cwd, output.dir) !== out) return;
       const recordPath = resolve(evidence, 'h5-bundle-origin.json');
-      if (existsSync(recordPath)) {
-        writeFileSync(recordPath, JSON.stringify({ schema: 'campuseats-h5-bundle-origin-v1', repeatedOrIncompleteOutput: true }));
-        return;
-      }
       const chunks: { file: string; bytes: number; sha256: string; modules: number }[] = [];
       let moduleRecords = 0, ownerModules = 0, directOwnerMarkers = 0, unboundJavaScript = 0;
       for (const emitted of Object.values(bundle)) {
@@ -45,13 +100,14 @@ function h5BundleOrigin(): Plugin {
           sha256: hash(emitted.code), modules: ids.length });
       }
       const licensePath = resolve(out, 'THIRD_PARTY_LICENSES.md');
-      const license = existsSync(licensePath) ? readFileSync(licensePath) : null;
-      const manifest = readFileSync(resolve(cwd, 'src/manifest.json'));
-      const pkg = readFileSync(resolve(cwd, 'package.json'));
+      const license = readBundleInput(licensePath, 16 * 1024 * 1024, true);
+      const manifest = readBundleInput(resolve(cwd, 'src/manifest.json'), 64 * 1024);
+      const pkg = readBundleInput(resolve(cwd, 'package.json'), 64 * 1024);
+      if (manifest === null || pkg === null) throw new Error('Missing H5 bundle provenance input');
       const oldMentions = license ? license.toString('utf8').split(/\r?\n/).filter(line =>
         (['@intlify/core-base', '@intlify/shared', 'vue-i18n'].some(name => line.includes(name)) && line.includes('11.4.6')) ||
         (line.includes('@vue/server-renderer') && line.includes('3.5.14'))).length : null;
-      writeFileSync(recordPath, JSON.stringify({
+      writeBundleEvidence(recordPath, {
         schema: 'campuseats-h5-bundle-origin-v1',
         actualH5Output: true,
         actualAppXEnvironment: ['true', '1'].includes(process.env.UNI_APP_X || ''),
@@ -60,7 +116,7 @@ function h5BundleOrigin(): Plugin {
         license: license ? { file: 'THIRD_PARTY_LICENSES.md', bytes: license.length,
           sha256: hash(license), oldCoordinateVersionMentions: oldMentions } : null,
         notUniversalAbsenceOfCompilerInfluence: true,
-      }), { flag: 'wx' });
+      });
     },
   };
 }

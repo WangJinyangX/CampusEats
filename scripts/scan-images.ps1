@@ -38,9 +38,13 @@ function Invoke-VulnerabilityScan([string]$Kind, [string]$Target, [string]$Repor
 function Export-ImageRuntimeBom([string]$ImageId, [string]$Log) {
   $containerId = $null
   $bom = Join-Path $outputRoot 'server-runtime-sbom.cdx.json'
-  $jar = Join-Path $outputRoot ('.runtime-jar-' + [guid]::NewGuid().ToString('N'))
+  # Runtime JAR bytes are temporary hash-verification input, not a sealed
+  # report. Linux ephemeral cleanup retains them until runner disposal.
+  $jarScratch = Join-Path $taskRoot ('.local/build-inputs/runtime-jar-' + [guid]::NewGuid().ToString('N'))
+  $jar = Join-Path $jarScratch 'app.jar'
   $manifest = Join-Path $outputRoot 'server-runtime-manifest.sha256'
   try {
+    [void](New-SecureDirectory -Path $jarScratch)
     # create never starts a process. The exact resolved image ID and unique label bind all copies.
     $containerId = (& docker create --name ('campuseats-sbom-' + [guid]::NewGuid().ToString('N')) --label campuseats.purpose=sbom-extract --network none --entrypoint /bin/true $ImageId 2>> $Log) -join ''
     if ($LASTEXITCODE -ne 0 -or $containerId -notmatch '^[a-f0-9]{64}$') {
@@ -75,7 +79,7 @@ function Export-ImageRuntimeBom([string]$ImageId, [string]$Log) {
     [ordered]@{imageId = $ImageId; appJarSha256 = $hashes['app.jar']; sbomSha256 = $hashes['sbom.cdx.json']; mavenComponents = $maven.Count; source = 'BOM and JAR extracted from the same non-running image container' } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $outputRoot 'server-runtime-provenance.json') -Encoding utf8
     return $bom
   } finally {
-    if (Test-Path -LiteralPath $jar) { Move-ProjectFileToRecycleBin -Path $jar }
+    if (Test-Path -LiteralPath $jarScratch) { Move-ProjectFileToRecycleBin -Path $jarScratch }
     if ($containerId -match '^[a-f0-9]{64}$') {
       $label = (& docker inspect --format '{{index .Config.Labels "campuseats.purpose"}}' $containerId 2>> $Log) -join ''
       if ($LASTEXITCODE -eq 0 -and $label -ceq 'sbom-extract') {

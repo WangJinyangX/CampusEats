@@ -397,6 +397,24 @@ phase=complete
     }
   }
 } finally {
+  if($Scope -cin @('Parents','Stages')){
+    # The in-scan public projection precedes the original baked review. These
+    # safe terminal markers record the actual post-Complete status without
+    # printing untrusted reason text, paths or report bodies.
+    foreach($entry in $results){
+      $review=$entry.inputScopeReview
+      $marker=[ordered]@{schema='campuseats-input-role-terminal-completion-v1';scope=$Scope;role=if($entry.name -cin (Get-InputDiagnosticExpectedNames $Scope)){$entry.name}else{'other'};
+        status=if($entry.status -cin @('passed','findings','incomplete','reviewed-exact-linked-stage-input','reviewed-exact-nondistributed-build-parent','reviewed-exact-pre-maintenance-runtime-parent','reviewed-exact-pre-maintenance-copied-binary-source-parent')){$entry.status}else{'other'};
+        originalRawGateExit=if($entry.originalRawGateExit -in @(0,1)){$entry.originalRawGateExit}else{$null};inputReviewPrepared=($null -ne $review);
+        reviewActualAccepted=($review.actualAccepted -is [bool] -and $review.actualAccepted);
+        originalBakedAndCopyGatesCompleted=($review.originalBakedAndCopyGatesCompleted -is [bool] -and $review.originalBakedAndCopyGatesCompleted);
+        bakedDiagnosticUnresolved=($entry.bakedMavenDiagnosticUnresolved -is [bool] -and $entry.bakedMavenDiagnosticUnresolved)}
+      foreach($field in @('rawCount','matchedKnownRows','pendingBakedJarRows','actualBakedJarRows','webStockMultiplicityRows','webDcloudRows')){
+        $v=$review.$field;$marker[$field]=if(($v -is [int] -or $v -is [long]) -and $v -ge 0 -and $v -le 100000){$v}else{$null}
+      }
+      Write-Host ($marker|ConvertTo-Json -Compress)
+    }
+  }
   $results.ToArray() | ConvertTo-Json -AsArray -Depth 8 | Set-Content -LiteralPath (Join-Path $out 'summary.json') -Encoding utf8
   Pop-Location
 }

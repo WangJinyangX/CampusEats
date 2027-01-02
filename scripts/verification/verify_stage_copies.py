@@ -77,38 +77,73 @@ def compare(source,destination,allow_extra=False):
     return {"entries":len(source),"sha256":hashlib.sha256(json.dumps(source,sort_keys=True,separators=(",",":")).encode()).hexdigest()}
 
 
+H5_PROOF_REASONS=(
+    "receipt-missing-or-invalid", "graph-schema-or-mode", "current-input-hashes-differ",
+    "owner-modules-observed", "direct-owner-marker-observed", "unbound-javascript-observed",
+    "module-record-count-invalid", "missing-real-chunks", "chunk-membership-or-metadata",
+    "chunk-copy-bytes-differ", "delivered-javascript-coverage-differs", "license-copy-or-metadata",
+    "old-license-coordinate-observed", "receipt-copy-failed", "receipt-destination-exists",
+)
+
+
+def emit_h5_proof_status(reason, accepted=False, graph=None):
+    # Fixed category and typed counts only: no paths, module IDs, source,
+    # untrusted exception text or arbitrary metadata from this receipt.
+    if reason not in H5_PROOF_REASONS and reason not in ("observed-current-graph","exact-h5-copy-proof"):
+        reason="receipt-missing-or-invalid"
+    graph=graph if isinstance(graph,dict) else {}
+    result={"schema":"campuseats-h5-bundle-proof-diagnostic-v1","actualAccepted":accepted,"reasonCode":reason}
+    for field in ("moduleRecords","ownerModules","directOwnerMarkers","unboundJavaScript"):
+        n=graph.get(field)
+        result[field]=n if type(n) is int and 0<=n<=10000000 else None
+    chunks=graph.get("chunks")
+    result["chunkCount"]=len(chunks) if isinstance(chunks,list) and len(chunks)<=100000 else None
+    license=graph.get("license")
+    result["licensePresent"]=isinstance(license,dict)
+    if isinstance(license,dict):
+        n=license.get("oldCoordinateVersionMentions")
+        result["oldLicenseMentions"]=n if type(n) is int and 0<=n<=10000000 else None
+    print(json.dumps(result,sort_keys=True,separators=(",",":")))
+
+
 def verify_h5_bundle_origin(receipt, source, destination):
     # Existing same-run COPY has already hashed the actual stage and final
     # trees. Reuse those byte identities; only the small Vite receipt is new.
     if receipt.is_symlink() or not receipt.is_file() or not 0 < receipt.stat().st_size <= 2*1024*1024:
-        raise ValueError("Missing fixed H5 bundle origin evidence")
+        raise ValueError("receipt-missing-or-invalid")
     raw=receipt.read_bytes(); graph=json.loads(raw)
-    if (graph.get("schema")!="campuseats-h5-bundle-origin-v1" or graph.get("actualH5Output") is not True
-        or graph.get("actualAppXEnvironment") is not False or graph.get("notUniversalAbsenceOfCompilerInfluence") is not True
-        or graph.get("manifestSha256")!="da05418045eb60e4bafabac68c9ed01e666888a5723a63b82f647deae7830bd3"
-        or graph.get("packageSha256")!="288bf5c294329dbd096910ee9ca70b5c778cb1af1cfac9d2717ffb30530d4efb"
-        or any(type(graph.get(k)) is not int or graph[k]!=0 for k in ("ownerModules","directOwnerMarkers","unboundJavaScript"))
-        or type(graph.get("moduleRecords")) is not int or graph["moduleRecords"]<=0):
-        raise ValueError("Observed H5 module scope not established")
+    emit_h5_proof_status("observed-current-graph",graph=graph)
+    if (not isinstance(graph,dict) or graph.get("schema")!="campuseats-h5-bundle-origin-v1" or graph.get("actualH5Output") is not True
+        or graph.get("actualAppXEnvironment") is not False or graph.get("notUniversalAbsenceOfCompilerInfluence") is not True):
+        raise ValueError("graph-schema-or-mode")
+    if (graph.get("manifestSha256")!="da05418045eb60e4bafabac68c9ed01e666888a5723a63b82f647deae7830bd3"
+        or graph.get("packageSha256")!="288bf5c294329dbd096910ee9ca70b5c778cb1af1cfac9d2717ffb30530d4efb"):
+        raise ValueError("current-input-hashes-differ")
+    for field,reason in (("ownerModules","owner-modules-observed"),("directOwnerMarkers","direct-owner-marker-observed"),("unboundJavaScript","unbound-javascript-observed")):
+        if type(graph.get(field)) is not int or graph[field]!=0: raise ValueError(reason)
+    if type(graph.get("moduleRecords")) is not int or graph["moduleRecords"]<=0: raise ValueError("module-record-count-invalid")
     chunks=graph.get("chunks")
-    if not isinstance(chunks,list) or not chunks: raise ValueError("Missing real H5 chunks")
+    if not isinstance(chunks,list) or not chunks: raise ValueError("missing-real-chunks")
     expected={name for name in source if re.search(r"\.(?:mjs|cjs|js)$",name,re.I)}
     seen=set()
     for row in chunks:
-        name=row.get("file"); value=source.get(name)
-        if (not isinstance(name,str) or name in seen or name not in expected or not value or value[0]!="file"
-            or value!=destination.get(name) or type(row.get("bytes")) is not int or row["bytes"]!=value[2]
-            or row.get("sha256")!=value[3] or type(row.get("modules")) is not int or row["modules"]<0):
-            raise ValueError("H5 graph chunk differs from actual COPY bytes")
+        if not isinstance(row,dict):raise ValueError("chunk-membership-or-metadata")
+        name=row.get("file")
+        if not isinstance(name,str) or name in seen or name not in expected: raise ValueError("chunk-membership-or-metadata")
+        value=source.get(name)
+        if (not value or value[0]!="file" or value!=destination.get(name) or type(row.get("bytes")) is not int
+            or row["bytes"]!=value[2] or row.get("sha256")!=value[3]):raise ValueError("chunk-copy-bytes-differ")
+        if type(row.get("modules")) is not int or row["modules"]<0:raise ValueError("chunk-membership-or-metadata")
         seen.add(name)
     if seen!=expected or sum(row["modules"] for row in chunks)!=graph["moduleRecords"]:
-        raise ValueError("Unbound actual delivered JavaScript")
+        raise ValueError("delivered-javascript-coverage-differs")
     license=graph.get("license") or {}; name="THIRD_PARTY_LICENSES.md"; value=source.get(name)
-    if (license.get("file")!=name or not value or value[0]!="file" or value!=destination.get(name)
+    if (not isinstance(license,dict) or license.get("file")!=name or not value or value[0]!="file" or value!=destination.get(name)
         or type(license.get("bytes")) is not int or license["bytes"]!=value[2] or license["bytes"]<=0
-        or license.get("sha256")!=value[3] or type(license.get("oldCoordinateVersionMentions")) is not int
-        or license["oldCoordinateVersionMentions"]!=0):
-        raise ValueError("Actual delivered H5 license evidence differs")
+        or license.get("sha256")!=value[3] or type(license.get("oldCoordinateVersionMentions")) is not int):
+        raise ValueError("license-copy-or-metadata")
+    if license["oldCoordinateVersionMentions"]!=0:raise ValueError("old-license-coordinate-observed")
+    emit_h5_proof_status("exact-h5-copy-proof",True,graph)
     return {"schema":"campuseats-actual-h5-bundle-copy-origin-v1","actualAccepted":True,
             "receiptSha256":hashlib.sha256(raw).hexdigest(),"actualAllDeliveredJavaScriptCovered":True,
             "actualChunkCount":len(chunks),"actualModuleRecords":graph["moduleRecords"],"actualOwnerModules":0,
@@ -159,14 +194,16 @@ def main():
             if args.service=="web" and dst=="/usr/share/nginx/html/app":
                 proof_path=args.reports/"baked-web-h5-bundle-origin.json"
                 try:
-                    if proof_path.exists(): raise ValueError("Existing H5 bundle origin evidence")
+                    if proof_path.exists(): raise ValueError("receipt-destination-exists")
                     run("cp",ids[0]+":/workspace/build-evidence/h5-bundle-origin.json",str(proof_path))
                     proof=verify_h5_bundle_origin(proof_path,source,destination)
                     rec["h5BundleRoleProof"]={**proof,"stage":args.stage,"final":args.final}
-                except (ValueError,OSError,subprocess.SubprocessError,KeyError,TypeError):
+                except (ValueError,OSError,subprocess.SubprocessError,KeyError,TypeError) as e:
                     # Keep original COPY success; the exact DCloud scope will
                     # stay unresolved absent the separate actual output proof.
-                    rec["h5BundleRoleProof"]={"schema":"campuseats-actual-h5-bundle-copy-origin-v1","actualAccepted":False}
+                    reason="receipt-copy-failed" if isinstance(e,subprocess.SubprocessError) else str(e) if isinstance(e,ValueError) and str(e) in H5_PROOF_REASONS else "receipt-missing-or-invalid"
+                    emit_h5_proof_status(reason)
+                    rec["h5BundleRoleProof"]={"schema":"campuseats-actual-h5-bundle-copy-origin-v1","actualAccepted":False,"reasonCode":reason}
             rows.append(dict(source=src,destination=dst,**rec))
         evidence = {"server": ("package.log","maven-version.txt"), "web": ("admin-installed.cdx.json","client-installed.cdx.json","node-version.txt","npm-version.txt")}
         if args.service in evidence:
