@@ -1,4 +1,4 @@
-import contextlib, copy, hashlib, io, json, pathlib, sys, tempfile, unittest
+import contextlib, copy, hashlib, io, json, pathlib, subprocess, sys, tempfile, unittest
 from unittest.mock import patch
 ROOT=pathlib.Path(__file__).resolve().parents[1]/"verification"
 sys.path.insert(0,str(ROOT))
@@ -160,6 +160,62 @@ class FixedPublicRole(unittest.TestCase):
                            {"GITHUB_EVENT_PATH":""},{"GITHUB_REPOSITORY":"foreign/CampusEats"}):
                 with self.subTest(change=change),self.assertRaises(ValueError):p.binding(env|change,SOURCE)
             with self.assertRaises(ValueError):p.binding(env,"d"*40)
+
+    def test_official_stable_release_tag_event_binding(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            def pair(tag="v1.3.0"):
+                ref="refs/tags/"+tag
+                doc={"ref":ref,"created":True,"deleted":False,"forced":False,
+                     "before":"0"*40,"after":SOURCE,"repository":{"full_name":ENV["GITHUB_REPOSITORY"]}}
+                env=ENV|{"GITHUB_EVENT_NAME":"push","GITHUB_REF":ref,
+                         "GITHUB_REF_TYPE":"tag","GITHUB_REF_NAME":tag}
+                return env,doc
+            for tag in ("v1.3.0","v2.10.3"):
+                env,doc=pair(tag)
+                env["GITHUB_EVENT_PATH"]=event_path(scratch,27,doc)
+                self.assertEqual(p.binding(env,SOURCE),{"source":SOURCE,"run":52716603083,"attempt":1})
+            for label,change in (("nonowned",{"repository":{"full_name":"foreign/CampusEats"}}),
+                                 ("wrong-ref",{"ref":"refs/tags/v2.0.0"}),
+                                 ("wrong-source",{"after":"b"*40}),
+                                 ("force",{"forced":True}),("delete",{"deleted":True}),
+                                 ("update",{"created":False}),("old-ref",{"before":"c"*40}),
+                                 ("truthy-not-bool",{"created":1})):
+                env,doc=pair();doc.update(change)
+                env["GITHUB_EVENT_PATH"]=event_path(scratch,27,doc)
+                with self.subTest(label=label),self.assertRaises(ValueError):p.binding(env,SOURCE)
+            for tag in ("v1.3","v1.3.0-rc.1","v1.3.0+build","v1.3.0/other","vnext"):
+                env,doc=pair(tag);env["GITHUB_EVENT_PATH"]=event_path(scratch,27,doc)
+                with self.subTest(tag=tag),self.assertRaises(ValueError):p.binding(env,SOURCE)
+            env,doc=pair();env["GITHUB_EVENT_PATH"]=event_path(scratch,27,doc)
+            for change in ({"GITHUB_REF_TYPE":"branch"},{"GITHUB_REF_NAME":"v2.0.0"},
+                           {"GITHUB_EVENT_NAME":"workflow_dispatch"},{"GITHUB_SHA":"d"*40}):
+                with self.subTest(change=change),self.assertRaises(ValueError):p.binding(env|change,SOURCE)
+
+    def test_exact_lightweight_tag_and_master_ancestry_commands(self):
+        # Only the exact native Git call contract on synthetic results.
+        # The real hosted tag run checks its own already-fetched refs.
+        env={"GITHUB_REF":"refs/tags/v1.3.0","GITHUB_SHA":SOURCE}
+        workspace=ROOT.parents[1]
+        master="b"*40
+        expected=[["git","cat-file","-t",env["GITHUB_REF"]],
+                  ["git","rev-parse","--verify",env["GITHUB_REF"]],
+                  ["git","rev-parse","--verify","refs/remotes/origin/master^{commit}"],
+                  ["git","merge-base","--is-ancestor",SOURCE,master]]
+        def completed(args,stdout=b""):
+            return subprocess.CompletedProcess(args,0,stdout=stdout)
+        replies=[completed(expected[0],b"commit\n"),completed(expected[1],(SOURCE+"\n").encode()),
+                 completed(expected[2],(master+"\n").encode()),completed(expected[3])]
+        with patch.object(p.subprocess,"run",side_effect=replies) as run:
+            p.release_tag_checkout(env,workspace,SOURCE)
+            self.assertEqual([call.args[0] for call in run.call_args_list],expected)
+            self.assertTrue(all(call.kwargs["cwd"]==workspace and call.kwargs["check"] is True
+                                for call in run.call_args_list))
+        with patch.object(p.subprocess,"run",return_value=completed(expected[0],b"tag\n")):
+            with self.assertRaises(ValueError):p.release_tag_checkout(env,workspace,SOURCE)
+        with patch.object(p.subprocess,"run",side_effect=[replies[0],completed(expected[1],(master+"\n").encode())]):
+            with self.assertRaises(ValueError):p.release_tag_checkout(env,workspace,SOURCE)
+        with patch.object(p.subprocess,"run",side_effect=[*replies[:3],subprocess.CalledProcessError(1,expected[3])]):
+            with self.assertRaises(subprocess.CalledProcessError):p.release_tag_checkout(env,workspace,SOURCE)
 
     def test_pre_post_same_actual_role_receipt_bound(self):
         before={"identity":p.binding(ENV,SOURCE),"materialSHA256":p.PIN,"nodePhysicalMatch":True,

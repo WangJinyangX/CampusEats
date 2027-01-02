@@ -9,7 +9,7 @@ import hashlib, json, os, re, stat, subprocess, sys, urllib.request
 from pathlib import Path
 
 PIN="bb69e877c30ee0d1eab4d4d2b09bc6dd39b2dc6a16985fe3ee9e31ae859ac04b"
-POLICY_PIN="b284864595458ab76a17b753e8ef78c3652f2dc6848ba5c12830aa610e89fd4b"
+POLICY_PIN="bd10fd69e60c6361feeb6864ce062d5cfea20495683c8697c24508c7644b39ee"
 CURRENT_ADDITIONAL_PAIRS=[['glob', '13.0.6', 'GHSA-ph72-6qx5-m2gq', '2026-12-30T21:45:09.336738Z'], ['glob', '13.0.6', 'GHSA-w4g8-mp59-hhc3', '2026-12-31T00:45:47.294594Z']]
 CURRENT_REVIEWED_PAIR_COUNT=42
 ROLE_PATHS=('.gitattributes', 'deploy/docker/web.Dockerfile', 'frontend/admin', 'frontend/client', 'frontend/contracts', 'frontend/shared', 'scripts/audit-resolved-inputs.ps1', 'scripts/build-frontends.ps1', 'scripts/node-verified-install', 'scripts/test-fixtures', 'scripts/verification/check-client-audit.mjs', 'scripts/verification/fixture_install_coverage.py', 'scripts/verification/npm_launcher_inventory.py', 'scripts/verification/shadow_frontend_business.py', 'scripts/verification/shadow_npm_readers.py')
@@ -103,6 +103,41 @@ def ordinary_pull_request(env):
     # binding and main still require that source, then the real checkout HEAD.
 
 
+def ordinary_release_tag(env):
+    # The original publisher accepts a stable vX.Y.Z lightweight commit tag
+    # from master. The official push payload must describe this creation,
+    # not a deletion, replacement, force-push or a different repository.
+    ref=env.get("GITHUB_REF")
+    need(type(ref) is str and re.fullmatch(r"refs/tags/v[0-9]+\.[0-9]+\.[0-9]+",ref)
+         and env.get("GITHUB_REF_TYPE")=="tag" and env.get("GITHUB_REF_NAME")==ref.removeprefix("refs/tags/"))
+    event_path=env.get("GITHUB_EVENT_PATH")
+    need(type(event_path) is str and bool(event_path))
+    doc=strict(bounded(Path(event_path),2*1024**2))
+    need(isinstance(doc,dict) and doc.get("ref")==ref and doc.get("created") is True
+         and doc.get("deleted") is False and doc.get("forced") is False
+         and doc.get("before")=="0"*40 and doc.get("after")==env.get("GITHUB_SHA")
+         and isinstance(doc.get("repository"),dict)
+         and doc["repository"].get("full_name")==env["GITHUB_REPOSITORY"])
+
+
+def release_tag_checkout(env,workspace,git_head):
+    # Tag Verify fetches master history only on the tag run; a normal PR/push
+    # keeps its original shallow checkout. Verify actual lightweight object,
+    # exact checked-out source, and ancestry, not equality to a moving tip.
+    ref=env["GITHUB_REF"]
+    need(SHA1.fullmatch(git_head) and git_head==env["GITHUB_SHA"]
+         and re.fullmatch(r"refs/tags/v[0-9]+\.[0-9]+\.[0-9]+",ref))
+    def query(*args):
+        result=subprocess.run(["git",*args],cwd=workspace,stdin=subprocess.DEVNULL,
+                    stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=15,check=True)
+        return result.stdout.decode("ascii").strip()
+    need(query("cat-file","-t",ref)=="commit" and query("rev-parse","--verify",ref)==git_head)
+    master=query("rev-parse","--verify","refs/remotes/origin/master^{commit}")
+    need(SHA1.fullmatch(master))
+    subprocess.run(["git","merge-base","--is-ancestor",git_head,master],cwd=workspace,
+                   stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
+                   timeout=15,check=True)
+
 def binding(env,git_head):
     required={"GITHUB_ACTIONS":"true","RUNNER_ENVIRONMENT":"github-hosted","RUNNER_OS":"Linux",
               "GITHUB_REPOSITORY":"WangJinyangX/CampusEats","GITHUB_JOB":"verify"}
@@ -110,8 +145,10 @@ def binding(env,git_head):
     event=env.get("GITHUB_EVENT_NAME")
     if event=="pull_request":
         ordinary_pull_request(env)
-    else:
-        need(event=="push" and env.get("GITHUB_REF")=="refs/heads/master")
+    elif event!="push":
+        need(False)
+    elif env.get("GITHUB_REF")!="refs/heads/master":
+        ordinary_release_tag(env)
     rev,run,attempt=(env.get(k,"") for k in ("GITHUB_SHA","GITHUB_RUN_ID","GITHUB_RUN_ATTEMPT"))
     need(type(rev) is str and SHA1.fullmatch(rev) and rev==git_head and type(run) is str and
          re.fullmatch(r"[1-9][0-9]{0,15}",run) and type(attempt) is str and re.fullmatch(r"[1-9][0-9]{0,3}",attempt))
@@ -468,6 +505,9 @@ def main(argv=None,env=None):
         need(workspace==Path(env["GITHUB_WORKSPACE"]) and workspace==Path.cwd().resolve(strict=True))
         diagnostic["stage"]="checkout-binding"
         git_head=current_git_head(workspace);need(git_head==identity["source"])
+        if env.get("GITHUB_EVENT_NAME")=="push" and env.get("GITHUB_REF_TYPE")=="tag":
+            diagnostic["stage"]="release-tag-checkout-binding"
+            release_tag_checkout(env,workspace,git_head)
         material=workspace/"scripts"/"verification"/"fixed-linux-stock-public.json"
         if phase=="pre":
             diagnostic["stage"]="stock-pre-custody"
