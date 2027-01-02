@@ -1,6 +1,6 @@
 {
   "schema": "campuseats-maintained-mysql-vendor-residual-review-v1",
-  "reviewedDateUTC": "2027-01-01",
+  "reviewedDateUTC": "2027-01-02",
   "recipeSha256": "22e20328c3188992f2884fa5e46d64a7d93b3d4aa077ba99b339339359798e48",
   "scope": {
     "roles": [
@@ -37,7 +37,66 @@
     "releaseNotesURL": "https://dev.mysql.com/doc/relnotes/mysql-shell/26.10/en/",
     "cryptographyPath": "/usr/lib/mysqlsh/lib/python3.13/site-packages/cryptography-46.0.7.dist-info/METADATA",
     "cryptographyVersion": "46.0.7",
-    "reason": "Latest supported official EL9 Shell RPM bundles this version below four reviewed upstream fix thresholds. No independent pip substitution into vendor-owned package. Actual signed installation and owner checks are required by the pinned recipe."
+    "reason": "Latest supported official EL9 Shell RPM bundles this version below four reviewed upstream fix thresholds. No independent pip substitution into vendor-owned package. Actual signed installation and owner checks are required by the pinned recipe.",
+    "pipVendor": {
+      "owner": "mysql-shell|26.10.0.1-1.el9",
+      "basePath": "/usr/lib/mysqlsh/lib/python3.13/site-packages",
+      "pipVersion": "26.2.2",
+      "manifestPath": "pip/_vendor/vendor.txt",
+      "manifestGitBlob": "50054f4bab5efb5aaaebcbcfef2e8ced9cc25ef6",
+      "expectedInventoryVersionSets": {
+        "pip": [
+          "26.2.2"
+        ],
+        "msgpack": [
+          "1.1.2"
+        ],
+        "setuptools": [
+          "70.3.0"
+        ],
+        "urllib3": [
+          "2.7.0",
+          "2.8.0"
+        ]
+      },
+      "vendoredVersions": {
+        "msgpack": "1.1.2",
+        "setuptools": "70.3.0",
+        "urllib3": "2.7.0"
+      },
+      "physicalFiles": {
+        "pip/_vendor/vendor.txt": {
+          "sha256": "2b44b4bc5b7da9dcda38099dc92c52cc3dda2a714cd189b439c0668401418630",
+          "bytes": 318
+        },
+        "pip-26.2.2.dist-info/METADATA": {
+          "sha256": "fe157a60a970b288770fad79a124001f538a325b0a2270c594792b6a475eb798",
+          "bytes": 4617
+        },
+        "urllib3-2.8.0.dist-info/METADATA": {
+          "sha256": "10898c620e8007c030e07fa5622b68358a43010025dfbd78a1cb797699de2bb4",
+          "bytes": 7389
+        },
+        "pip/_vendor/msgpack/__init__.py": {
+          "sha256": "440f2072a2b5ed8a64c419cdc172556b5a1ad8bca058381f1759c0d4d3f0de6a",
+          "bytes": 1109
+        },
+        "pip/_vendor/urllib3/__init__.py": {
+          "sha256": "24ca35b60d67215d40789daf10d0bf4f17e5d1ee61e86ce5f43195935ad645ba",
+          "bytes": 6979
+        },
+        "pip/_vendor/pkg_resources/__init__.py": {
+          "sha256": "bdb4c9d3faee5201b1423944aacaee16688d3d5ca1dadf6afb3c930d3d39df12",
+          "bytes": 124451
+        },
+        "urllib3/__init__.py": {
+          "sha256": "24ca35b60d67215d40789daf10d0bf4f17e5d1ee61e86ce5f43195935ad645ba",
+          "bytes": 6979
+        }
+      },
+      "standaloneUrllib3Version": "2.8.0",
+      "reason": "Same latest supported signed vendor Shell26.10.0.1 RPM owns pip26.2.2 vendor manifest and exact files. Standalone pip26.3.1 updates msgpack and urllib3 but no vendor-supported Shell RPM replacement or safe independent pip substitution is established. Setuptools declaration is only pkg_resources subset in exact filelist; no reachability or not-applicable claim. Preserve all raw findings, exact current per-version PURL and new row review only. Physical same-image binding required; local source-equivalent evidence alone is not the hosted image."
+    }
   },
   "reviewEvidence": {
     "priorActualTypedRaw": {
@@ -59,6 +118,22 @@
     "shellOfficialFilelist": {
       "bytes": 2533,
       "sha256": "3b382f8a80441fdb5e93c3e706514191206cb0b4b068afc0d3888c95a21f4cbd"
+    },
+    "currentActual78": {
+      "bytes": 78791,
+      "sha256": "64408d5e6b48e9b17a37e67e5c1bc8192bd683e032e4b734e3aec08bdbb17dac",
+      "run": 53191936460,
+      "head": "73f8b6b72d0593172f0ab5f2e0e374bfdf996612",
+      "actualReview70Unresolved8": true
+    },
+    "pipVendorActualLocalSourceEquivalentPhysicalOwnership": {
+      "bytes": 4724,
+      "sha256": "43ff625b530adbfbf17dc5b9aa907cd1ce421ee380c5d401ebda782d456f2d33",
+      "actualSameRecipeDistinctFromHosted": true
+    },
+    "officialPipSourceComparison": {
+      "bytes": 4948,
+      "sha256": "9450504509b8a54714ba55f31d605342bc3520cddaec890b19d805b4502220a2"
     }
   },
   "expectedRows": [
@@ -901,6 +976,102 @@
       "reportedStatus": "fixed",
       "packagePurlCore": "pkg:pypi/cryptography@46.0.7",
       "reviewBasis": "mysql-shell-vendor-latest-rpm"
+    },
+    {
+      "class": "lang-pkgs",
+      "type": "python-pkg",
+      "package": "msgpack",
+      "installedVersion": "1.1.2",
+      "advisoryID": "CVE-2026-114613",
+      "severity": "HIGH",
+      "reportedFixedVersion": "1.2.3",
+      "reportedStatus": "fixed",
+      "packagePurlCore": "pkg:pypi/msgpack@1.1.2",
+      "reviewBasis": "mysql-shell-vendor-pip-bundled-components"
+    },
+    {
+      "class": "lang-pkgs",
+      "type": "python-pkg",
+      "package": "msgpack",
+      "installedVersion": "1.1.2",
+      "advisoryID": "GHSA-6v7p-g79w-8964",
+      "severity": "HIGH",
+      "reportedFixedVersion": "1.2.1",
+      "reportedStatus": "fixed",
+      "packagePurlCore": "pkg:pypi/msgpack@1.1.2",
+      "reviewBasis": "mysql-shell-vendor-pip-bundled-components"
+    },
+    {
+      "class": "lang-pkgs",
+      "type": "python-pkg",
+      "package": "setuptools",
+      "installedVersion": "70.3.0",
+      "advisoryID": "CVE-2025-47273",
+      "severity": "HIGH",
+      "reportedFixedVersion": "78.1.1",
+      "reportedStatus": "fixed",
+      "packagePurlCore": "pkg:pypi/setuptools@70.3.0",
+      "reviewBasis": "mysql-shell-vendor-pip-bundled-components"
+    },
+    {
+      "class": "lang-pkgs",
+      "type": "python-pkg",
+      "package": "setuptools",
+      "installedVersion": "70.3.0",
+      "advisoryID": "CVE-2026-59890",
+      "severity": "MEDIUM",
+      "reportedFixedVersion": "83.0.0",
+      "reportedStatus": "fixed",
+      "packagePurlCore": "pkg:pypi/setuptools@70.3.0",
+      "reviewBasis": "mysql-shell-vendor-pip-bundled-components"
+    },
+    {
+      "class": "lang-pkgs",
+      "type": "python-pkg",
+      "package": "setuptools",
+      "installedVersion": "70.3.0",
+      "advisoryID": "GHSA-xmj3-9gf7-h52w",
+      "severity": "LOW",
+      "reportedFixedVersion": "84.1.0",
+      "reportedStatus": "fixed",
+      "packagePurlCore": "pkg:pypi/setuptools@70.3.0",
+      "reviewBasis": "mysql-shell-vendor-pip-bundled-components"
+    },
+    {
+      "class": "lang-pkgs",
+      "type": "python-pkg",
+      "package": "urllib3",
+      "installedVersion": "2.7.0",
+      "advisoryID": "CVE-2026-97687",
+      "severity": "HIGH",
+      "reportedFixedVersion": "2.8.0",
+      "reportedStatus": "fixed",
+      "packagePurlCore": "pkg:pypi/urllib3@2.7.0",
+      "reviewBasis": "mysql-shell-vendor-pip-bundled-components"
+    },
+    {
+      "class": "lang-pkgs",
+      "type": "python-pkg",
+      "package": "urllib3",
+      "installedVersion": "2.7.0",
+      "advisoryID": "CVE-2026-97689",
+      "severity": "HIGH",
+      "reportedFixedVersion": "2.8.0",
+      "reportedStatus": "fixed",
+      "packagePurlCore": "pkg:pypi/urllib3@2.7.0",
+      "reviewBasis": "mysql-shell-vendor-pip-bundled-components"
+    },
+    {
+      "class": "lang-pkgs",
+      "type": "python-pkg",
+      "package": "urllib3",
+      "installedVersion": "2.7.0",
+      "advisoryID": "CVE-2026-97688",
+      "severity": "MEDIUM",
+      "reportedFixedVersion": "2.8.0",
+      "reportedStatus": "fixed",
+      "packagePurlCore": "pkg:pypi/urllib3@2.7.0",
+      "reviewBasis": "mysql-shell-vendor-pip-bundled-components"
     }
   ]
 }

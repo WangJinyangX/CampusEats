@@ -28,12 +28,73 @@ function Get-SameTestedMaintainedMysqlFinalProof([string]$Root,[string]$ImageId)
 function Get-ExplicitMysqlResidualTupleKey($Row) {
   return (ConvertTo-Json -InputObject @($Row.class,$Row.type,$Row.package,$Row.installedVersion,$Row.advisoryID,$Row.severity,$Row.reportedFixedVersion,$Row.reportedStatus,$Row.packagePurlCore) -Compress)
 }
+# Verify the exact same tested image's known public vendor metadata once; final
+# reuses the actual same-run proof. No DB process, data mount, network, pull or scan.
+function Get-ExactPipVendorSameImageProof([string]$Root,$Proof,$Policy,[string]$PolicyHash) {
+  $binding=[ordered]@{schema='campuseats-mysql-pip-vendor-public-same-image-proof-v1';config=$Proof.config;source=$Proof.source;recipeSha256=$Policy.recipeSha256;buildReceiptSha256=$Proof.buildReceiptSha256;policySha256=$PolicyHash;run=$env:GITHUB_RUN_ID;attempt=$env:GITHUB_RUN_ATTEMPT;owner=$Policy.mysqlShell.pipVendor.owner}
+  $path=Join-Path $Root '.local/security/resolved/maintained-db-fixture-build/mysql-pip-vendor-public-physical-r1.json'
+  try {
+    if(Test-Path -LiteralPath $path){
+      $saved=Get-Content -LiteralPath $path -Raw|ConvertFrom-Json
+      foreach($key in $binding.Keys){if([string]$saved.$key -cne [string]$binding[$key]){throw 'Changed same-image vendor proof.'}}
+      if($saved.actualAllSevenOrdinaryOwnedExactSHA -ne $true){throw 'Incomplete prior same-image vendor proof.'}
+      return [ordered]@{actualBound=$true;reason='reused-exact-same-image-public-vendor-proof';proofSha256=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()}
+    }
+    $vendor=$Policy.mysqlShell.pipVendor
+    if($vendor.basePath -cne '/usr/lib/mysqlsh/lib/python3.13/site-packages' -or $vendor.owner -cne 'mysql-shell|26.10.0.1-1.el9'){throw 'Unbound public owner scope.'}
+    $known=@('pip/_vendor/vendor.txt','pip-26.2.2.dist-info/METADATA','urllib3-2.8.0.dist-info/METADATA','pip/_vendor/msgpack/__init__.py','pip/_vendor/urllib3/__init__.py','pip/_vendor/pkg_resources/__init__.py','urllib3/__init__.py')
+    if(@($vendor.physicalFiles.PSObject.Properties).Count -ne $known.Count){throw 'Changed public file scope.'}
+    $commands=@('set -eu')
+    foreach($rel in $known){
+      $file=$vendor.physicalFiles.$rel;$sha=[string]$file.sha256
+      if($sha -cnotmatch '^[a-f0-9]{64}$'){throw 'Invalid public file hash.'}
+      $full=$vendor.basePath+'/'+$rel
+      $commands+=('test -f ''{0}'' && test ! -L ''{0}'' && test "$(rpm -qf --qf ''%{{NAME}}|%{{VERSION}}-%{{RELEASE}}'' ''{0}'')" = ''mysql-shell|26.10.0.1-1.el9'' && printf ''%s  %s\n'' ''{1}'' ''{0}'' | sha256sum -c - >/dev/null || exit 1' -f $full,$sha)
+    }
+    $commands+="printf '%s\n' CAMPUS_MYSQL_PIP_VENDOR_PUBLIC_EXACT"
+    $output=(& docker run --rm --pull never --network none --read-only --tmpfs /tmp --label campuseats.purpose=mysql-pip-vendor-public-metadata --user 0 --entrypoint /bin/sh $Proof.config -c ($commands -join '; ') 2>$null)-join "`n"
+    if($LASTEXITCODE -ne 0 -or $output.Trim() -cne 'CAMPUS_MYSQL_PIP_VENDOR_PUBLIC_EXACT'){throw 'Actual same-image public metadata proof failed.'}
+    $binding.actualAllSevenOrdinaryOwnedExactSHA=$true
+    $stream=[IO.FileStream]::new($path,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+    try {$bytes=[Text.Encoding]::UTF8.GetBytes(($binding|ConvertTo-Json -Depth 4)+"`n");$stream.Write($bytes,0,$bytes.Length);$stream.Flush($true)} finally {$stream.Dispose()}
+    return [ordered]@{actualBound=$true;reason='actual-exact-same-image-public-vendor-proof';proofSha256=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()}
+  } catch {return [ordered]@{actualBound=$false;reason='same-image-public-vendor-proof-unavailable'}}
+}
+function Test-ExactPipVendorInventoryScope($Group,$Policy) {
+  # Only these exact name/version sets and known vendor or standalone paths. A
+  # third urllib3 row, duplicate exact version or different package is not accepted.
+  $vendor=$Policy.mysqlShell.pipVendor;$base=$vendor.basePath.TrimStart('/');$allExplicit=$true
+  $roles=[ordered]@{
+    'pip@26.2.2'=@('pip-26.2.2.dist-info/METADATA','pip-26.2.2.dist-info');
+    'msgpack@1.1.2'=@('pip/_vendor/vendor.txt','pip/_vendor/msgpack/__init__.py','pip/_vendor/msgpack');
+    'setuptools@70.3.0'=@('pip/_vendor/vendor.txt','pip/_vendor/pkg_resources/__init__.py','pip/_vendor/pkg_resources');
+    'urllib3@2.7.0'=@('pip/_vendor/vendor.txt','pip/_vendor/urllib3/__init__.py','pip/_vendor/urllib3');
+    'urllib3@2.8.0'=@('urllib3-2.8.0.dist-info/METADATA','urllib3-2.8.0.dist-info','urllib3/__init__.py','urllib3')}
+  foreach($name in @('pip','msgpack','setuptools','urllib3')){
+    $expected=@($vendor.expectedInventoryVersionSets.$name);$rows=@($Group.Packages|Where-Object Name -CEQ $name)
+    if(!$expected.Count -or $rows.Count -ne $expected.Count){return [ordered]@{actualBound=$false;exactExplicitPaths=$false}}
+    foreach($version in $expected){
+      $matches=@($rows | Where-Object Version -CEQ $version);if($matches.Count -ne 1){return [ordered]@{actualBound=$false;exactExplicitPaths=$false}};$pkg=$matches[0]
+      $role=$name+'@'+$version;$paths=@($roles[$role]);if(!$paths.Count){return [ordered]@{actualBound=$false;exactExplicitPaths=$false}}
+      if($pkg.Identifier.PURL -and (Get-MysqlSafeMetadataPurl $pkg.Identifier.PURL) -cne ('pkg:pypi/'+$name+'@'+$version)){return [ordered]@{actualBound=$false;exactExplicitPaths=$false}}
+      if($pkg.FilePath){
+        $file=([string]$pkg.FilePath).TrimStart('/')
+        # Explicit different paths never inherit this review. Missing/generic
+        # locations are bound by the exact same-image public file proof instead.
+        $allowed=@($paths)+@($paths|ForEach-Object {$base+'/'+$_})
+        if($file -cin @($base,'Python')){$allExplicit=$false}
+        elseif($file -cnotin $allowed){return [ordered]@{actualBound=$false;exactExplicitPaths=$false}}
+      }else{$allExplicit=$false}
+    }
+  }
+  return [ordered]@{actualBound=$true;exactExplicitPaths=$allExplicit}
+}
 function Test-ExactMysqlVendorResidualReview([string]$Root,$Proof,$Data,[string]$RawGate,[int]$OriginalExit,[string]$DecisionFile) {
   $decision=[ordered]@{schema='campuseats-maintained-mysql-actual-reviewed-residual-decision-v1';actualAccepted=$false;originalGateExit=$OriginalExit;originalRawAndGatePreserved=$true;rawCount=$null;reviewedCount=0;unresolvedCount=$null;actualExpectedNotObserved=$null;actualReviewedRows=@();actualUnresolvedRows=@();notRawZero=$true;reason='identity-or-evidence-unbound'}
   try {
     $policyPath=Join-Path $Root 'scripts/verification/maintained-mysql-vendor-residual-risk-r1.json'
     $policyHash=(Get-FileHash -LiteralPath $policyPath -Algorithm SHA256).Hash.ToLowerInvariant()
-    if($policyHash -cne '7f2294a08fc5796e1b5d624f2b8e1d2133901b6b9fdec9da6fecab6faf0048ec') {throw 'Reviewed MySQL policy changed.'}
+    if($policyHash -cne 'b95cbf6cbdcbe63900eeefce5a53b8e0b2d39404d62d76b5c573e5aa5f73ce1e') {throw 'Reviewed MySQL policy changed.'}
     $policy=Get-Content -LiteralPath $policyPath -Raw|ConvertFrom-Json
     if (!(Test-HostedMaintainedMysqlReviewScope $Root) -or $policy.schema -cne 'campuseats-maintained-mysql-vendor-residual-review-v1' -or
         $null -eq $Proof -or $Proof.schema -cne 'campuseats-maintained-db-fixture-image-identity-v1' -or $Proof.requested -cne 'campuseats-mysql:v1' -or
@@ -68,7 +129,16 @@ function Test-ExactMysqlVendorResidualReview([string]$Root,$Proof,$Data,[string]
        $projection.summary.rawVulnerabilityRecords -ne $original.count -or $projection.rows.Count -ne $rawRows.Count){throw 'Original scanner projection incomplete.'}
     $policyMap=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
     foreach($r in @($policy.expectedRows)){ $key=Get-ExplicitMysqlResidualTupleKey $r; if($policyMap.ContainsKey($key)){throw 'Duplicate reviewed expected tuple.'};$policyMap.Add($key,$r) }
-    if($policyMap.Count -ne 70){throw 'Reviewed expected roster invalid.'}
+    if($policyMap.Count -ne 78){throw 'Reviewed expected roster invalid.'}
+    $pipVendorBinding=$null
+    $actualVendorRows=@($projection.rows | Where-Object {$key=Get-ExplicitMysqlResidualTupleKey $_;$policyMap.ContainsKey($key) -and $policyMap[$key].reviewBasis -ceq 'mysql-shell-vendor-pip-bundled-components'})
+    if($actualVendorRows.Count){
+      $pipInventory=Test-ExactPipVendorInventoryScope $pyGroups[0] $policy
+      if(!$pipInventory.actualBound){$pipVendorBinding=[ordered]@{actualBound=$false;reason='exact-pip-vendor-inventory-scope-mismatch'}}
+      elseif($pipInventory.exactExplicitPaths){$pipVendorBinding=[ordered]@{actualBound=$true;reason='actual-exact-scanner-paths-and-signed-shell-owner-source'}}
+      else{$pipVendorBinding=Get-ExactPipVendorSameImageProof $Root $Proof $policy $policyHash}
+      $decision.actualPipVendorPhysicalBinding=$pipVendorBinding
+    }
     $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $accepted=[Collections.Generic.List[object]]::new();$unresolved=[Collections.Generic.List[object]]::new()
     foreach($finding in $rawRows){
@@ -76,9 +146,14 @@ function Test-ExactMysqlVendorResidualReview([string]$Root,$Proof,$Data,[string]
       if($matches.Count -ne 1){$unresolved.Add([ordered]@{reason='raw-row-unprojectable-duplicate-or-supplemental'});continue}
       $r=$matches[0];$key=Get-ExplicitMysqlResidualTupleKey $r
       $safe=[ordered]@{class=$r.class;type=$r.type;package=$r.package;installedVersion=$r.installedVersion;advisoryID=$r.advisoryID;severity=$r.severity;reportedFixedVersion=$r.reportedFixedVersion;reportedStatus=$r.reportedStatus;packagePurlCore=$r.packagePurlCore}
-      if(!$policyMap.ContainsKey($key) -or $r.inventoryExactVersionMatches -ne 1 -or $r.inventoryNameMatches -ne 1){$safe.reason='new-changed-or-unbound-inventory';$unresolved.Add($safe);continue}
+      if(!$policyMap.ContainsKey($key) -or $r.inventoryExactVersionMatches -ne 1){$safe.reason='new-changed-or-unbound-inventory';$unresolved.Add($safe);continue}
       $expected=$policyMap[$key];$target=$Data.Results[$r.resultIndex].Target
-      $roleMatches=(($expected.reviewBasis -ceq 'gosu-vendor-latest-binary' -and $target -ceq $gosuGroups[0].Target -and $r.type -ceq 'gobinary') -or ($expected.reviewBasis -ceq 'mysql-shell-vendor-latest-rpm' -and $target -ceq $pyGroups[0].Target -and $r.type -ceq 'python-pkg'))
+      $isPipVendor=$expected.reviewBasis -ceq 'mysql-shell-vendor-pip-bundled-components'
+      if($isPipVendor){
+        $expectedNameMatches=if($r.package -ceq 'urllib3' -and $r.installedVersion -ceq '2.7.0'){2}else{1}
+        if($r.inventoryNameMatches -ne $expectedNameMatches -or !$pipVendorBinding.actualBound){$safe.reason='exact-pip-vendor-physical-or-version-scope-unbound';$unresolved.Add($safe);continue}
+      } elseif($r.inventoryNameMatches -ne 1){$safe.reason='new-changed-or-unbound-inventory';$unresolved.Add($safe);continue}
+      $roleMatches=(($expected.reviewBasis -ceq 'gosu-vendor-latest-binary' -and $target -ceq $gosuGroups[0].Target -and $r.type -ceq 'gobinary') -or ($expected.reviewBasis -cin @('mysql-shell-vendor-latest-rpm','mysql-shell-vendor-pip-bundled-components') -and $target -ceq $pyGroups[0].Target -and $r.type -ceq 'python-pkg'))
       if(!$roleMatches -or !$seen.Add($key)){$safe.reason='wrong-physical-role-or-duplicate';$unresolved.Add($safe);continue}
       $safe.reviewBasis=$expected.reviewBasis;$accepted.Add($safe)
     }
