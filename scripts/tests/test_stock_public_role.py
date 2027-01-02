@@ -6,7 +6,35 @@ import stock_public_role as p
 SOURCE="a"*40
 ENV={"GITHUB_ACTIONS":"true","RUNNER_ENVIRONMENT":"github-hosted","RUNNER_OS":"Linux",
      "GITHUB_REPOSITORY":"WangJinyangX/CampusEats","GITHUB_JOB":"verify","GITHUB_EVENT_NAME":"pull_request",
-     "GITHUB_REF":"refs/pull/26/merge","GITHUB_SHA":SOURCE,"GITHUB_RUN_ID":"52716603083","GITHUB_RUN_ATTEMPT":"1"}
+     "GITHUB_REF":"refs/pull/26/merge","GITHUB_SHA":SOURCE,"GITHUB_RUN_ID":"52716603083","GITHUB_RUN_ATTEMPT":"1",
+     "GITHUB_BASE_REF":"master","GITHUB_HEAD_REF":"fixture/ordinary-source"}
+EVENT_SCRATCH=None
+
+
+def ordinary_event(number):
+    repo={"full_name":"WangJinyangX/CampusEats"}
+    return {"number":number,"repository":repo,
+            "pull_request":{"number":number,"base":{"ref":"master","repo":repo,"sha":"b"*40},
+                            "head":{"ref":ENV["GITHUB_HEAD_REF"],"repo":repo,"sha":"c"*40}}}
+
+
+def event_path(directory,number,doc=None):
+    path=pathlib.Path(directory).resolve()/f"event-{number}.json"
+    path.write_text(json.dumps(ordinary_event(number) if doc is None else doc),encoding="utf8")
+    return str(path)
+
+
+def setUpModule():
+    global EVENT_SCRATCH
+    EVENT_SCRATCH=tempfile.TemporaryDirectory()
+    ENV["GITHUB_EVENT_PATH"]=event_path(EVENT_SCRATCH.name,26)
+
+
+def tearDownModule():
+    ENV.pop("GITHUB_EVENT_PATH",None)
+    EVENT_SCRATCH.cleanup()
+
+
 M=p.fixed_candidates(ROOT/"fixed-linux-stock-public.json")
 COORDS=sorted({(v["name"],v["version"]) for v in M["manifests"].values()})
 EXPECTED=p.audit_pair_roster(M["pairs"])
@@ -105,6 +133,34 @@ class FixedPublicRole(unittest.TestCase):
             with self.subTest(k=k),self.assertRaises(ValueError):p.binding(ENV|{k:v},SOURCE)
         for bad in (b'{"a":1,"a":2}',b'{"a":NaN}'):
             with self.assertRaises(ValueError):p.strict(bad)
+    def test_durable_numeric_same_repo_pull_request_binding(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            for number in (26,27,123456):
+                env=ENV|{"GITHUB_REF":f"refs/pull/{number}/merge","GITHUB_EVENT_PATH":event_path(scratch,number)}
+                self.assertEqual(p.binding(env,SOURCE),{"source":SOURCE,"run":52716603083,"attempt":1})
+            for label,change in (
+                ("wrong-number",lambda d:d.update(number=28)),
+                ("wrong-pr-number",lambda d:d["pull_request"].update(number=28)),
+                ("string-number",lambda d:d.update(number="27")),
+                ("foreign-head",lambda d:d["pull_request"]["head"].update(repo={"full_name":"foreign/CampusEats"})),
+                ("foreign-base",lambda d:d["pull_request"]["base"].update(repo={"full_name":"foreign/CampusEats"})),
+                ("foreign-event",lambda d:d.update(repository={"full_name":"foreign/CampusEats"})),
+                ("wrong-head",lambda d:d["pull_request"]["head"].update(ref="different-source")),
+                ("wrong-head-sha",lambda d:d["pull_request"]["head"].update(sha="not-a-commit")),
+                ("wrong-base",lambda d:d["pull_request"]["base"].update(ref="other")),
+            ):
+                doc=ordinary_event(27);change(doc)
+                env=ENV|{"GITHUB_REF":"refs/pull/27/merge","GITHUB_EVENT_PATH":event_path(scratch,27,doc)}
+                with self.subTest(label=label),self.assertRaises(ValueError):p.binding(env,SOURCE)
+            env=ENV|{"GITHUB_REF":"refs/pull/27/merge","GITHUB_EVENT_PATH":event_path(scratch,27)}
+            for change in ({"GITHUB_REF":"refs/pull/27/head"},{"GITHUB_REF":"refs/pull/0/merge"},
+                           {"GITHUB_REF":"refs/pull/027/merge"},{"GITHUB_REF":"refs/tags/v1.3.0"},
+                           {"GITHUB_REF":"refs/pull/9007199254740992/merge"},{"GITHUB_BASE_REF":"other"},
+                           {"GITHUB_HEAD_REF":""},{"GITHUB_EVENT_NAME":"pull_request_target"},
+                           {"GITHUB_EVENT_PATH":""},{"GITHUB_REPOSITORY":"foreign/CampusEats"}):
+                with self.subTest(change=change),self.assertRaises(ValueError):p.binding(env|change,SOURCE)
+            with self.assertRaises(ValueError):p.binding(env,"d"*40)
+
     def test_pre_post_same_actual_role_receipt_bound(self):
         before={"identity":p.binding(ENV,SOURCE),"materialSHA256":p.PIN,"nodePhysicalMatch":True,
                 "stockPhysicalFilesMatched":1927,"npmCliSHA256":"a"*64,"npxCliSHA256":"b"*64}
