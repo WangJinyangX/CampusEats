@@ -90,6 +90,7 @@ function h5BundleOrigin(): Plugin {
         sourceBytes?: number; sourceSha256?: string; transformedBytes?: number;
         transformedSha256?: string; originalLength?: number; renderedLength?: number;
         oldMarkerCount?: number;
+        nestedPublicPackage?: { name: string; version: string; manifestBytes: number; manifestSha256: string };
       }[] = [];
       let moduleRecords = 0, ownerModules = 0, directOwnerMarkers = 0, unboundJavaScript = 0;
       for (const emitted of Object.values(bundle)) {
@@ -120,8 +121,11 @@ function h5BundleOrigin(): Plugin {
           }
           const oldSubtree = ['lib/dom2/@intlify/core-base/', 'lib/dom2/@intlify/shared/', 'lib/dom2/vue-i18n/',
             'lib/vapor/@vue/server-renderer/'].some(prefix => relative.startsWith(prefix));
+          // Exactly the observed unrelated Vue runtime file is a separately
+          // locked public package, not one of the four DCloud embedded old bundles.
+          const exactVueShared = relative === 'node_modules/@vue/shared/dist/shared.esm-bundler.js';
           if (oldSubtree || /^(?:lib\/(?:dom2|vapor)\/)/.test(relative) ||
-              /(?:^|\/)(?:node_modules|vendor|bundled|bundle)(?:\/|$)|\.min\./.test(relative)) {
+              (!exactVueShared && /(?:^|\/)(?:node_modules|vendor|bundled|bundle)(?:\/|$)|\.min\./.test(relative))) {
             ownerModuleRecords.push({ publicFile: relative, kind: 'unqualified', reason: oldSubtree ? 'old-vulnerable-subtree' : 'possible-embedded-bundle' });
             continue;
           }
@@ -137,13 +141,31 @@ function h5BundleOrigin(): Plugin {
               ownerModuleRecords.push({ publicFile: relative, kind: 'unqualified', reason: 'missing-source-or-transformed-evidence' });
               continue;
             }
+            let nestedPublicPackage: { name: string; version: string; manifestBytes: number; manifestSha256: string } | undefined;
+            if (exactVueShared) {
+              // Official locked @vue/shared 3.4.21 package and file: exact
+              // npm tar integrity was checked separately; bind both actual bytes.
+              const nested = readBundleInput(resolve(ownerRoot, 'node_modules/@vue/shared/package.json'), 64 * 1024);
+              if (!nested || nested.length !== 1082 ||
+                  hash(nested) !== '85a8b32bb4a95752a7f958c7668bd69d656823f6401b76cbbb5921b4144c264c' ||
+                  physical.length !== 20762 || hash(physical) !== '84052e948a75e01a987b726c7fafa042e0911348c22168252644bf9146f9cef9') {
+                ownerModuleRecords.push({ publicFile: relative, kind: 'unqualified', reason: 'exact-vue-shared-package-or-bytes-differ' });
+                continue;
+              }
+              const manifest = JSON.parse(nested.toString('utf8'));
+              if (manifest.name !== '@vue/shared' || manifest.version !== '3.4.21') {
+                ownerModuleRecords.push({ publicFile: relative, kind: 'unqualified', reason: 'exact-vue-shared-package-or-bytes-differ' });
+                continue;
+              }
+              nestedPublicPackage = { name: manifest.name, version: manifest.version, manifestBytes: nested.length, manifestSha256: hash(nested) };
+            }
             const source = new TextDecoder('utf-8', { fatal: true }).decode(physical);
             const imports = [...info.importedIds, ...info.dynamicallyImportedIds];
             const examined = [source, transformed, ...imports.map(name => name.replace(/\\/g, '/'))];
             const oldMarkerCount = oldMarkers.filter(marker => examined.some(text => text.includes(marker))).length;
             const proof = { publicFile: relative, sourceBytes: physical.length, sourceSha256: hash(physical),
               transformedBytes: Buffer.byteLength(transformed), transformedSha256: hash(transformed),
-              originalLength: actual.originalLength, renderedLength: actual.renderedLength, oldMarkerCount };
+              originalLength: actual.originalLength, renderedLength: actual.renderedLength, oldMarkerCount, nestedPublicPackage };
             ownerModuleRecords.push({ ...proof,
               kind: oldMarkerCount ? 'unqualified' : 'other-public-owner-module',
               reason: oldMarkerCount ? 'old-coordinate-or-subtree-reference' : 'exact-file-and-transformed-module-bound' });

@@ -92,9 +92,19 @@ def safe_public_owner_file(name):
             and all(part not in (".","..") for part in name.split("/")))
 
 
+# Exact separately locked public runtime file observed in this H5 graph.
+# A3 verified the official 3.4.21 tar SHA512 against the current lock.
+VUE_SHARED_FILE="node_modules/@vue/shared/dist/shared.esm-bundler.js"
+VUE_SHARED_MANIFEST="node_modules/@vue/shared/package.json"
+VUE_SHARED_PROOF={"name":"@vue/shared","version":"3.4.21","manifestBytes":1082,
+                  "manifestSha256":"85a8b32bb4a95752a7f958c7668bd69d656823f6401b76cbbb5921b4144c264c"}
+VUE_SHARED_SOURCE_BYTES=20762
+VUE_SHARED_SOURCE_SHA="84052e948a75e01a987b726c7fafa042e0911348c22168252644bf9146f9cef9"
+
+
 def qualified_public_owner_file(name):
     return (safe_public_owner_file(name) and not name.startswith(("lib/dom2/","lib/vapor/"))
-            and not re.search(r"(?:^|/)(?:node_modules|vendor|bundled|bundle)(?:/|$)|\.min\.",name))
+            and (name==VUE_SHARED_FILE or not re.search(r"(?:^|/)(?:node_modules|vendor|bundled|bundle)(?:/|$)|\.min\.",name)))
 
 
 def public_owner_records(graph):
@@ -107,7 +117,7 @@ def public_owner_records(graph):
         allowed_kinds=("other-public-owner-module","unqualified")
         allowed_reasons=("unknown-public-module-id","old-vulnerable-subtree","possible-embedded-bundle",
                          "missing-source-or-transformed-evidence","old-coordinate-or-subtree-reference",
-                         "exact-file-and-transformed-module-bound","public-module-source-unavailable")
+                         "exact-file-and-transformed-module-bound","public-module-source-unavailable","exact-vue-shared-package-or-bytes-differ")
         row={"publicFile":name if safe_public_owner_file(name) else None,
              "kind":r.get("kind") if r.get("kind") in allowed_kinds else "unqualified",
              "reason":r.get("reason") if r.get("reason") in allowed_reasons else "unknown-public-module-id"}
@@ -115,6 +125,8 @@ def public_owner_records(graph):
             v=r.get(k);row[k]=v if type(v) is int and 0<=v<=10000000 else None
         for k in ("sourceSha256","transformedSha256"):
             v=r.get(k);row[k]=v if isinstance(v,str) and re.fullmatch(r"[a-f0-9]{64}",v) else None
+        if name==VUE_SHARED_FILE and r.get("nestedPublicPackage")==VUE_SHARED_PROOF:
+            row["nestedPublicPackage"]=VUE_SHARED_PROOF
         out.append(row)
     return out
 
@@ -144,8 +156,19 @@ def verify_public_owner_records(graph,owner_file):
         if (len(actual)!=1 or not value or value[0]!="file"
             or value[2]!=r["sourceBytes"] or value[3]!=r["sourceSha256"]):
             raise ValueError("owner-module-source-differs")
-        proofs.append({k:r[k] for k in ("publicFile","sourceBytes","sourceSha256","transformedBytes","transformedSha256",
-                                      "originalLength","renderedLength","oldMarkerCount")})
+        proof={k:r[k] for k in ("publicFile","sourceBytes","sourceSha256","transformedBytes","transformedSha256",
+                                "originalLength","renderedLength","oldMarkerCount")}
+        if name==VUE_SHARED_FILE:
+            if (r.get("nestedPublicPackage")!=VUE_SHARED_PROOF or r["sourceBytes"]!=VUE_SHARED_SOURCE_BYTES
+                or r["sourceSha256"]!=VUE_SHARED_SOURCE_SHA):raise ValueError("unqualified-owner-module")
+            manifest=owner_file(VUE_SHARED_MANIFEST); m=manifest.get(".")
+            if (len(manifest)!=1 or not m or m[0]!="file"
+                or m[2]!=VUE_SHARED_PROOF["manifestBytes"] or m[3]!=VUE_SHARED_PROOF["manifestSha256"]):
+                raise ValueError("owner-module-source-differs")
+            proof["nestedPublicPackage"]=VUE_SHARED_PROOF
+        elif r.get("nestedPublicPackage") is not None:
+            raise ValueError("unqualified-owner-module")
+        proofs.append(proof)
     return proofs
 
 

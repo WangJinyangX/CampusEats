@@ -226,7 +226,7 @@
     "scripts/verification/shadow_frontend_business.py",
     "scripts/verification/shadow_npm_readers.py"
   ],
-  "roleTreeSHA256": "eaa0309dc4e15c27424708c1eb10864b3e6b1359b556229c3fe046f5dda47e90",
+  "roleTreeSHA256": "3ed4a767377d993d69e41651b0c2c7e7cfc783fb3c4b52361a4cd49353f296b2",
   "sameMajorComponentComparisonSHA256": "48e1f522b0569a3771a262d8717325ee88af7efb1b297b06b834e6edb3c757a3",
   "schema": "campuseats-npm-stock-reviewed-role-risk-v1",
   "scope": "github-hosted-verify-stock-npm-cli",

@@ -187,9 +187,10 @@ def require_input_reviews_final(stages,parents,stage_rows,source,run,attempt):
                         raise ValueError("Actual public owner module provenance missing")
                     for module,proof in zip(modules,proofs):
                         name=proof.get("publicFile")
+                        exact_vue_shared=name=="node_modules/@vue/shared/dist/shared.esm-bundler.js"
                         if (not isinstance(name,str) or not re.fullmatch(r"[A-Za-z0-9@._+\-]+(?:/[A-Za-z0-9@._+\-]+)*\.(?:js|mjs|cjs|ts|json)",name)
                             or any(part in (".","..") for part in name.split("/"))
-                            or name.startswith(("lib/dom2/","lib/vapor/")) or re.search(r"(?:^|/)(?:node_modules|vendor|bundled|bundle)(?:/|$)|\.min\.",name)
+                            or name.startswith(("lib/dom2/","lib/vapor/")) or (not exact_vue_shared and re.search(r"(?:^|/)(?:node_modules|vendor|bundled|bundle)(?:/|$)|\.min\.",name))
                             or module.get("kind")!="other-public-owner-module" or module.get("reason")!="exact-file-and-transformed-module-bound"
                             or any(proof.get(k)!=module.get(k) for k in ("publicFile","sourceBytes","sourceSha256","transformedBytes","transformedSha256","originalLength","renderedLength","oldMarkerCount"))
                             or not all(type(proof.get(k)) is int and 0<proof[k]<=256*1024 for k in ("sourceBytes","transformedBytes"))
@@ -197,6 +198,15 @@ def require_input_reviews_final(stages,parents,stage_rows,source,run,attempt):
                             or type(proof.get("oldMarkerCount")) is not int or proof["oldMarkerCount"]!=0
                             or not all(isinstance(proof.get(k),str) and INPUT_HEX.fullmatch(proof[k]) for k in ("sourceSha256","transformedSha256"))):
                             raise ValueError("Actual same-stage public owner module provenance differs")
+                        if exact_vue_shared:
+                            expected={"name":"@vue/shared","version":"3.4.21","manifestBytes":1082,
+                                      "manifestSha256":"85a8b32bb4a95752a7f958c7668bd69d656823f6401b76cbbb5921b4144c264c"}
+                            if (proof.get("nestedPublicPackage")!=expected or module.get("nestedPublicPackage")!=expected
+                                or proof["sourceBytes"]!=20762 or proof["sourceSha256"]!="84052e948a75e01a987b726c7fafa042e0911348c22168252644bf9146f9cef9"):
+                                raise ValueError("Exact nested Vue shared package provenance differs")
+                        elif proof.get("nestedPublicPackage") is not None or module.get("nestedPublicPackage") is not None:
+                            raise ValueError("Unexpected nested package provenance")
+
                 if review["actualBakedJarRows"]:
                     proof_path=stages/"stages"/"baked-server-trivy-reviewed-jar-applicability.json"
                     proof=read(proof_path)
