@@ -4,8 +4,28 @@ $scriptsDir = Split-Path $PSScriptRoot -Parent
 $root = Split-Path $scriptsDir -Parent
 $fixture = Join-Path $root ('.local/image-scan-test-' + [guid]::NewGuid().ToString('N'))
 . (Join-Path $root 'scripts/secure-files.ps1')
+# The fake scanner exercises legacy OS/Java orchestration, not a real hosted image.
+# Snapshot the dedicated scope inputs so synthetic assertions never persist them.
+$hostedScopeEnvNames=@('GITHUB_ACTIONS','RUNNER_ENVIRONMENT','GITHUB_REPOSITORY','GITHUB_SHA','GITHUB_RUN_ID','GITHUB_RUN_ATTEMPT','GITHUB_WORKSPACE')
+$originalHostedScopeEnv=@{}
+foreach($key in $hostedScopeEnvNames){$originalHostedScopeEnv[$key]=[Environment]::GetEnvironmentVariable($key,'Process')}
 try {
 [void][IO.Directory]::CreateDirectory($fixture)
+. (Join-Path $scriptsDir 'lib/maintained-mysql-reviewed-scope.ps1')
+# Pure predicate assertion only: no image/scanner/Docker command is invoked.
+try {
+  $env:GITHUB_ACTIONS='true';$env:RUNNER_ENVIRONMENT='github-hosted';$env:GITHUB_REPOSITORY='WangJinyangX/CampusEats'
+  $env:GITHUB_SHA='a'*40;$env:GITHUB_RUN_ID='1';$env:GITHUB_RUN_ATTEMPT='1';$env:GITHUB_WORKSPACE=$root
+  if(!(Test-HostedMaintainedMysqlReviewScope $root)){throw 'Hosted maintained MySQL image scope was not selected.'}
+  [Environment]::SetEnvironmentVariable('GITHUB_ACTIONS',$null,'Process')
+  if(Test-HostedMaintainedMysqlReviewScope $root){throw 'Nonhosted synthetic image was treated as a real hosted candidate.'}
+} finally {
+  foreach($key in $hostedScopeEnvNames){[Environment]::SetEnvironmentVariable($key,$originalHostedScopeEnv[$key],'Process')}
+}
+# Only the fake legacy modes below run without the hosted marker. The real
+# maintained candidate invocation in verify.yml retains its genuine environment.
+[Environment]::SetEnvironmentVariable('GITHUB_ACTIONS',$null,'Process')
+if(Test-HostedMaintainedMysqlReviewScope $root){throw 'Legacy synthetic fixture environment was not isolated.'}
 $fake = Join-Path $fixture 'trivy-fixture.ps1'
 @'
 if($args[0] -eq '--version'){Write-Output 'Version: 0.76.0';exit 0}
@@ -126,5 +146,6 @@ try {
   Remove-Variable fixtureSbomImage, fixtureSbomContainer, fixtureSbomRoot, fixtureRemoved -Scope Global -ErrorAction SilentlyContinue
 }
 } finally {
+  foreach($key in $hostedScopeEnvNames){[Environment]::SetEnvironmentVariable($key,$originalHostedScopeEnv[$key],'Process')}
   Move-ProjectFileToRecycleBin -Path $fixture
 }
