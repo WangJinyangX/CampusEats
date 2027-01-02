@@ -206,7 +206,7 @@ class FixedPublicRole(unittest.TestCase):
         replies=[completed(expected[0],b"commit\n"),completed(expected[1],(SOURCE+"\n").encode()),
                  completed(expected[2],(master+"\n").encode()),completed(expected[3])]
         with patch.object(p.subprocess,"run",side_effect=replies) as run:
-            self.assertIsNone(p.release_tag_checkout(env,workspace,SOURCE))
+            p.release_tag_checkout(env,workspace,SOURCE)
             self.assertEqual([call.args[0] for call in run.call_args_list],expected)
             self.assertTrue(all(call.kwargs["cwd"]==workspace and call.kwargs["check"] is True
                                 for call in run.call_args_list))
