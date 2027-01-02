@@ -32,6 +32,7 @@ function Invoke-VulnerabilityScan([string]$Kind, [string]$Target, [string]$Repor
 . (Join-Path $PSScriptRoot 'lib/vulnerability-gate.ps1')
 . (Join-Path $PSScriptRoot 'lib/helper-fixture-public-scope.ps1')
 . (Join-Path $PSScriptRoot 'lib/maintained-mysql-reviewed-scope.ps1')
+. (Join-Path $PSScriptRoot 'lib/input-scan-public-diagnostic.ps1')
 
 function Export-ImageRuntimeBom([string]$ImageId, [string]$Log) {
   $containerId = $null
@@ -147,4 +148,6 @@ $summary | ConvertTo-Json -Depth 7 | Set-Content -LiteralPath (Join-Path $output
 if ($failed) {
   throw 'Image security validation failed; full OS/Java findings and scanner status are retained in the output directory.'
 }
+# Do not turn diagnostic-only parent/stage continuation into a passing PR.
+Assert-InputDiagnosticFinalClear $taskRoot
 Write-Host 'Selected images passed required OS and Java runtime dependency gates; full findings and CycloneDX inventories were retained.'

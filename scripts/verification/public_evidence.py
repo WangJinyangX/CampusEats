@@ -47,12 +47,33 @@ def public_bom(raw):
 def write_new(path,value):
     with path.open("x",encoding="utf-8") as f:json.dump(value,f,sort_keys=True,separators=(",",":"));f.write("\n")
 
+def stage_row_passed(scope,row):
+    """Mirror the original scan-build-inputs exact helper completion predicates."""
+    if row.get("status")=="passed":return True
+    if scope!="helpers":return False
+    identity=row.get("identity")
+    if not isinstance(identity,dict):return False
+    if row.get("status")=="passed-with-exact-nondelivery-ryuk-linked-coverage-limitation":
+        return (identity.get("requested")=="testcontainers/ryuk:0.14.0"
+                and row.get("linkedCoverageLimitation")=="stock-ryuk-linked-inventory-unavailable-in-original-full-scan"
+                and row.get("linkedCoverageComplete") is False
+                and type(row.get("availableRawGateExit")) is int and row["availableRawGateExit"]==0)
+    if row.get("status")=="passed-with-exact-maintained-mysql-reviewed-residuals":
+        review=row.get("mysqlVendorResidualReview")
+        return (identity.get("requested")=="campuseats-mysql:v1"
+                and isinstance(review,dict) and review.get("actualAccepted") is True
+                and type(review.get("originalGateExit")) is int and review["originalGateExit"]==1
+                and type(review.get("unresolvedCount")) is int and review["unresolvedCount"]==0
+                and review.get("notRawZero") is True)
+    return False
+
+
 def stage_evidence(stages,source,run,attempt):
     result={}
     for scope in ("parents","stages","helpers"):
         path=stages/scope/"summary.json"; rows=read(path)
         if not isinstance(rows,list) or not rows:raise ValueError("Empty stage result")
-        if not all(row.get("sourceRevision")==source and row.get("status")=="passed" and str(row.get("run"))==str(run) and str(row.get("attempt"))==str(attempt) for row in rows):
+        if not all(row.get("sourceRevision")==source and stage_row_passed(scope,row) and str(row.get("run"))==str(run) and str(row.get("attempt"))==str(attempt) for row in rows):
             raise ValueError("A stage did not pass in this exact run")
         names={r.get("name") for r in rows}
         if len(names)!=len(rows):raise ValueError("Duplicate or missing stage identity")

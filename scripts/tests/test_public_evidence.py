@@ -1,4 +1,5 @@
 import json
+import hashlib
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import sys
@@ -37,6 +38,61 @@ class PublicReceiptTest(unittest.TestCase):
                     for n in z.namelist():self.assertNotIn(mark.encode(),z.read(n))
                 (target/"added-raw.log").write_text(mark,"utf8")
                 with self.assertRaises(ValueError):check(target,release)
+
+    def exact_helper_status_rows(self):
+        return (
+            {"status":"passed-with-exact-nondelivery-ryuk-linked-coverage-limitation",
+             "identity":{"requested":"testcontainers/ryuk:0.14.0"},
+             "linkedCoverageLimitation":"stock-ryuk-linked-inventory-unavailable-in-original-full-scan",
+             "linkedCoverageComplete":False,"availableRawGateExit":0},
+            {"status":"passed-with-exact-maintained-mysql-reviewed-residuals",
+             "identity":{"requested":"campuseats-mysql:v1"},
+             "mysqlVendorResidualReview":{"actualAccepted":True,"originalGateExit":1,"unresolvedCount":0,"notRawZero":True}},
+        )
+
+    def test_exact_reviewed_helper_statuses_preserve_original_summary(self):
+        with TemporaryDirectory() as d:
+            root=Path(d);reports,mark=self.prepare(root)
+            path=reports/"stages"/"helpers"/"summary.json"
+            rows=json.loads(path.read_bytes())
+            for row,review in zip(rows[1:],self.exact_helper_status_rows()):
+                row.update(review)
+            path.write_text(json.dumps(rows),"utf8")
+            original=path.read_bytes()
+            out=root/"release";make(reports,out,"a"*40,1,1,"success",True)
+            self.assertEqual(path.read_bytes(),original)
+            public=json.loads((out/"evidence.json").read_bytes())
+            self.assertEqual(public["stageOriginalSha256"]["helpers"],hashlib.sha256(original).hexdigest())
+            for f in out.iterdir():self.assertNotIn(mark.encode(),f.read_bytes())
+
+    def test_nonexact_reviewed_status_or_other_scope_blocks_release(self):
+        ryuk,mysql=self.exact_helper_status_rows()
+        cases=[
+            ("helpers",{**ryuk,"identity":{"requested":"testcontainers/ryuk:other"}}),
+            ("helpers",{**ryuk,"linkedCoverageComplete":True}),
+            ("helpers",{**ryuk,"availableRawGateExit":1}),
+            ("helpers",{**ryuk,"availableRawGateExit":False}),
+            ("helpers",{**ryuk,"linkedCoverageLimitation":"other"}),
+            ("helpers",{**mysql,"identity":{"requested":"mysql:8.4"}}),
+            ("helpers",{**mysql,"mysqlVendorResidualReview":{**mysql["mysqlVendorResidualReview"],"unresolvedCount":1}}),
+            ("helpers",{**mysql,"mysqlVendorResidualReview":{**mysql["mysqlVendorResidualReview"],"actualAccepted":False}}),
+            ("helpers",{**mysql,"mysqlVendorResidualReview":{**mysql["mysqlVendorResidualReview"],"originalGateExit":0}}),
+            ("helpers",{**mysql,"mysqlVendorResidualReview":{**mysql["mysqlVendorResidualReview"],"notRawZero":False}}),
+            ("helpers",{**mysql,"status":"passed-with-anything"}),
+            ("helpers",{**mysql,"sourceRevision":"c"*40}),
+            ("helpers",{**mysql,"attempt":"2"}),
+            ("parents",ryuk),
+            ("stages",mysql),
+        ]
+        for scope,update in cases:
+            with self.subTest(scope=scope,update=update),TemporaryDirectory() as d:
+                root=Path(d);reports,_=self.prepare(root)
+                path=reports/"stages"/scope/"summary.json"
+                rows=json.loads(path.read_bytes());rows[1].update(update)
+                path.write_text(json.dumps(rows),"utf8")
+                before=path.read_bytes()
+                with self.assertRaises(ValueError):make(reports,root/"bad","a"*40,1,1,"success",True)
+                self.assertEqual(path.read_bytes(),before)
 
     def test_failed_partial_receipt_never_released(self):
         with TemporaryDirectory() as d:
