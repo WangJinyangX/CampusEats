@@ -34,6 +34,12 @@
         <artifactId>mybatis-spring-boot-starter</artifactId>
         <version>4.0.0</version>
       </dependency>
+      <!-- Use the official core release with relocated OGNL 3.4.16. -->
+      <dependency>
+        <groupId>org.mybatis</groupId>
+        <artifactId>mybatis</artifactId>
+        <version>3.6.0</version>
+      </dependency>
       <dependency>
         <groupId>org.springdoc</groupId>
         <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>

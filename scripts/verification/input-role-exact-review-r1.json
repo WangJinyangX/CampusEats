@@ -13590,5 +13590,374 @@
       }
     ],
     "scope": "Only the three exact inherited stock npm findings with inventory name multiplicity 1 to 3, exact old version count remains 1, actual same-stage exact stock npm physical package manifests and source lock identity required. Other duplicate or new rows reject; four unexpected old application coordinates are diagnostic only, not accepted."
+  },
+  "webStageDcloudExactBundledBuildScope": {
+    "actualTypedEvidenceSha256": "e796adc4b1cf72821642c47cad4bb3f3cde67781b3f69713896a1c217ca31adc",
+    "actualCurrentOwnerDiag": {
+      "source": "547389ce7e7df74179dfa9386f56b99d57e476ca",
+      "run": "53241974494",
+      "attempt": "1",
+      "stage": "sha256:544aa1d0e63f7e4bb592e5d968778256177b9a6dfde39e60d2d0c5b833aa2dfc",
+      "final": "sha256:e22c53d30d304060d4beffd6d1aa50dbb3dd36838b529ba25e5303f0b754e309",
+      "rawReportSha256": "ceb7470f46c5b3f2a58c3bde887fb94fee8806ee76640497bdb7acc228b9d58a",
+      "gateSha256": "8e585ecc624f792389ade8317333f29875b3397c18ccee27dc6151fce5b5611a"
+    },
+    "officialHigherStableTarManifestReceiptSha256": "895f13c0903c3ecc9b5785e0bd0f6a56be18a20410f04aeca58de060471ece16",
+    "officialHigherStableVersion": "3.0.0-5030920261208001",
+    "officialHigherStableIntegrity": "sha512-8e+cCpzQV/iaV4gBmVt01ZcGWlvreE1mvRHI/8+hFZ3IkJbyvTv+TymqVOPErhdh5Il1biKX77UWD72xZrPZGQ==",
+    "allFourSameOldManifestHashesInHigherStable": true,
+    "currentOwner": "@dcloudio/uni-cli-shared",
+    "currentOwnerVersion": "3.0.0-5020420260813003",
+    "manifests": [
+      {
+        "package": "@intlify/core-base",
+        "version": "11.4.6",
+        "purl": "pkg:npm/%40intlify/core-base@11.4.6",
+        "rawCount": 5,
+        "inventoryMatchCounts": [
+          [
+            3,
+            1
+          ]
+        ],
+        "actualOwnerManifest": {
+          "bytes": 2831,
+          "name": "@dcloudio/uni-cli-shared",
+          "sha256": "78e2df6e8d6d324e5731e37cbc0dc972b9279cc18ad7be2b9f4a014e75a2a247",
+          "version": "3.0.0-5020420260813003"
+        },
+        "actualOldManifest": {
+          "bytes": 228,
+          "name": "@intlify/core-base",
+          "sha256": "45904219f1f71f9e5696826f7eff91cf7f952dc462f2d338f40522e549e2faa9",
+          "version": "11.4.6"
+        },
+        "publicArchiveMember": "package/lib/dom2/@intlify/core-base/package.json",
+        "role": "client"
+      },
+      {
+        "package": "@intlify/shared",
+        "version": "11.4.6",
+        "purl": "pkg:npm/%40intlify/shared@11.4.6",
+        "rawCount": 4,
+        "inventoryMatchCounts": [
+          [
+            3,
+            1
+          ]
+        ],
+        "actualOwnerManifest": {
+          "bytes": 2831,
+          "name": "@dcloudio/uni-cli-shared",
+          "sha256": "78e2df6e8d6d324e5731e37cbc0dc972b9279cc18ad7be2b9f4a014e75a2a247",
+          "version": "3.0.0-5020420260813003"
+        },
+        "actualOldManifest": {
+          "bytes": 219,
+          "name": "@intlify/shared",
+          "sha256": "cb365099fb97a900c340c2396a8caa5e4f04e2a726fb81d8b0906cbb344e399f",
+          "version": "11.4.6"
+        },
+        "publicArchiveMember": "package/lib/dom2/@intlify/shared/package.json",
+        "role": "client"
+      },
+      {
+        "package": "vue-i18n",
+        "version": "11.4.6",
+        "purl": "pkg:npm/vue-i18n@11.4.6",
+        "rawCount": 6,
+        "inventoryMatchCounts": [
+          [
+            3,
+            1
+          ]
+        ],
+        "actualOwnerManifest": {
+          "bytes": 2831,
+          "name": "@dcloudio/uni-cli-shared",
+          "sha256": "78e2df6e8d6d324e5731e37cbc0dc972b9279cc18ad7be2b9f4a014e75a2a247",
+          "version": "3.0.0-5020420260813003"
+        },
+        "actualOldManifest": {
+          "bytes": 264,
+          "name": "vue-i18n",
+          "sha256": "29f87c88d514c95bba03d786ec85f8a4bd86734b487272a1d2124d41398297fe",
+          "version": "11.4.6"
+        },
+        "publicArchiveMember": "package/lib/dom2/vue-i18n/package.json",
+        "role": "client"
+      },
+      {
+        "package": "@vue/server-renderer",
+        "version": "3.5.14",
+        "purl": "pkg:npm/%40vue/server-renderer@3.5.14",
+        "rawCount": 1,
+        "inventoryMatchCounts": [
+          [
+            5,
+            1
+          ]
+        ],
+        "actualOwnerManifest": {
+          "bytes": 2831,
+          "name": "@dcloudio/uni-cli-shared",
+          "sha256": "78e2df6e8d6d324e5731e37cbc0dc972b9279cc18ad7be2b9f4a014e75a2a247",
+          "version": "3.0.0-5020420260813003"
+        },
+        "actualOldManifest": {
+          "bytes": 1333,
+          "name": "@vue/server-renderer",
+          "sha256": "2302bb2201ed51df6cac13fc7c98bb7a03d458633ddf140c2bbfeee3e267987b",
+          "version": "3.5.14"
+        },
+        "publicArchiveMember": "package/lib/vapor/@vue/server-renderer/package.json",
+        "role": "client"
+      }
+    ],
+    "sixteenExactTuples": [
+      [
+        "lang-pkgs",
+        "node-pkg",
+        "@intlify/core-base",
+        "11.4.6",
+        "CVE-2026-118257",
+        "HIGH",
+        "11.4.14, 12.0.0-alpha.5",
+        "reported",
+        "fixed",
+        "pkg:npm/%40intlify/core-base@11.4.6",
+        3,
+        1,
+        "11.4.6"
+      ],
+      [
+        "lang-pkgs",
+        "node-pkg",
+        "@intlify/core-base",
+        "11.4.6",
+        "CVE-2026-144407",
+        "HIGH",
+        "11.4.19, 12.0.0-alpha.10",
+        "reported",
+        "fixed",
+        "pkg:npm/%40intlify/core-base@11.4.6",
+        3,
+        1,
+        "11.4.6"
+      ],
+      [
+        "lang-pkgs",
+        "node-pkg",
+        "@intlify/core-base",
+        "11.4.6",
+        "CVE-2026-144408",
+        "HIGH",
+        "11.4.19, 12.0.0-alpha.10",
+        "reported",
+        "fixed",
+        "pkg:npm/%40intlify/core-base@11.4.6",
+        3,
+        1,
+        "11.4.6"
+      ],
+      [
+        "lang-pkgs",
+        "node-pkg",
+        "@intlify/core-base",
+        "11.4.6",
+        "CVE-2026-144406",
+        "MEDIUM",
+        "11.4.22, 12.0.0-alpha.13",
+        "reported",
+        "fixed",
+        "pkg:npm/%40intlify/core-base@11.4.6",
+        3,
+        1,
+        "11.4.6"
+      ],
+      [
+        "lang-pkgs",
+        "node-pkg",
+        "@intlify/core-base",
+        "11.4.6",
+        "CVE-2026-118256",
+        "LOW",
+        "11.4.14, 12.0.0-alpha.5",
+        "reported",
+        "fixed",
+        "pkg:npm/%40intlify/core-base@11.4.6",
+        3,
+        1,
+        "11.4.6"
+      ],
+      [
+        "lang-pkgs",
+        "node-pkg",
+        "@intlify/shared",
+        "11.4.6",
+        "CVE-2026-118257",
+        "HIGH",
+        "11.4.14, 12.0.0-alpha.5",
+        "reported",
+        "fixed",
+        "pkg:npm/%40intlify/shared@11.4.6",
+        3,
+        1,
+        "11.4.6"
+      ],
+      [
+        "lang-pkgs",
+        "node-pkg",
+        "@intlify/shared",
+        "11.4.6",
+        "CVE-2026-144407",
+        "HIGH",
+        "11.4.19, 12.0.0-alpha.10",
+        "reported",
+        "fixed",
+        "pkg:npm/%40intlify/shared@11.4.6",
+        3,
+        1,
+        "11.4.6"
+      ],
+      [
+        "lang-pkgs",
+        "node-pkg",
+        "@intlify/shared",
+        "11.4.6",
+        "CVE-2026-144408",
+        "HIGH",
+        "11.4.19, 12.0.0-alpha.10",
+        "reported",
+        "fixed",
+        "pkg:npm/%40intlify/shared@11.4.6",
+        3,
+        1,
+        "11.4.6"
+      ],
+      [
+        "lang-pkgs",
+        "node-pkg",
+        "@intlify/shared",
+        "11.4.6",
+        "CVE-2026-144406",
+        "MEDIUM",
+        "11.4.22, 12.0.0-alpha.13",
+        "reported",
+        "fixed",
+        "pkg:npm/%40intlify/shared@11.4.6",
+        3,
+        1,
+        "11.4.6"
+      ],
+      [
+        "lang-pkgs",
+        "node-pkg",
+        "@vue/server-renderer",
+        "3.5.14",
+        "GHSA-g2v6-rqmx-r4w6",
+        "HIGH",
+        "3.5.42, 3.6.0-rc.6",
+        "reported",
+        "fixed",
+        "pkg:npm/%40vue/server-renderer@3.5.14",
+        5,
+        1,
+        "3.5.14"
+      ],
+      [
+        "lang-pkgs",
+        "node-pkg",
+        "vue-i18n",
+        "11.4.6",
+        "CVE-2026-118257",
+        "HIGH",
+        "11.4.14, 12.0.0-alpha.5",
+        "reported",
+        "fixed",
+        "pkg:npm/vue-i18n@11.4.6",
+        3,
+        1,
+        "11.4.6"
+      ],
+      [
+        "lang-pkgs",
+        "node-pkg",
+        "vue-i18n",
+        "11.4.6",
+        "CVE-2026-144407",
+        "HIGH",
+        "11.4.19, 12.0.0-alpha.10",
+        "reported",
+        "fixed",
+        "pkg:npm/vue-i18n@11.4.6",
+        3,
+        1,
+        "11.4.6"
+      ],
+      [
+        "lang-pkgs",
+        "node-pkg",
+        "vue-i18n",
+        "11.4.6",
+        "CVE-2026-144408",
+        "HIGH",
+        "11.4.19, 12.0.0-alpha.10",
+        "reported",
+        "fixed",
+        "pkg:npm/vue-i18n@11.4.6",
+        3,
+        1,
+        "11.4.6"
+      ],
+      [
+        "lang-pkgs",
+        "node-pkg",
+        "vue-i18n",
+        "11.4.6",
+        "CVE-2026-144409",
+        "HIGH",
+        "11.4.14, 12.0.0-alpha.5",
+        "reported",
+        "fixed",
+        "pkg:npm/vue-i18n@11.4.6",
+        3,
+        1,
+        "11.4.6"
+      ],
+      [
+        "lang-pkgs",
+        "node-pkg",
+        "vue-i18n",
+        "11.4.6",
+        "CVE-2026-144406",
+        "MEDIUM",
+        "11.4.22, 12.0.0-alpha.13",
+        "reported",
+        "fixed",
+        "pkg:npm/vue-i18n@11.4.6",
+        3,
+        1,
+        "11.4.6"
+      ],
+      [
+        "lang-pkgs",
+        "node-pkg",
+        "vue-i18n",
+        "11.4.6",
+        "CVE-2026-118256",
+        "LOW",
+        "11.4.14, 12.0.0-alpha.5",
+        "reported",
+        "fixed",
+        "pkg:npm/vue-i18n@11.4.6",
+        3,
+        1,
+        "11.4.6"
+      ]
+    ],
+    "h5ManifestSha256": "da05418045eb60e4bafabac68c9ed01e666888a5723a63b82f647deae7830bd3",
+    "clientPackageSha256": "288bf5c294329dbd096910ee9ca70b5c778cb1af1cfac9d2717ffb30530d4efb",
+    "scope": "Only actual current build-stage bundled DOM2/Vapor exact 16 tuples. Higher compatible stable supplier package retains exact same manifests, no supported fixed stable package proven. Do not interpret as absence of risk or unreachable code. Actual original normal H5 build output module provenance and same-stage/final copied JS and current license file evidence, actual final product security/behavior and original baked application gates required. No generalized exception."
   }
 }

@@ -75,6 +75,103 @@ def project_binaries(scope):
         raise ValueError("Incomplete or duplicated reactor material identity")
     return {"application":application,"reactors":sorted(reactors,key=lambda v:v["module"])}
 
+MYBATIS_EXACT_APPROVAL="183bd089e9889447eee208296d8a2982a1f520385585d730fe5d934f337db4b4"
+
+
+def mybatis_core_rebind(scope,spec,raw,policy,project):
+    """Reconstruct the old exact profile for one reviewed official core update.
+
+    No other artifact, metadata, classpath, embedded implementation, or source
+    change is accepted. The current application is proved by the original
+    collect/bind/package/observations and real lifecycle, not an invented hash.
+    Call only after current physical observations and complete original queries.
+    """
+    approval=policy.get("approvedMybatisCoreMaintenance")
+    if approval is None:
+        return None
+
+    def need(ok,phase):
+        if not ok:raise ValueError("MyBatis exact maintenance mismatch: "+phase)
+
+    need(record(approval)==MYBATIS_EXACT_APPROVAL
+         and approval["oldOwnedInputs"]==policy["profile"]["ownedInputs"]
+         and project==approval["newOwnedInputs"], "source-role")
+    old=approval["oldCore"];new=approval["newCore"]
+    family="org.mybatis:mybatis";parent="org.mybatis:mybatis-parent"
+    oldsha=old["jarSha256"];newsha=new["jarSha256"]
+    def core_row(c,kind):
+        ver=c["version"]
+        return {"role":"resolver","path":f"org/mybatis/mybatis/{ver}/mybatis-{ver}.{kind}",
+                "family":family,"version":ver,"sha256":c[kind+"Sha256"]}
+    def parent_row(c):
+        ver=c["parentVersion"]
+        return {"role":"resolver","path":f"org/mybatis/mybatis-parent/{ver}/mybatis-parent-{ver}.pom",
+                "family":parent,"version":ver,"sha256":c["parentPomSha256"]}
+    old_core=[core_row(old,"jar"),core_row(old,"pom")]
+    new_core=[core_row(new,"jar"),core_row(new,"pom")]
+    old_parent=parent_row(old);new_parent=parent_row(new)
+    ledger=scope["ledger"];bykey={(row["role"],row["path"]):row for row in ledger}
+    need(len(bykey)==len(ledger), "duplicate-material")
+    def present(row):
+        return bykey.get((row["role"],row["path"]))
+    # Upstream parent metadata may already be needed by another dependency.
+    # Both candidate historical parent variants below must match exactly one
+    # previously reviewed whole ledger digest; no extra artifact can disappear.
+    need(all(present(r)==r for r in [*new_core,new_parent])
+         and present(old_core[0]) is None
+         and present(old_core[1]) in (None,old_core[1])
+         and present(old_parent) in (None,old_parent), "official-core-and-parent-material")
+    known_keys={(r["role"],r["path"]) for r in [*old_core,*new_core,old_parent,new_parent]}
+    common=[r for r in ledger if (r["role"],r["path"]) not in known_keys]
+    # Require exactly the official current binary index and no old binary.
+    archives=dict(scope["archives"])
+    need(newsha in archives and archives[newsha]==new["archiveIndex"]
+         and oldsha not in archives, "official-current-binary")
+    del archives[newsha];archives[oldsha]=old["archiveIndex"]
+    test=scope["testClasspath"]
+    need(sum(r["sha256"]==newsha for r in test)==1
+         and not any(r["sha256"]==oldsha for r in test), "actual-test-library")
+    normalized_test=[dict(r,sha256=oldsha) if r["sha256"]==newsha else r for r in test]
+    pkg=scope["packagedInputs"];ordinary=dict(pkg["ordinary"]);packaged=dict(pkg["packaged"])
+    oldpath="BOOT-INF/lib/mybatis-"+old["version"]+".jar"
+    newpath="BOOT-INF/lib/mybatis-"+new["version"]+".jar"
+    nested=scope["application"]["index"]["nested"]
+    need(ordinary.get(newsha)==[family,new["version"]] and oldsha not in ordinary
+         and packaged.get(newpath)==newsha and oldpath not in packaged
+         and sum(x["path"]==newpath and x["sha256"]==newsha and x["index"]==new["archiveIndex"] for x in nested)==1
+         and not any(x["sha256"]==oldsha for x in nested)
+         and pkg["applicationSha256"]==scope["application"]["sha256"],
+         "actual-packaged-library")
+    del ordinary[newsha];ordinary[oldsha]=[family,old["version"]]
+    del packaged[newpath];packaged[oldpath]=oldsha
+    need(project_binaries(scope)["reactors"]==policy["projectBinaries"]["reactors"],
+         "unchanged-reactor-bytes")
+    # All original queries/physical descriptor observations execute first.
+    # The new application digest is recorded, while only the allowed jar and
+    # exact vendor POM/parent identities are reversed for historical comparison.
+    variant=dict(scope,archives=archives,testClasspath=normalized_test,
+                 packagedInputs=dict(pkg,ordinary=ordinary,packaged=packaged))
+    matches=[]
+    for retained_new_parent in (False,True):
+        prior=[*common,*old_core,old_parent]+([new_parent] if retained_new_parent else [])
+        variant["ledger"]=prior
+        coords={(r["family"],r["version"]) for r in prior if r["role"]=="resolver"}
+        coords.update((r["group"]+":"+r["name"],r["version"]) for r in scope["embedded"])
+        if len(coords)==policy["queriedCoordinates"] and profile(variant,spec,raw,approval["oldOwnedInputs"])==policy["profile"]:
+            matches.append(retained_new_parent)
+    need(len(matches)==1, "whole-prior-profile")
+    return {"schema":"campuseats-actual-mybatis-core-exact-maintenance-v1",
+            "approvalSha256":MYBATIS_EXACT_APPROVAL,
+            "source":scope["source"],"actualOwnedInputs":project,
+            "normalizedHistoricalProfileSha256":record(policy["profile"]),
+            "actualProfileSha256":record(profile(scope,spec,raw,project)),
+            "actualApplicationSha256":scope["application"]["sha256"],
+            "actualCoreJarSha256":newsha,"actualCorePomSha256":new["pomSha256"],
+            "officialEmbeddedOgnl":approval["officialEmbeddedOgnl"],
+            "historicalParent53AlreadyPresent":matches[0],
+            "actualCoordinates":raw["coordinatesChecked"],"actualRawPairs":raw["advisoryPackagePairs"],
+            "unchangedReactors":True,"actualPhysicalClosureReviewed":True}
+
 def queries(bom,raw,folder):
     coords=public_coords(read(bom)["components"],"Maven")
     if raw["bomSha256"]!=sha(bom.read_bytes()) or raw["coordinatesChecked"]!=len(coords):
@@ -249,10 +346,26 @@ def adjudicate(raw,scope,spec,policy,project,scanner_exit,revision,raw_files,ups
     report=observations(raw,scope,spec)
     # Even if an upstream ID vanishes, do not carry the historical classification onto
     # different bytes/results. An intentional change of this policy gets independent review.
+    exact_original=(policy["profile"]==profile(scope,spec,raw,project)
+                    and policy["projectBinaries"]==project_binaries(scope)
+                    and raw["coordinatesChecked"]==policy["queriedCoordinates"])
+    maintenance=None
+    if not exact_original and policy.get("approvedMybatisCoreMaintenance"):
+        try:
+            maintenance=mybatis_core_rebind(scope,spec,raw,policy,project)
+        except (ValueError,KeyError,TypeError) as problem:
+            # Fixed local phase only, no raw coordinate, path or private bytes.
+            reason=str(problem)
+            if mismatch_public_context(os.environ,revision) and reason in {
+                    "MyBatis exact maintenance mismatch: "+x for x in
+                    ("source-role","duplicate-material","official-core-and-parent-material",
+                     "official-current-binary","actual-test-library","actual-packaged-library",
+                     "unchanged-reactor-bytes","whole-prior-profile")}:
+                print(json.dumps({"schema":"campuseats-mybatis-core-maintenance-mismatch-v1",
+                                  "reason":reason,"originalGatePassed":False},separators=(",",":")))
     if (policy["format"]!="campuseats-reviewed-maven-material-v1" or
-            policy["profile"]!=profile(scope,spec,raw,project) or policy["projectBinaries"]!=project_binaries(scope) or count!=policy["rawAdvisoryPairs"]
-            or raw["coordinatesChecked"]!=policy["queriedCoordinates"] or
-            len(report["reviewableExactDescriptorPairs"])!=count or not raw_files):
+            not (exact_original or maintenance is not None) or count!=policy["rawAdvisoryPairs"]
+            or len(report["reviewableExactDescriptorPairs"])!=count or not raw_files):
         failure="Physical input or original finding set changed; do not inherit previous review"
         if on_mismatch is not None:
             # Report the same original gate failure without propagating a diagnostic exception.
@@ -275,6 +388,7 @@ def adjudicate(raw,scope,spec,policy,project,scanner_exit,revision,raw_files,ups
             "officialPublicRecordBindings":bindings,"rawScannerExit":scanner_exit,"completeRawBatches":raw_files,"officialAdvisoryRecordsRechecked":len(ids),
             "rawAdvisoryPairs":count,"exactNotApplicablePairs":count,"applicableOrUnknownPairs":0,
             "currentApplicationSha256":scope["application"]["sha256"],"approvedClosureProfileSha256":record(policy["profile"]),
+            **({"currentMybatisCoreMaintenance":maintenance} if maintenance is not None else {}),
             "checkedUtc":datetime.now(timezone.utc).isoformat()}
 
 def main():

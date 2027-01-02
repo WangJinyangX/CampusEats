@@ -1,6 +1,6 @@
 # Exact public, non-distributed input roles or pre-maintenance ancestors from one
 # observed complete original scan. This classification never replaces final gates.
-$script:InputRoleReviewPolicySHA='0d8ace1035efdf81b408c8a3337d9edf6035988e764da6ee3b35d736fecb67ca'
+$script:InputRoleReviewPolicySHA='7abb3aecdf25decf10c506169798148d9d6ad11be542d2acbeb085b466795c65'
 function Get-ExactInputRolePolicy([string]$Root) {
   $p=Join-Path $Root 'scripts/verification/input-role-exact-review-r1.json'
   if((Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash -cne $script:InputRoleReviewPolicySHA.ToUpperInvariant()){throw 'Exact input role policy identity differs.'}
@@ -42,6 +42,27 @@ function Get-WebStageStockMultiplicityProof([string]$Root,[string]$Out,$Identity
   }
   return ((Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant())
 }
+function Get-WebStageDcloudBuildProof([string]$Out,$Identity,$Policy) {
+  $scope=$Policy.webStageDcloudExactBundledBuildScope
+  $loc=Join-Path $Out 'web-old-package-ownership.json';$copyPath=Join-Path $Out 'web-copy-identity.json';$h5Path=Join-Path $Out 'baked-web-h5-bundle-origin.json'
+  if(!(Test-Path -LiteralPath $loc -PathType Leaf) -or !(Test-Path -LiteralPath $copyPath -PathType Leaf) -or !(Test-Path -LiteralPath $h5Path -PathType Leaf)){return $null}
+  $p=Get-Content -LiteralPath $loc -Raw|ConvertFrom-Json
+  if($p.schema -cne 'campuseats-web-stage-old-public-package-ownership-v1' -or $p.source -cne $env:GITHUB_SHA -or [string]$p.run -cne $env:GITHUB_RUN_ID -or [string]$p.attempt -cne $env:GITHUB_RUN_ATTEMPT -or $p.stage -cne $Identity.inputConfig -or $p.final -cne $Identity.finalConfig -or $p.archiveSha256 -cne $Identity.archiveSha256 -or $p.recipeSha256 -cne $Identity.recipeSha256 -or $p.originalGateUnchanged -ne $true -or $p.notRiskAcceptanceOfOldCoordinates -ne $true -or @($p.oldPackageDiagnostics).Count -ne 4){return $null}
+  if((Get-FileHash -LiteralPath (Join-Path $Out 'web.json') -Algorithm SHA256).Hash.ToLowerInvariant() -cne $p.rawReportSha256 -or (Get-FileHash -LiteralPath (Join-Path $Out 'web-findings.json') -Algorithm SHA256).Hash.ToLowerInvariant() -cne $p.gateSha256){return $null}
+  foreach($expected in $scope.manifests){
+    $match=@($p.oldPackageDiagnostics|Where-Object {$_.purl -ceq $expected.purl -and $_.package -ceq $expected.package -and $_.version -ceq $expected.version})
+    if($match.Count -ne 1 -or $match[0].actualRawRows -ne $expected.rawCount -or $match[0].unresolvedOwner -isnot [bool] -or $match[0].unresolvedOwner -or $match[0].knownPublicLocationCount -ne 1 -or @($match[0].locations).Count -ne 1 -or $match[0].inventoryMatchCounts.Count -ne 1 -or ($match[0].inventoryMatchCounts[0] -join ',') -cne ($expected.inventoryMatchCounts[0] -join ',')){return $null}
+    $row=$match[0].locations[0]
+    if($row.role -cne 'client' -or $row.lockOwner -cne $scope.currentOwner -or $row.ownerExpectedVersion -cne $scope.currentOwnerVersion -or $row.locationKind -cne 'fixed-package-manifest-locator'){return $null}
+    foreach($kind in @('actualOwnerManifest','actualOldManifest')){foreach($field in @('name','version','bytes','sha256')){if($row.$kind.$field -cne $expected.$kind.$field){return $null}}}
+  }
+  $copy=Get-Content -LiteralPath $copyPath -Raw|ConvertFrom-Json
+  $edge=@($copy.copies|Where-Object {$_.source -ceq '/workspace/frontend/client/dist/build/h5' -and $_.destination -ceq '/usr/share/nginx/html/app'})
+  if($edge.Count -ne 1 -or $copy.stage -cne $Identity.inputConfig -or $copy.final -cne $Identity.finalConfig){return $null}
+  $h5=$edge[0].h5BundleRoleProof
+  if($h5.schema -cne 'campuseats-actual-h5-bundle-copy-origin-v1' -or $h5.actualAccepted -isnot [bool] -or !$h5.actualAccepted -or $h5.stage -cne $Identity.inputConfig -or $h5.final -cne $Identity.finalConfig -or $h5.actualAllDeliveredJavaScriptCovered -ne $true -or $h5.notUniversalAbsenceOfCompilerInfluence -ne $true -or $h5.actualOwnerModules -ne 0 -or $h5.actualDirectOwnerMarkers -ne 0 -or $h5.actualUnboundJavaScript -ne 0 -or $h5.actualChunkCount -le 0 -or $h5.actualModuleRecords -le 0 -or $h5.actualLicenseBytes -le 0 -or $h5.actualLicenseSha256 -cnotmatch '^[a-f0-9]{64}$' -or (Get-FileHash -LiteralPath $h5Path -Algorithm SHA256).Hash.ToLowerInvariant() -cne $h5.receiptSha256){return $null}
+  return [ordered]@{ownerReceiptSha256=(Get-FileHash -LiteralPath $loc -Algorithm SHA256).Hash.ToLowerInvariant();h5ReceiptSha256=$h5.receiptSha256}
+}
 function Get-ExactInputRoleReview([string]$Root,[string]$Out,[string]$Scope,[string]$Name,[string]$Kind,$Identity,$Data,$Entry,$Gate) {
   if(!(Test-HostedMaintainedMysqlReviewScope $Root) -or $Scope -cnotin @('Parents','Stages') -or $Gate -ne 1){return $null}
   $policy=Get-ExactInputRolePolicy $Root
@@ -69,8 +90,13 @@ function Get-ExactInputRoleReview([string]$Root,[string]$Out,[string]$Scope,[str
   if($original.count -ne ($s.rawVulnerabilityRecords+@($d.supplemental).Count) -or @($original.findings).Count -ne $original.count){return $null}
   $known=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
   foreach($t in $expected.tuples){if(!$known.Add((Get-InputRoleTupleKey $t))){return $null}}
-  $matched=0;$pendingJar=0;$webMultiplicityRows=0;$webMultiplicityProof=$null
-  if($Scope -ceq 'Stages' -and $Name -ceq 'web'){$webMultiplicityProof=Get-WebStageStockMultiplicityProof $Root $Out $Identity $policy}
+  $matched=0;$pendingJar=0;$webMultiplicityRows=0;$webMultiplicityProof=$null;$webDcloudRows=0;$webDcloudProof=$null
+  $dcloudKnown=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+  if($Scope -ceq 'Stages' -and $Name -ceq 'web'){
+    $webMultiplicityProof=Get-WebStageStockMultiplicityProof $Root $Out $Identity $policy
+    $webDcloudProof=Get-WebStageDcloudBuildProof $Out $Identity $policy
+    if($webDcloudProof){foreach($t in $policy.webStageDcloudExactBundledBuildScope.sixteenExactTuples){if(!$dcloudKnown.Add((Get-InputRoleTupleKey $t))){return $null}}}
+  }
   foreach($r in $d.rows){
     if($r.coordinateWithheld){
       # Only the two previously observed server JAR records may be held pending;
@@ -83,15 +109,17 @@ function Get-ExactInputRoleReview([string]$Root,[string]$Out,[string]$Scope,[str
       # Exactly three observed inherited stock npm tuples, with only the
       # name multiplicity 1->3 changed, the version still unique and actual
       # fixed stock npm package manifests bound to this same scan and stage.
+      if($webDcloudProof -and $dcloudKnown.Remove($key)){$webDcloudRows++;continue}
       if(!$webMultiplicityProof){return $null}
       $variant=@($policy.webStageSpecificInheritedMultiplicity.threeExactRows|Where-Object {(Get-InputRoleTupleKey $_.stageTuple) -ceq $key})
       if($variant.Count -ne 1 -or !$known.Remove((Get-InputRoleTupleKey $variant[0].parentTuple))){return $null}
       $webMultiplicityRows++
     };$matched++
   }
+  if($webDcloudRows -notin @(0,16)){return $null}
   if($Scope -ceq 'Parents' -and ($known.Count -ne 0 -or $pendingJar -ne 0)){return $null}
   if($Scope -ceq 'Stages' -and ($pendingJar -notin @(0,2) -or $pendingJar -ne $s.withheldCoordinateRows)){return $null}
-  return [ordered]@{schema='campuseats-exact-input-role-scope-v1';policySha256=$script:InputRoleReviewPolicySHA;classification=if($Scope -ceq 'Parents'){$expected.classification}else{'linked-stage-input'};parentRole=$role;rawCount=$s.rawVulnerabilityRecords;matchedKnownRows=$matched;pendingBakedJarRows=$pendingJar;webStockMultiplicityRows=$webMultiplicityRows;webStockMultiplicityProofSha256=if($webMultiplicityRows){$webMultiplicityProof}else{$null};supplementalCount=@($d.supplemental).Count;originalGateExit=1;rawReportSha256=(Get-FileHash -LiteralPath $reportPath -Algorithm SHA256).Hash.ToLowerInvariant();gateSha256=(Get-FileHash -LiteralPath $gatePath -Algorithm SHA256).Hash.ToLowerInvariant();copyIdentitySha256=$copySha;actualAccepted=($Scope -ceq 'Parents');notRawZero=$true;requiresActualFinalQualification=$true;noClaimOfNoCompatibleFix=$true}
+  return [ordered]@{schema='campuseats-exact-input-role-scope-v1';policySha256=$script:InputRoleReviewPolicySHA;classification=if($Scope -ceq 'Parents'){$expected.classification}else{'linked-stage-input'};parentRole=$role;rawCount=$s.rawVulnerabilityRecords;matchedKnownRows=$matched;pendingBakedJarRows=$pendingJar;webStockMultiplicityRows=$webMultiplicityRows;webStockMultiplicityProofSha256=if($webMultiplicityRows){$webMultiplicityProof}else{$null};webDcloudRows=$webDcloudRows;webDcloudOwnerProofSha256=if($webDcloudRows){$webDcloudProof.ownerReceiptSha256}else{$null};webDcloudH5ProofSha256=if($webDcloudRows){$webDcloudProof.h5ReceiptSha256}else{$null};supplementalCount=@($d.supplemental).Count;originalGateExit=1;rawReportSha256=(Get-FileHash -LiteralPath $reportPath -Algorithm SHA256).Hash.ToLowerInvariant();gateSha256=(Get-FileHash -LiteralPath $gatePath -Algorithm SHA256).Hash.ToLowerInvariant();copyIdentitySha256=$copySha;actualAccepted=($Scope -ceq 'Parents');notRawZero=$true;requiresActualFinalQualification=$true;noClaimOfNoCompatibleFix=$true}
 }
 function Complete-ExactInputStageReview([string]$Root,[string]$Out,$Entry) {
   $r=$Entry.inputScopeReview;if($null -eq $r -or $r.classification -cne 'linked-stage-input' -or $Entry.originalRawGateExit -ne 1){return}
@@ -105,7 +133,7 @@ function Complete-ExactInputStageReview([string]$Root,[string]$Out,$Entry) {
     if($baked.schema -cne 'campuseats-baked-maven-exact-reviewed-subset-v1' -or $baked.source -cne $j.source -or [string]$baked.run -cne [string]$j.run -or [string]$baked.attempt -cne [string]$j.attempt -or $baked.stage -cne $j.stage -or $baked.final -cne $j.final -or $baked.archiveSha256 -cne $j.archiveSha256 -or $baked.recipeSha256 -cne $j.recipeSha256 -or $baked.actualAccepted -isnot [bool] -or !$baked.actualAccepted -or $baked.notRawZero -isnot [bool] -or !$baked.notRawZero -or $baked.applicableOrUnknownPairs -ne 0){return}
     $r.bakedJarReviewSha256=(Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant();$r.actualBakedJarRows=2
   }else{$r.actualBakedJarRows=0}
-  if($r.matchedKnownRows+$r.actualBakedJarRows -ne $r.rawCount){return}
+  if($r.matchedKnownRows+$r.actualBakedJarRows+$r.webDcloudRows -ne $r.rawCount){return}
   $r.actualAccepted=$true;$r.originalBakedAndCopyGatesCompleted=$true
   $Entry.status='reviewed-exact-linked-stage-input';$Entry.reason=$null
 }
@@ -113,7 +141,7 @@ function Test-ExactInputRoleReviewReceipt([string]$Scope,$Row) {
   $r=$Row.inputScopeReview
   if($null -eq $r -or $r.schema -cne 'campuseats-exact-input-role-scope-v1' -or $r.policySha256 -cne $script:InputRoleReviewPolicySHA -or $r.actualAccepted -isnot [bool] -or !$r.actualAccepted -or $r.notRawZero -isnot [bool] -or !$r.notRawZero -or $r.requiresActualFinalQualification -ne $true -or $Row.originalRawGateExit -ne 1 -or $r.originalGateExit -ne 1 -or $r.rawReportSha256 -cnotmatch '^[a-f0-9]{64}$' -or $r.gateSha256 -cnotmatch '^[a-f0-9]{64}$'){return $false}
   if($Scope -ceq 'Parents'){return ($Row.status -ceq ('reviewed-exact-'+$r.classification) -and $r.classification -cin @('nondistributed-build-parent','pre-maintenance-runtime-parent','pre-maintenance-copied-binary-source-parent') -and $r.parentRole -ceq $Row.name -and $r.pendingBakedJarRows -eq 0 -and $r.rawCount -eq $r.matchedKnownRows)}
-  return ($Scope -ceq 'Stages' -and $Row.status -ceq 'reviewed-exact-linked-stage-input' -and $r.classification -ceq 'linked-stage-input' -and $r.copyIdentitySha256 -cmatch '^[a-f0-9]{64}$' -and $r.originalBakedAndCopyGatesCompleted -eq $true -and $r.rawCount -eq ($r.matchedKnownRows+$r.actualBakedJarRows) -and ($r.actualBakedJarRows -eq 0 -or ($Row.name -ceq 'server' -and $r.actualBakedJarRows -eq 2 -and $r.bakedJarReviewSha256 -cmatch '^[a-f0-9]{64}$')))
+  return ($Scope -ceq 'Stages' -and $Row.status -ceq 'reviewed-exact-linked-stage-input' -and $r.classification -ceq 'linked-stage-input' -and $r.copyIdentitySha256 -cmatch '^[a-f0-9]{64}$' -and $r.originalBakedAndCopyGatesCompleted -eq $true -and $r.rawCount -eq ($r.matchedKnownRows+$r.actualBakedJarRows+$r.webDcloudRows) -and ($r.webDcloudRows -eq 0 -or ($Row.name -ceq 'web' -and $r.webDcloudRows -eq 16 -and $r.webDcloudOwnerProofSha256 -cmatch '^[a-f0-9]{64}$' -and $r.webDcloudH5ProofSha256 -cmatch '^[a-f0-9]{64}$')) -and ($r.actualBakedJarRows -eq 0 -or ($Row.name -ceq 'server' -and $r.actualBakedJarRows -eq 2 -and $r.bakedJarReviewSha256 -cmatch '^[a-f0-9]{64}$')))
 }
 
 function Get-ExactBakedMavenDiagnosticProof([string]$Root,$Entry) {

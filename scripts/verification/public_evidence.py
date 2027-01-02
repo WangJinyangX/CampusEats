@@ -47,7 +47,7 @@ def public_bom(raw):
 def write_new(path,value):
     with path.open("x",encoding="utf-8") as f:json.dump(value,f,sort_keys=True,separators=(",",":"));f.write("\n")
 
-INPUT_REVIEW_SHA="0d8ace1035efdf81b408c8a3337d9edf6035988e764da6ee3b35d736fecb67ca"
+INPUT_REVIEW_SHA="7abb3aecdf25decf10c506169798148d9d6ad11be542d2acbeb085b466795c65"
 INPUT_REVIEW_CLASS={"server-parent-0":"nondistributed-build-parent","web-parent-0":"nondistributed-build-parent",
                     "server-parent-1":"pre-maintenance-runtime-parent","web-parent-1":"pre-maintenance-runtime-parent",
                     "mysql-parent-0":"pre-maintenance-runtime-parent","redis-parent-0":"pre-maintenance-copied-binary-source-parent",
@@ -78,8 +78,10 @@ def exact_input_review(scope,row):
             or r.get("originalBakedAndCopyGatesCompleted") is not True or type(r.get("actualBakedJarRows")) is not int):return False
         web_count=r.get("webStockMultiplicityRows",0)
         if type(web_count) is not int or not 0<=web_count<=3 or (web_count and (role!="web" or not isinstance(r.get("webStockMultiplicityProofSha256"),str) or not INPUT_HEX.fullmatch(r["webStockMultiplicityProofSha256"]))):return False
+        dcloud=r.get("webDcloudRows",0)
+        if type(dcloud) is not int or dcloud not in (0,16) or (dcloud and (role!="web" or not all(isinstance(r.get(k),str) and INPUT_HEX.fullmatch(r[k]) for k in ("webDcloudOwnerProofSha256","webDcloudH5ProofSha256")))):return False
         jar=r["actualBakedJarRows"]
-        return (r["rawCount"]==r["matchedKnownRows"]+jar and r["pendingBakedJarRows"]==jar
+        return (r["rawCount"]==r["matchedKnownRows"]+jar+dcloud and r["pendingBakedJarRows"]==jar
                 and (jar==0 or (role=="server" and jar==2 and isinstance(r.get("bakedJarReviewSha256"),str)
                     and INPUT_HEX.fullmatch(r["bakedJarReviewSha256"]))))
     return False
@@ -146,6 +148,36 @@ def require_input_reviews_final(stages,parents,stage_rows,source,run,attempt):
                             or not INPUT_HEX.fullmatch(manifest.get("sha256","")) or type(manifest.get("bytes")) is not int or manifest["bytes"]<=0
                             or (owner.get("name"),owner.get("version"))!=("npm",exact["stockNpmVersion"])
                             or not INPUT_HEX.fullmatch(owner.get("sha256",""))):raise ValueError("Actual stock npm manifest evidence differs")
+                if review.get("webDcloudRows",0):
+                    owner_path=stages/"stages"/"web-old-package-ownership.json"
+                    h5_path=stages/"stages"/"baked-web-h5-bundle-origin.json"
+                    owner=read(owner_path); exact=policy["webStageDcloudExactBundledBuildScope"]
+                    if (digest(owner_path)!=review["webDcloudOwnerProofSha256"] or owner.get("schema")!="campuseats-web-stage-old-public-package-ownership-v1"
+                        or owner.get("source")!=source or str(owner.get("run"))!=str(run) or str(owner.get("attempt"))!=str(attempt)
+                        or owner.get("stage")!=ident["inputConfig"] or owner.get("final")!=ident["finalConfig"]
+                        or owner.get("archiveSha256")!=ident["archiveSha256"] or owner.get("recipeSha256")!=ident["recipeSha256"]
+                        or owner.get("originalGateUnchanged") is not True or owner.get("notRiskAcceptanceOfOldCoordinates") is not True
+                        or owner.get("rawReportSha256")!=review["rawReportSha256"] or owner.get("gateSha256")!=review["gateSha256"]
+                        or len(owner.get("oldPackageDiagnostics",[]))!=4):raise ValueError("Current exact DCloud physical owner evidence differs")
+                    for expected in exact["manifests"]:
+                        matched=[v for v in owner["oldPackageDiagnostics"] if all(v.get(k)==expected[k] for k in ("purl","package","version"))]
+                        if len(matched)!=1:raise ValueError("Missing exact bundled coordinate")
+                        v=matched[0]
+                        if (v.get("actualRawRows")!=expected["rawCount"] or v.get("inventoryMatchCounts")!=expected["inventoryMatchCounts"] or v.get("unresolvedOwner") is not False
+                            or v.get("knownPublicLocationCount")!=1 or len(v.get("locations",[]))!=1):raise ValueError("Exact bundled inventory coverage differs")
+                        loc=v["locations"][0]
+                        if (loc.get("role")!="client" or loc.get("lockOwner")!=exact["currentOwner"] or loc.get("ownerExpectedVersion")!=exact["currentOwnerVersion"]
+                            or loc.get("locationKind")!="fixed-package-manifest-locator"
+                            or any(loc.get(k)!=expected[k] for k in ("actualOwnerManifest","actualOldManifest"))):raise ValueError("Actual bundled manifest identity differs")
+                    edges=[c for c in copies if c.get("source")=="/workspace/frontend/client/dist/build/h5" and c.get("destination")=="/usr/share/nginx/html/app"]
+                    h5=edges[0].get("h5BundleRoleProof",{}) if len(edges)==1 else {}
+                    if (h5.get("schema")!="campuseats-actual-h5-bundle-copy-origin-v1" or h5.get("actualAccepted") is not True
+                        or h5.get("stage")!=ident["inputConfig"] or h5.get("final")!=ident["finalConfig"] or h5.get("actualAllDeliveredJavaScriptCovered") is not True
+                        or h5.get("notUniversalAbsenceOfCompilerInfluence") is not True
+                        or any(type(h5.get(k)) is not int or h5[k]!=0 for k in ("actualOwnerModules","actualDirectOwnerMarkers","actualUnboundJavaScript"))
+                        or any(type(h5.get(k)) is not int or h5[k]<=0 for k in ("actualChunkCount","actualModuleRecords","actualLicenseBytes"))
+                        or not INPUT_HEX.fullmatch(h5.get("actualLicenseSha256","")) or h5.get("receiptSha256")!=review["webDcloudH5ProofSha256"]
+                        or digest(h5_path)!=review["webDcloudH5ProofSha256"]):raise ValueError("Actual same-COPY H5 bundle provenance differs")
                 if review["actualBakedJarRows"]:
                     proof_path=stages/"stages"/"baked-server-trivy-reviewed-jar-applicability.json"
                     proof=read(proof_path)

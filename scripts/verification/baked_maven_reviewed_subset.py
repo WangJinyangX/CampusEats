@@ -12,7 +12,7 @@ import re
 
 from maven_binary_scope import canonical, path_ref, sha
 from maven_reviewed_gate import (
-    HEX, IDS, SOURCE, official_contents, owned_source, profile, project_binaries, queries, record,
+    HEX, IDS, SOURCE, mybatis_core_rebind, official_contents, owned_source, profile, project_binaries, queries, record,
 )
 
 
@@ -39,11 +39,17 @@ def prior_review(scope, raw, reviewed, spec, policy, project, revision):
     # Re-use the actual current installed gate's completed receipt, including its
     # fetched/verified full upstream records. No second external query is made.
     count = policy["rawAdvisoryPairs"]
+    exact_original = (raw["coordinatesChecked"] == policy["queriedCoordinates"]
+                      and profile(scope,spec,raw,project) == policy["profile"]
+                      and project_binaries(scope) == policy["projectBinaries"])
+    maintenance = None if exact_original else mybatis_core_rebind(scope,spec,raw,policy,project)
+    require(exact_original or (maintenance is not None
+                               and reviewed.get("currentMybatisCoreMaintenance")==maintenance),
+            "current-reviewed-maintenance-receipt")
     require(scope["source"] == raw["revision"] == reviewed["source"] == revision
             and raw["source"] == "OSV querybatch" and raw["ecosystem"] == "Maven"
             and policy["format"] == "campuseats-reviewed-maven-material-v1"
             and raw["advisoryPackagePairs"] == count == 41
-            and raw["coordinatesChecked"] == policy["queriedCoordinates"]
             and reviewed["rawPairs"] == reviewed["rawAdvisoryPairs"] == count
             and reviewed["rawScannerExit"] == 1
             and reviewed["exactNotApplicablePairs"] == count
@@ -54,8 +60,6 @@ def prior_review(scope, raw, reviewed, spec, policy, project, revision):
             and reviewed["inventoriedBinaryScopeSha256"] == record(scope)
             and reviewed["upstreamReviewSha256"] == record(spec)
             and reviewed["approvedClosureProfileSha256"] == record(policy["profile"])
-            and profile(scope, spec, raw, project) == policy["profile"]
-            and project_binaries(scope) == policy["projectBinaries"]
             and reviewed["currentApplicationSha256"] == reviewed["applicationSha256"]
                 == scope["application"]["sha256"]
             and raw["bomSha256"] == scope["resolverBomSha256"],

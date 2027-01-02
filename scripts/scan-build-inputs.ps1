@@ -322,6 +322,9 @@ try {
       # then scan a minimal advisory root for these inputs, separate from the final image scan.
       $installed = Join-Path $work 'rpm-input-root'
       [void][IO.Directory]::CreateDirectory($installed)
+      # Same exact RPM input is visible both before and after an alternate-root
+      # transaction enters /out; neither bind permits modifications or copies.
+      [void][IO.Directory]::CreateDirectory((Join-Path $installed 'inputs'))
       $rpms = Join-Path $work 'scratch-rpms'
       $rpmQueryLog = Join-Path $out 'mysql-rpm-query.txt'
       # The original checks remain mandatory. The EXIT marker contains only
@@ -338,24 +341,41 @@ phase=create-advisory-root
 mkdir -p /out/etc /out/var/lib/rpm
 phase=copy-os-release
 cp -L /etc/os-release /out/etc/os-release
+phase=query-input-headers
+qf='%{NAME}|%{EPOCHNUM}|%{VERSION}|%{RELEASE}|%{ARCH}\n'
+expected_headers="$(rpm -qp --qf "$qf" /inputs/*.rpm /inputs/mysql-shell-vendor/mysql-shell-26.10.0.1-1.el9.x86_64.rpm)"
+test "$(printf '%s\n' "$expected_headers" | wc -l)" -eq 16
+expected_sorted="$(printf '%s\n' "$expected_headers" | LC_ALL=C sort)"
+expected_unique="$(printf '%s\n' "$expected_headers" | LC_ALL=C sort -u)"
+test "$expected_sorted" = "$expected_unique"
 phase=init-advisory-rpmdb
-rpm --dbpath /out/var/lib/rpm --initdb
+rpm --root /out --dbpath /var/lib/rpm --initdb
 phase=import-advisory-rpmdb-keys
-for key in /etc/pki/rpm-gpg/RPM-GPG-KEY*; do if test -f "$key"; then rpm --dbpath /out/var/lib/rpm --import "$key"; fi; done
+for key in /etc/pki/rpm-gpg/RPM-GPG-KEY*; do if test -f "$key"; then rpm --root /out --dbpath /var/lib/rpm --import "$key"; fi; done
+phase=record-advisory-key-inventory
+keys_before="$(rpm --root /out --dbpath /var/lib/rpm -qa --qf "$qf")"
+test -n "$keys_before"
+nonkey_rows="$(printf '%s\n' "$keys_before" | grep -v '^gpg-pubkey|' || test "$?" -eq 1)"
+test -z "$nonkey_rows"
 phase=install-advisory-inventory
-rpm --dbpath /out/var/lib/rpm -i --justdb --noscripts --notriggers --nodeps /inputs/*.rpm /inputs/mysql-shell-vendor/mysql-shell-26.10.0.1-1.el9.x86_64.rpm
+rpm --root /out --dbpath /var/lib/rpm -i --justdb --noscripts --notriggers --nodeps /inputs/*.rpm /inputs/mysql-shell-vendor/mysql-shell-26.10.0.1-1.el9.x86_64.rpm
+phase=compare-advisory-inventory
+observed_headers="$(rpm --root /out --dbpath /var/lib/rpm -qa --qf "$qf")"
+observed_sorted="$(printf '%s\n' "$observed_headers" | LC_ALL=C sort)"
+wanted_sorted="$(printf '%s\n%s\n' "$keys_before" "$expected_headers" | LC_ALL=C sort)"
+test "$observed_sorted" = "$wanted_sorted"
 phase=query-advisory-inventory
-rpm --dbpath /out/var/lib/rpm -qa --qf "%{NAME} %{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n"
+rpm --root /out --dbpath /var/lib/rpm -qa --qf "%{NAME} %{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n"
 phase=complete
 '@
-      & docker run --rm --network none --read-only --tmpfs /tmp --label campuseats.purpose=inspect-scratch-rpms --user 0 --mount "type=bind,src=$installed,dst=/out" --mount "type=bind,src=$rpms,dst=/inputs,readonly" --entrypoint /bin/sh $row.finalConfig -c $shell *> $rpmQueryLog
+      & docker run --rm --network none --read-only --tmpfs /tmp --label campuseats.purpose=inspect-scratch-rpms --user 0 --mount "type=bind,src=$installed,dst=/out" --mount "type=bind,src=$rpms,dst=/inputs,readonly" --mount "type=bind,src=$rpms,dst=/out/inputs,readonly" --entrypoint /bin/sh $row.finalConfig -c $shell *> $rpmQueryLog
       $rpmQueryExit = $LASTEXITCODE
       if ($rpmQueryExit -ne 0) {
         $phase = 'container-or-log-unavailable'; $innerExit = $null
         try {
           $item = Get-Item -LiteralPath $rpmQueryLog -ErrorAction Stop
           if (!$item.PSIsContainer -and $item.Length -le 1MB) {
-            $markerPattern = '^CAMPUSEATS_RPM_STAGE_PHASE_V1 (shell-entered|baseos-signatures|vendor-signature|create-advisory-root|copy-os-release|init-advisory-rpmdb|import-advisory-rpmdb-keys|install-advisory-inventory|query-advisory-inventory|complete) ([0-9]{1,3})$'
+            $markerPattern = '^CAMPUSEATS_RPM_STAGE_PHASE_V1 (shell-entered|baseos-signatures|vendor-signature|create-advisory-root|copy-os-release|query-input-headers|init-advisory-rpmdb|import-advisory-rpmdb-keys|record-advisory-key-inventory|install-advisory-inventory|compare-advisory-inventory|query-advisory-inventory|complete) ([0-9]{1,3})$'
             $markers = @(Get-Content -LiteralPath $rpmQueryLog -Tail 12 -ErrorAction Stop | ForEach-Object {
               $m = [regex]::Match($_, $markerPattern)
               if ($m.Success -and [int]$m.Groups[2].Value -le 255) {

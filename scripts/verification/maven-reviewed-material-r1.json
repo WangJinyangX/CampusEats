@@ -139,5 +139,50 @@
       }
     },
     "scope": "Mechanical owned input binding for bounded actual failed-owned maintained MySQL health/state diagnosis and its direct pure tests only. Original wait, business tests, raw Maven findings, physical and current official checks stay unchanged."
+  },
+  "approvedMybatisCoreMaintenance": {
+    "schema": "campuseats-mybatis-core-exact-official-maintenance-v1",
+    "oldOwnedInputs": "dae673faf9c2166eeffcaa11cea921764f1a60539393f55465eef0ba0e11b829",
+    "newOwnedInputs": "553d3e9519475c8c3902825bc2c057f3db7397862aa2b2f783ae17a92db57803",
+    "oldRootPomSha256": "2495673c567b3ebb57462b5d3e498d74102e68a3575c280fafc169deb121c949",
+    "newRootPomSha256": "6bcb3ec3a5d5b99ea0e65d8aa98e8015477c99932c6fa545801c3534275394f4",
+    "oldCore": {
+      "version": "3.5.19",
+      "jarSha256": "93eea616ae355751bd5fbabb57f0732713fbe79f3196f33c51a0aeeb4255862a",
+      "pomSha256": "3e70093e8a67a7584154fd78b8c3846d742d9520b679b337429136dcad4ba271",
+      "parentVersion": "48",
+      "parentPomSha256": "36de4474dadcac931e24f8ead7c6bdd39a4232e02205201c1991e215d45371e4",
+      "archiveIndex": {
+        "classRoots": {
+          "org": 1082
+        },
+        "classes": 1082,
+        "families": [],
+        "nested": []
+      }
+    },
+    "newCore": {
+      "version": "3.6.0",
+      "jarSha256": "5fd814b030ae4981aac1a6a1e6e6667bea4483d89ee2d22b6571b93d53664bdd",
+      "pomSha256": "eee9a030add9ddc92cb580146fa23817fbd2a7909abb955f3ceecf68842ede9b",
+      "parentVersion": "53",
+      "parentPomSha256": "767ce966dbd6a35e9ead4653173e53c47832c17b60885aa0b3b2978fcc36fda5",
+      "archiveIndex": {
+        "classRoots": {
+          "org": 1066
+        },
+        "classes": 1066,
+        "families": [],
+        "nested": []
+      }
+    },
+    "officialEmbeddedOgnl": "pkg:maven/ognl/ognl@3.4.16",
+    "officialCompatibility": "MyBatis-Spring 4.0 supports MyBatis 3.5+, Spring 7.0+, Java 17+; original starter retained",
+    "officialSourcesEvidenceSHA256": {
+      "compatibility": "ddf84c1e893a36d4f30fd6e2434987d77defd779a89465e07b7622eb0812a06e",
+      "newOfficialJar": "806e965ecd1a2cb676febfd2daec76e65b5b6863d92283830f3b71f9c910426a",
+      "oldJarAndParents": "a4d9321e7303c340ba47603ea004fb025526c524e1974469901643b40e05cd9e",
+      "oldNewArchiveIndexes": "42e78709f7db99b76ffabe61bad5305a6379507c67832425037b28ec436374c8"
+    }
   }
 }
