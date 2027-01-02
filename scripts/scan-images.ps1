@@ -33,6 +33,7 @@ function Invoke-VulnerabilityScan([string]$Kind, [string]$Target, [string]$Repor
 . (Join-Path $PSScriptRoot 'lib/helper-fixture-public-scope.ps1')
 . (Join-Path $PSScriptRoot 'lib/maintained-mysql-reviewed-scope.ps1')
 . (Join-Path $PSScriptRoot 'lib/input-scan-public-diagnostic.ps1')
+. (Join-Path $PSScriptRoot 'lib/input-role-exact-review.ps1')
 
 function Export-ImageRuntimeBom([string]$ImageId, [string]$Log) {
   $containerId = $null
@@ -104,6 +105,8 @@ foreach ($item in $images) {
       } else {
         $null
       }); status = 'failed' }
+  $osReport=$null;$javaReport=$null;$runtimeBom=$null
+  if(Test-HostedMaintainedMysqlReviewScope $taskRoot){$record.sourceRevision=$env:GITHUB_SHA;$record.run=$env:GITHUB_RUN_ID;$record.attempt=$env:GITHUB_RUN_ATTEMPT}
   try {
     $imageId = (& docker image inspect --format '{{.Id}}' $item.image 2>> $log) -join ''
     if ($LASTEXITCODE -ne 0 -or $imageId -notmatch '^sha256:[a-f0-9]{64}$') {
@@ -141,7 +144,22 @@ foreach ($item in $images) {
   } catch {
     'Image resolution, required SBOM extraction, report validation or scan failed; inspect local evidence.' | Add-Content -LiteralPath $log
   }
-  if ($record.status -ne 'passed') { $failed = $true }
+  if ($record.status -ne 'passed') {
+    $failed = $true
+    # Only project the already-written failed final scanner report's safe public
+    # coordinates, never an arbitrary path, raw target, private JAR or exception.
+    if(Test-HostedMaintainedMysqlReviewScope $taskRoot){
+      foreach($scan in @(@{kind='image';path=$osReport;exit=$record.osScanExit;gate=$record.osGateExit},@{kind='sbom';path=$javaReport;exit=$record.javaScanExit;gate=$record.javaGateExit})){
+        if($scan.exit -ne 0 -or !$scan.path -or !(Test-Path -LiteralPath $scan.path -PathType Leaf)){continue}
+        try{
+          $identity=@{config=$record.imageId}
+          if($scan.kind -ceq 'sbom'){$identity.runtimeBomSha256=(Get-FileHash -LiteralPath $runtimeBom -Algorithm SHA256).Hash.ToLowerInvariant()}
+          $failedData=Get-Content -LiteralPath $scan.path -Raw|ConvertFrom-Json
+          Write-InputScanPublicDiagnostic 'Finals' $name $scan.kind $identity $failedData $record 'original-vulnerability-gate' $scan.gate
+        }catch{Write-Host '{"schema":"campuseats-final-scan-safe-diagnostic-v1","projectionAvailable":false,"originalGateUnchanged":true}'}
+      }
+    }
+  }
   $summary.Add($record)
 }
 $summary | ConvertTo-Json -Depth 7 | Set-Content -LiteralPath (Join-Path $outputRoot 'summary.json') -Encoding utf8

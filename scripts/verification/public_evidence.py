@@ -47,10 +47,109 @@ def public_bom(raw):
 def write_new(path,value):
     with path.open("x",encoding="utf-8") as f:json.dump(value,f,sort_keys=True,separators=(",",":"));f.write("\n")
 
+INPUT_REVIEW_SHA="c45ad66259e8e0e1adcaded979c865aa7de10135d29cf1a6d8fa1518f1ffdc86"
+INPUT_REVIEW_CLASS={"server-parent-0":"nondistributed-build-parent","web-parent-0":"nondistributed-build-parent",
+                    "server-parent-1":"pre-maintenance-runtime-parent","web-parent-1":"pre-maintenance-runtime-parent",
+                    "mysql-parent-0":"pre-maintenance-runtime-parent","redis-parent-0":"pre-maintenance-copied-binary-source-parent",
+                    "redis-parent-1":"pre-maintenance-runtime-parent"}
+LINKED_PARENT={"server":"server-parent-0","web":"web-parent-0","redis":"redis-parent-0"}
+INPUT_HEX=re.compile(r"[a-f0-9]{64}")
+
+
+def exact_input_review(scope,row):
+    r=row.get("inputScopeReview")
+    if not isinstance(r,dict):return False
+    role=row.get("name")
+    if (r.get("schema")!="campuseats-exact-input-role-scope-v1" or r.get("policySha256")!=INPUT_REVIEW_SHA
+        or r.get("actualAccepted") is not True or r.get("notRawZero") is not True
+        or r.get("requiresActualFinalQualification") is not True
+        or type(row.get("originalRawGateExit")) is not int or row["originalRawGateExit"]!=1
+        or type(r.get("originalGateExit")) is not int or r["originalGateExit"]!=1
+        or not all(isinstance(r.get(k),str) and INPUT_HEX.fullmatch(r[k]) for k in ("rawReportSha256","gateSha256"))
+        or not all(type(r.get(k)) is int and r[k]>=0 for k in ("rawCount","matchedKnownRows","pendingBakedJarRows","supplementalCount"))):return False
+    if scope=="parents":
+        kind=INPUT_REVIEW_CLASS.get(role)
+        return (kind is not None and r.get("classification")==kind and row.get("status")=="reviewed-exact-"+kind
+                and r.get("parentRole")==role and r["pendingBakedJarRows"]==0 and r["matchedKnownRows"]==r["rawCount"])
+    if scope=="stages":
+        if (role not in LINKED_PARENT or row.get("status")!="reviewed-exact-linked-stage-input"
+            or r.get("classification")!="linked-stage-input" or r.get("parentRole")!=LINKED_PARENT[role]
+            or not isinstance(r.get("copyIdentitySha256"),str) or not INPUT_HEX.fullmatch(r["copyIdentitySha256"])
+            or r.get("originalBakedAndCopyGatesCompleted") is not True or type(r.get("actualBakedJarRows")) is not int):return False
+        jar=r["actualBakedJarRows"]
+        return (r["rawCount"]==r["matchedKnownRows"]+jar and r["pendingBakedJarRows"]==jar
+                and (jar==0 or (role=="server" and jar==2 and isinstance(r.get("bakedJarReviewSha256"),str)
+                    and INPUT_HEX.fullmatch(r["bakedJarReviewSha256"]))))
+    return False
+
+
+def require_input_reviews_final(stages,parents,stage_rows,source,run,attempt):
+    policy_path=Path(__file__).parent/"input-role-exact-review-r1.json"
+    if digest(policy_path)!=INPUT_REVIEW_SHA:raise ValueError("Exact input review policy differs")
+    policy=read(policy_path)
+    if set(parents)!=set(INPUT_REVIEW_CLASS) or set(stage_rows)!=set(SERVICES):raise ValueError("Exact input review role set differs")
+    for name,row in parents.items():
+        ident=row.get("identity",{}); expected=policy["roles"][name]["identity"]
+        if (ident.get("parent")!=expected["parent"] or ident.get("manifest")!=expected["parent"].split("@")[0]+"@"+expected["selectedManifest"]
+            or ident.get("config")!=expected["config"] or ident.get("platform")!=expected["platform"]
+            or ident.get("recipeSha256")!=expected["recipeSha256"]):raise ValueError("Exact parent identity differs")
+        if exact_input_review("parents",row):
+            review=row["inputScopeReview"]
+            if review["rawCount"]!=policy["roles"][name]["rawCount"] or review["supplementalCount"]!=len(policy["roles"][name]["supplemental"]):raise ValueError("Exact parent findings coverage differs")
+    final=read(stages.parent/"final"/"summary.json")
+    if not isinstance(final,list) or len(final)!=4 or {r.get("service") for r in final}!=set(SERVICES):raise ValueError("Incomplete actual final images")
+    final_rows={r["service"]:r for r in final}
+    candidate=read(stages/"candidate-inputs.json")
+    if not isinstance(candidate,list) or len(candidate)!=4 or {r.get("service") for r in candidate}!=set(SERVICES):raise ValueError("Incomplete actual candidate identities")
+    candidate_rows={r["service"]:r for r in candidate}
+    for name,row in stage_rows.items():
+        ident=row.get("identity",{}); can=candidate_rows[name]; fin=final_rows[name]
+        if (can.get("source")!=source or can.get("platform")!="linux/amd64"
+            or not all(can.get(k)==ident.get(k) for k in ("stage","inputConfig","finalConfig","archiveSha256","recipeSha256"))
+            or not isinstance(ident.get("finalConfig"),str) or not HEX.fullmatch(ident["finalConfig"])
+            or fin.get("imageId")!=ident["finalConfig"] or fin.get("status")!="passed"
+            or fin.get("sourceRevision")!=source or str(fin.get("run"))!=str(run) or str(fin.get("attempt"))!=str(attempt)
+            or any(type(fin.get(k)) is not int or fin[k]!=0 for k in ("osScanExit","osSbomExit"))
+            or (name=="server" and any(type(fin.get(k)) is not int or fin[k]!=0 for k in ("javaScanExit","javaGateExit")))
+            or not (type(fin.get("osGateExit")) is int and (fin["osGateExit"]==0 or (name=="mysql" and fin["osGateExit"]==1
+                and type(fin.get("mysqlReviewedGateExit")) is int and fin["mysqlReviewedGateExit"]==0
+                and isinstance(fin.get("mysqlVendorResidualReview"),dict) and fin["mysqlVendorResidualReview"].get("actualAccepted") is True
+                and fin["mysqlVendorResidualReview"].get("unresolvedCount")==0)))):raise ValueError("Actual final image gates or identity incomplete")
+        if name in LINKED_PARENT:
+            expected=policy["roles"][LINKED_PARENT[name]]
+            if ident.get("recipeSha256")!=expected["identity"]["recipeSha256"]:raise ValueError("Exact linked stage recipe differs")
+            copy_path=stages/"stages"/(name+"-copy-identity.json")
+            copy=read(copy_path); copies=copy.get("copies",[])
+            if (copy.get("stage")!=ident["inputConfig"] or copy.get("final")!=ident["finalConfig"]
+                or len(copies)!=len(policy["stageCopiedEdges"][name])
+                or {(c.get("source"),c.get("destination")) for c in copies}!={tuple(x) for x in policy["stageCopiedEdges"][name]}
+                or not all(type(c.get("entries")) is int and c["entries"]>0 and isinstance(c.get("sha256"),str) and INPUT_HEX.fullmatch(c["sha256"]) for c in copies)):raise ValueError("Actual COPY evidence missing or differs")
+            if exact_input_review("stages",row):
+                review=row["inputScopeReview"]
+                if digest(copy_path)!=review["copyIdentitySha256"] or review["matchedKnownRows"]>expected["rawCount"] or review["supplementalCount"]>len(expected["supplemental"]):raise ValueError("Exact linked input review changed")
+                if review["actualBakedJarRows"]:
+                    proof_path=stages/"stages"/"baked-server-trivy-reviewed-jar-applicability.json"
+                    proof=read(proof_path)
+                    if (digest(proof_path)!=review["bakedJarReviewSha256"] or proof.get("schema")!="campuseats-baked-maven-reviewed-trivy-jar-v1"
+                        or proof.get("source")!=source or str(proof.get("run"))!=str(run) or str(proof.get("attempt"))!=str(attempt)
+                        or proof.get("stage")!=ident["inputConfig"] or proof.get("final")!=ident["finalConfig"]
+                        or str(proof.get("archiveSha256", "")).lower()!=ident["archiveSha256"].lower() or str(proof.get("recipeSha256", "")).lower()!=ident["recipeSha256"].lower()
+                        or proof.get("actualAccepted") is not True or proof.get("notRawZero") is not True
+                        or any(type(proof.get(k)) is not int or proof[k]!=v for k,v in (("originalImageGateExit",1),("rawJarRecords",2),("exactInapplicableJarRecords",2),("unresolvedJarRecords",0)))
+                        or proof.get("rawReportSha256")!=review["rawReportSha256"] or proof.get("gateSha256")!=review["gateSha256"]):raise ValueError("Actual baked JAR review differs")
+                    baked_path=stages/"stages"/"baked-server-maven-descriptor-applicability.json"
+                    baked=read(baked_path)
+                    if (digest(baked_path)!=proof.get("bakedReviewSha256")
+                        or baked.get("schema")!="campuseats-baked-maven-exact-reviewed-subset-v1"
+                        or any(baked.get(k)!=proof.get(k) for k in ("source","run","attempt","stage","final","archiveSha256","recipeSha256"))
+                        or baked.get("actualAccepted") is not True or baked.get("notRawZero") is not True
+                        or type(baked.get("applicableOrUnknownPairs")) is not int or baked["applicableOrUnknownPairs"]!=0):raise ValueError("Referenced actual baked Maven review differs")
+
+
 def stage_row_passed(scope,row):
     """Mirror the original scan-build-inputs exact helper completion predicates."""
     if row.get("status")=="passed":return True
-    if scope!="helpers":return False
+    if scope!="helpers":return exact_input_review(scope,row)
     identity=row.get("identity")
     if not isinstance(identity,dict):return False
     if row.get("status")=="passed-with-exact-nondelivery-ryuk-linked-coverage-limitation":
@@ -69,7 +168,7 @@ def stage_row_passed(scope,row):
 
 
 def stage_evidence(stages,source,run,attempt):
-    result={}
+    result={}; scoped={}; reviewed_input=False
     for scope in ("parents","stages","helpers"):
         path=stages/scope/"summary.json"; rows=read(path)
         if not isinstance(rows,list) or not rows:raise ValueError("Empty stage result")
@@ -83,6 +182,10 @@ def stage_evidence(stages,source,run,attempt):
         if scope=="helpers" and ("prometheus-rules" not in names or len(names)<5):
             raise ValueError("Incomplete actually executed helpers")
         result[scope]=digest(path)
+        if scope in ("parents","stages"):
+            scoped[scope]={r["name"]:r for r in rows}
+            reviewed_input=reviewed_input or any(exact_input_review(scope,r) for r in rows)
+    if reviewed_input:require_input_reviews_final(stages,scoped["parents"],scoped["stages"],source,run,attempt)
     return result
 
 def make(reports,out,source,run,attempt,state,release):

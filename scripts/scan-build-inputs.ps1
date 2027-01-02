@@ -14,6 +14,7 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 . (Join-Path $PSScriptRoot 'lib/helper-fixture-public-scope.ps1')
 . (Join-Path $PSScriptRoot 'lib/maintained-mysql-reviewed-scope.ps1')
 . (Join-Path $PSScriptRoot 'lib/input-scan-public-diagnostic.ps1')
+. (Join-Path $PSScriptRoot 'lib/input-role-exact-review.ps1')
 if ((& git -C $root rev-parse HEAD) -cne $Revision) { throw 'The revision is not this checkout.' }
 $scanner = Get-PinnedProjectTrivy $root $TrivyExecutable
 $work = Join-Path $root '.local/build-inputs'
@@ -103,6 +104,15 @@ function Invoke-InputScan([string]$Name, [string]$Kind, [array]$Source, [hashtab
       $entry.mysqlVendorResidualReview=[ordered]@{actualAccepted=$review.actualAccepted;originalGateExit=$gate;rawCount=$review.rawCount;reviewedCount=$review.reviewedCount;unresolvedCount=$review.unresolvedCount;actualExpectedNotObserved=$review.actualExpectedNotObserved;notRawZero=$review.notRawZero;reason=$review.reason}
       if(!$review.actualAccepted){$entry.status='findings';throw 'Open findings require remediation and a matching re-scan.'}
       $reviewedMysql=$review
+    }
+    if ($Scope -cin @('Parents','Stages') -and $gate -eq 1) {
+      $entry.inputScopeReview=Get-ExactInputRoleReview $root $out $Scope $Name $Kind $Identity $data $entry $gate
+      if($Scope -ceq 'Parents' -and $null -ne $entry.inputScopeReview -and $entry.inputScopeReview.actualAccepted){
+        $entry.status='reviewed-exact-'+$entry.inputScopeReview.classification
+        $entry.notUniversalRawZero=$true
+        $diagnosticStage='exact-input-role-review-awaiting-final'
+        return
+      }
     }
     if ($gate -ne 0 -and $null -eq $reviewedMysql) { $entry.status='findings'; throw 'Open findings require remediation and a matching re-scan.' }
     if ($limitedRyuk) {
@@ -276,7 +286,18 @@ try {
           & python3 scripts/verification/actual_maven_inputs.py --repo (Join-Path $work 'baked-server-resolver') --log (Join-Path $out 'baked-server-package.log') --bom $bom --receipt (Join-Path $out 'baked-server-goals.json') --sha $Revision
           if ($LASTEXITCODE -ne 0) { throw 'Baked Maven component inventory is incomplete.' }
           & python3 scripts/verification/audit_maven_advisories.py $bom (Join-Path $out 'baked-server-advisories')
-          if ($LASTEXITCODE -ne 0) { throw 'Maven stage has findings or an incomplete original.' }
+          $rawBakedMavenExit=$LASTEXITCODE
+          if ($rawBakedMavenExit -eq 1) {
+            & python3 -B scripts/verification/baked_maven_reviewed_subset.py --revision $Revision --stage $row.inputConfig --final $row.finalConfig --raw-exit $rawBakedMavenExit --archive-sha $row.archiveSha256 --recipe-sha $row.recipeSha256
+            $bakedReviewExit=$LASTEXITCODE
+            if ($bakedReviewExit -eq 2 -and (Test-InputDiagnosticContinuationScope $root)) {
+              $entry=@($results|Where-Object name -CEQ 'server')[0]
+              $evidence=Get-ExactBakedMavenDiagnosticProof $root $entry
+              if(!$evidence){throw 'Maven stage has findings or an incomplete original.'}
+              $entry.status='findings';$entry.reason='Open findings require remediation and a matching re-scan.'
+              $entry.bakedMavenDiagnosticUnresolved=$true;$entry.bakedMavenDiagnosticProofSha256=$evidence
+            } elseif ($bakedReviewExit -ne 0) { throw 'Maven stage has findings or an incomplete original.' }
+          } elseif ($rawBakedMavenExit -ne 0) { throw 'Maven stage has findings or an incomplete original.' }
         } elseif ($name -ceq 'web') {
           foreach ($app in 'admin','client') {
             $bom=Join-Path $out "baked-web-$app-installed.cdx.json"
@@ -288,6 +309,8 @@ try {
             if ($gate -ne 0) { throw 'Installed platform dependencies have findings or incomplete evidence.' }
           }
         }
+        $inputEntry=@($results|Where-Object name -CEQ $name)[0]
+        if(!$inputEntry.bakedMavenDiagnosticUnresolved){Complete-ExactInputStageReview $root $out $inputEntry}
         continue
       }
       # Scratch has no OS DB: query the actual RPM bytes with the exact final Oracle RPM tools,
@@ -306,7 +329,7 @@ try {
   Pop-Location
 }
 if (!$results.Count -or @($results | Where-Object {
-  $_.status -cne 'passed' -and !($Scope -ceq 'Helpers' -and
+  $_.status -cne 'passed' -and !(Test-ExactInputRoleReviewReceipt $Scope $_) -and !($Scope -ceq 'Helpers' -and
     $_.status -ceq 'passed-with-exact-nondelivery-ryuk-linked-coverage-limitation' -and
     $_.identity.requested -ceq 'testcontainers/ryuk:0.14.0' -and
     $_.linkedCoverageLimitation -ceq 'stock-ryuk-linked-inventory-unavailable-in-original-full-scan' -and

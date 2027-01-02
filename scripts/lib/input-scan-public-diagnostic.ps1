@@ -22,11 +22,14 @@ function Get-InputScanPublicIdentity([string]$Scope,[string]$Name,[string]$Kind,
     if(!$aliases.ContainsKey($Name) -or $Identity.stage -cne $aliases[$Name] -or $Identity.inputConfig -cnotmatch $sha -or $Identity.finalConfig -cnotmatch $sha -or $Identity.archiveSha256 -cnotmatch $hex -or $Identity.recipeSha256 -cnotmatch $hex -or ($Name -ceq 'mysql' -and $Kind -cne 'rootfs') -or ($Name -cne 'mysql' -and $Kind -cne 'image')){return $null}
     return [ordered]@{role=$Name;kind=$Kind;linkedStage=$Identity.stage;inputConfig=$Identity.inputConfig;finalConfig=$Identity.finalConfig;stageArchiveSha256=$Identity.archiveSha256;recipeSha256=$Identity.recipeSha256;platform='linux/amd64'}
   }
+  if($Scope -ceq 'Finals' -and $Name -cin @('server','web','mysql','redis') -and $Identity.config -cmatch $sha -and ($Kind -ceq 'image' -or ($Kind -ceq 'sbom' -and $Name -ceq 'server' -and $Identity.runtimeBomSha256 -cmatch $hex))){
+    return [ordered]@{role=$Name;kind=$Kind;config=$Identity.config;platform='linux/amd64';runtimeBomSha256=$Identity.runtimeBomSha256}
+  }
   return $null
 }
 function Get-InputScanPublicDiagnostic([string]$Scope,[string]$Name,[string]$Kind,$Identity,$Data,$Entry,[string]$Stage,$Gate) {
   $safeIdentity=Get-InputScanPublicIdentity $Scope $Name $Kind $Identity
-  $knownStage=@('scan-execution','report-parse','report-identity','linked-package-coverage','database-identity','cyclonedx','original-vulnerability-gate','complete')
+  $knownStage=@('scan-execution','report-parse','report-identity','linked-package-coverage','database-identity','cyclonedx','original-vulnerability-gate','complete','exact-input-role-review-awaiting-final')
   $reason=if($Stage -cin $knownStage){$Stage}else{'other'}
   switch -CaseSensitive ($Entry.reason) {
     'Required package class is missing from the full scan report.' {$reason='required-package-class-missing'}
@@ -38,15 +41,15 @@ function Get-InputScanPublicDiagnostic([string]$Scope,[string]$Name,[string]$Kin
     'Could not derive a component inventory.' {$reason='cyclonedx-conversion-failed'}
   }
   $summary=[ordered]@{schema='campuseats-parent-stage-public-scan-diagnostic-v1';scope=$Scope;role=if($Name -cmatch '^(?:server|web|mysql|redis)(?:-parent-[0-9]{1,2})?$'){$Name}else{'other'};identity=$safeIdentity;
-    status=if($Entry.status -cin @('passed','findings','incomplete')){$Entry.status}else{'other'};reasonCode=$reason;originalGateExit=if($null -ne $Gate -and $Gate -in @(0,1)){$Gate}else{$null};originalGateUnchanged=$true;notRiskAcceptance=$true;
+    status=if($Entry.status -cin @('passed','findings','incomplete','failed','reviewed-exact-nondistributed-build-parent','reviewed-exact-pre-maintenance-runtime-parent','reviewed-exact-pre-maintenance-copied-binary-source-parent','reviewed-exact-linked-stage-input')){$Entry.status}else{'other'};reasonCode=$reason;originalGateExit=if($null -ne $Gate -and $Gate -in @(0,1)){$Gate}else{$null};originalGateUnchanged=$true;notRiskAcceptance=$true;
     projectionAvailable=$false;rawVulnerabilityRecords=$null;projectedRecords=0;omittedRecords=$null;withheldCoordinateRows=$null;reportIdentityBinding='unavailable';supplementalExpatCount=$null}
   $rows=@();$supplemental=@()
   if($null -eq $Data -or $null -eq $Data.Results -or $null -eq $safeIdentity){return [ordered]@{summary=$summary;rows=$rows;supplemental=$supplemental}}
   if($Kind -ceq 'image'){
-    $wanted=if($Scope -ceq 'Parents'){$safeIdentity.config}else{$safeIdentity.inputConfig}
+    $wanted=if($Scope -cin @('Parents','Finals')){$safeIdentity.config}else{$safeIdentity.inputConfig}
     if($Data.Metadata.ImageID -cne $wanted){$summary.reportIdentityBinding='mismatch';return [ordered]@{summary=$summary;rows=$rows;supplemental=$supplemental}}
     $summary.reportIdentityBinding='exact-image-config'
-  }else{$summary.reportIdentityBinding='original-verified-rpm-stage-advisory-rootfs-not-image-config'}
+  }elseif($Scope -ceq 'Finals' -and $Kind -ceq 'sbom'){$summary.reportIdentityBinding='original-verified-same-image-runtime-bom-not-image-config'}else{$summary.reportIdentityBinding='original-verified-rpm-stage-advisory-rootfs-not-image-config'}
   # Reuse the existing bounded coordinate-only projector in memory. Its old
   # fixture OS-partition annotations are intentionally not emitted here.
   $projection=Get-MaintainedMysqlRawPublicMetadata $safeIdentity $Data $null
@@ -72,7 +75,7 @@ function Get-InputScanPublicDiagnostic([string]$Scope,[string]$Name,[string]$Kin
       ($r.packagePurlCore -cmatch '^pkg:(?:maven|npm|pypi|cargo|composer|gem|nuget)/' -and $r.advisorySourceID -cin @('ghsa','github','nvd','osv','maven','npm','python','rustsec')))))
     if(!$r.package -or !$advisory){$public=$false}
     # Explicit project-owned/local namespace is not an upstream dependency.
-    if($Scope -ceq 'Stages' -and ($r.package -cmatch '(?i)(?:campuseats|sky[-_.]?(?:server|common|api))' -or $r.packagePurlCore -cmatch '(?i)(?:campuseats|sky[-_.]?(?:server|common|api))')){$public=$false}
+    if($Scope -cin @('Stages','Finals') -and ($r.package -cmatch '(?i)(?:campuseats|sky[-_.]?(?:server|common|api))' -or $r.packagePurlCore -cmatch '(?i)(?:campuseats|sky[-_.]?(?:server|common|api))')){$public=$false}
     if(!$public){$withheld++}
     [ordered]@{recordIndex=$r.recordIndex;resultIndex=$r.resultIndex;class=$r.class;type=$r.type;coordinateWithheld=(-not $public);
       package=if($public){$r.package}else{$null};installedVersion=if($public){$r.installedVersion}else{$null};packagePurlCore=if($public){$r.packagePurlCore}else{$null};advisoryID=$advisory;severity=$r.severity;
@@ -110,7 +113,7 @@ function Get-InputDiagnosticExpectedNames([string]$Scope) {
   return @()
 }
 function Test-ExactInputDiagnosticRows([string]$Root,[string]$Scope,$Rows,[switch]$AllowFindingDiagnosticOnly) {
-  if(!(Test-InputDiagnosticContinuationScope $Root)){return $false}
+  if(!(Test-HostedMaintainedMysqlReviewScope $Root)){return $false}
   $expected=@(Get-InputDiagnosticExpectedNames $Scope);$all=@($Rows)
   if(!$expected.Count -or $all.Count -ne $expected.Count){return $false}
   foreach($name in $expected){
@@ -118,17 +121,23 @@ function Test-ExactInputDiagnosticRows([string]$Root,[string]$Scope,$Rows,[switc
     if($row.sourceRevision -cne $env:GITHUB_SHA -or [string]$row.run -cne $env:GITHUB_RUN_ID -or [string]$row.attempt -cne $env:GITHUB_RUN_ATTEMPT){return $false}
     $kind=if($Scope -ceq 'Stages' -and $name -ceq 'mysql'){'rootfs'}else{'image'}
     if($null -eq (Get-InputScanPublicIdentity $Scope $name $kind $row.identity) -or ($row.originalRawGateExit -isnot [int] -and $row.originalRawGateExit -isnot [long])){return $false}
+    if(Test-ExactInputRoleReviewReceipt $Scope $row){continue}
     if($row.status -ceq 'passed' -and $null -ne $row.originalRawGateExit -and $row.originalRawGateExit -eq 0){continue}
-    if($AllowFindingDiagnosticOnly -and $row.status -ceq 'findings' -and $row.reason -ceq 'Open findings require remediation and a matching re-scan.' -and $row.originalRawGateExit -eq 1){continue}
+    if($AllowFindingDiagnosticOnly -and (Test-InputDiagnosticContinuationScope $Root) -and $row.status -ceq 'findings' -and $row.reason -ceq 'Open findings require remediation and a matching re-scan.'){
+      if($row.bakedMavenDiagnosticUnresolved -eq $true){
+        $proof=Get-ExactBakedMavenDiagnosticProof $Root $row
+        if($Scope -ceq 'Stages' -and $proof -and $row.bakedMavenDiagnosticProofSha256 -ceq $proof){continue}
+      }elseif($row.originalRawGateExit -eq 1){continue}
+    }
     return $false
   }
   return $true
 }
 function Assert-InputDiagnosticFinalClear([string]$Root) {
-  if(!(Test-InputDiagnosticContinuationScope $Root)){return}
-  # The main stage_evidence reader still checks all three original scopes,
-  # including exact already-reviewed Helper states. Additionally require the
-  # full fixed input role set and original raw zero for Parents/Stages here.
+  if(!(Test-HostedMaintainedMysqlReviewScope $Root)){return}
+  # Require every current original parent/stage role and its exact raw-zero or
+  # narrow input review completion; diagnostic-only unresolved states never pass.
+  # The existing public reader additionally binds all four actual final images.
   foreach($scope in @('Parents','Stages')){
     $summary=Join-Path $Root ('.local/security/stages/'+$scope.ToLowerInvariant()+'/summary.json')
     if(!(Test-Path -LiteralPath $summary -PathType Leaf)){throw 'Original parent or stage evidence is absent.'}

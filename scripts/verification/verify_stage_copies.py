@@ -107,7 +107,16 @@ def main():
             ids.append(cid)
         rows=[]
         for src,dst in EDGES[args.service]:
-            rec=compare(files(ids[0],src),files(ids[1],dst),args.service=="redis")
+            source=files(ids[0],src); destination=files(ids[1],dst)
+            rec=compare(source,destination,args.service=="redis")
+            if args.service=="server" and dst=="/app/app.jar":
+                # Reuse the bytes already hashed by the original copy comparison.
+                # No further Docker operation or archive read is needed.
+                value=source.get(".")
+                if (len(source)!=1 or not value or value[0]!="file"
+                        or value!=destination.get(".")):
+                    raise ValueError("Expected an exact ordinary application JAR copy")
+                rec.update(fileSha256=value[3],fileBytes=value[2])
             rows.append(dict(source=src,destination=dst,**rec))
         evidence = {"server": ("package.log","maven-version.txt"), "web": ("admin-installed.cdx.json","client-installed.cdx.json","node-version.txt","npm-version.txt")}
         if args.service in evidence:
